@@ -27,6 +27,8 @@ import type { MasteryService } from '../app/mastery.ts';
 import type { AdminService } from '../app/admin.ts';
 import type { QuestionBankService } from '../app/question-bank.ts';
 import type { ProjectLabService, ProjectLabAccess } from '../app/project-lab.ts';
+import type { VirtualOfficeService } from '../app/virtual-office.ts';
+import { getScenario } from '../content/virtual-office.ts';
 import type { ClassService, Staff } from '../app/classes.ts';
 import type { OrderService } from '../app/orders.ts';
 import type { ReportService } from '../app/reports.ts';
@@ -66,6 +68,7 @@ export interface AppDeps {
   classes?: ClassService;
   questionBank?: QuestionBankService;
   projectLab?: ProjectLabService;
+  virtualOffice?: VirtualOfficeService;
   tutorialStyle?: TutorialStyleService;
   devices?: DeviceGuard;
   orders?: OrderService;
@@ -145,6 +148,7 @@ const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/classes\/join$/, 20, 10 * 60_000],
   [/^\/api\/waitlist/, 10, 10 * 60_000],
   [/^\/api\/(ask|selection-help)$|\/simpler$/, 60, 10 * 60_000],
+  [/^\/api\/office\/[^/]+\/(messages|clowd)$/, 90, 10 * 60_000],
 ];
 
 function route(method: string, path: string, handler: Handler, auth: Route['auth'] = 'learner', maxBody?: number): Route {
@@ -188,6 +192,12 @@ export function buildRoutes(d: AppDeps): Route[] {
   /** Who is asking the AI: signed-in learners keep their allowance across devices; guests also share one per network. */
   const aiClient = (ctx: Ctx) => ({ ip: ctx.ip, signedIn: Boolean(ctx.signedIn) || d.auth.mode === 'supabase' });
   const style = () => { if (!d.tutorialStyle) throw new AppError('unavailable', 503, 'Reading styles are unavailable.'); return d.tutorialStyle; };
+  /** Virtual Office: an unknown scenario is a 404 before anything else. */
+  const vo = (ctx: Ctx) => {
+    if (!getScenario(ctx.params.scenario ?? '')) throw new AppError('not_found', 404, 'No such office scenario.', undefined, 'এমন কোনো অফিস সিনারিও নেই।');
+    if (!d.virtualOffice) throw new AppError('unavailable', 503, 'The Virtual Office is unavailable.', undefined, 'ভার্চুয়াল অফিস এখন পাওয়া যাচ্ছে না।');
+    return d.virtualOffice;
+  };
   const lab = () => { if (!d.projectLab) throw new AppError('unavailable', 503, 'Project Lab is unavailable.', undefined, 'প্রজেক্ট ল্যাব এখন পাওয়া যাচ্ছে না।'); return d.projectLab; };
   /** Premium Project Lab projects: open to staff, and to students who own a course that includes Project Lab. */
   const labAccess = async (ctx: Ctx): Promise<ProjectLabAccess> => {
@@ -476,7 +486,19 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('POST', '/api/classes/:id/leave', ({ params, learnerId }) => cls().leave(learnerId, params.id!)),
 
     // instructor dashboard (signed in, instructor or admin)
-    // Project Lab (formerly /api/office; that path is kept free for the planned Virtual Office)
+    // Virtual Office: a simulated working day (desktop with chat, mail, CodeDesk + Clowd AI, tasks, wiki, calendar)
+    route('GET', '/api/office', (ctx) => { if (!d.virtualOffice) throw new AppError('unavailable', 503, 'The Virtual Office is unavailable.', undefined, 'ভার্চুয়াল অফিস এখন পাওয়া যাচ্ছে না।'); return d.virtualOffice.lobby(ctx.learnerId); }, 'learner'),
+    route('POST', '/api/office/:scenario/start', (ctx) => vo(ctx).start(ctx.learnerId, ctx.params.scenario!, ctx.body?.restart === true)),
+    route('GET', '/api/office/:scenario', (ctx) => vo(ctx).state(ctx.learnerId, ctx.params.scenario!, ctx.query.get('full') === '1')),
+    route('POST', '/api/office/:scenario/messages', (ctx) => vo(ctx).send(ctx.learnerId, ctx.params.scenario!, ctx.body ?? {}, aiClient(ctx))),
+    route('POST', '/api/office/:scenario/read', (ctx) => vo(ctx).read(ctx.learnerId, ctx.params.scenario!, ctx.body ?? {})),
+    route('POST', '/api/office/:scenario/files', (ctx) => vo(ctx).saveFile(ctx.learnerId, ctx.params.scenario!, ctx.body ?? {}), 'learner', 128 * 1024),
+    route('POST', '/api/office/:scenario/run', (ctx) => vo(ctx).runTests(ctx.learnerId, ctx.params.scenario!)),
+    route('POST', '/api/office/:scenario/clowd', (ctx) => vo(ctx).clowd(ctx.learnerId, ctx.params.scenario!, ctx.body ?? {}, aiClient(ctx))),
+    route('POST', '/api/office/:scenario/submit', (ctx) => vo(ctx).submit(ctx.learnerId, ctx.params.scenario!, ctx.body ?? {}), 'learner', 64 * 1024),
+    route('POST', '/api/office/:scenario/wait', (ctx) => vo(ctx).wait(ctx.learnerId, ctx.params.scenario!, ctx.body?.minutes)),
+    route('POST', '/api/office/:scenario/end', (ctx) => vo(ctx).end(ctx.learnerId, ctx.params.scenario!)),
+    // Project Lab (formerly /api/office)
     route('GET', '/api/project-lab', async (ctx) => lab().lobby(ctx.learnerId, lang(ctx.query.get('lang')), await labAccess(ctx))),
     route('GET', '/api/project-lab/:id', async (ctx) => lab().open(ctx.learnerId, ctx.params.id!, lang(ctx.query.get('lang')), await labAccess(ctx))),
     route('POST', '/api/project-lab/:id/answer', async (ctx) => lab().answer(ctx.learnerId, ctx.params.id!, ctx.body ?? {}, lang(ctx.body?.lang), await labAccess(ctx))),
