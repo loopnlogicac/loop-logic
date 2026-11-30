@@ -47,7 +47,7 @@ Pages (all in English and Bangla, desktop and mobile):
 | `/lesson.html?id=…` | Adaptive reader with select-to-ask sidebar; ends with the lab and the matching channel videos |
 | `/lab.html?id=…` | Hands-on lab for a lesson: tools, setup checklist, starter, tasks, expected result, checked questions |
 | `/practice.html` | Judge the AI coworker → sealed check → receipt |
-| `/project-lab.html` | Project Lab (formerly the Virtual Office): 9 guided internship projects (Python, C, Data Structures, Algorithms, OOP in Java, Computer Graphics, SQL, Data Science, Machine Learning) with role-based messages and planted traps; the first is free; `/office.html` forwards here |
+| `/project-lab.html` | Project Lab (formerly the Virtual Office): 6 guided internship projects on existing systems (SQL revenue report, student drop-out model, library fines in Java, campus map on a canvas, courier routing, SMS spam filter) with role-based messages and planted traps; the SQL project is free; `/office.html` forwards here |
 | `/profile.html` | Settings, everything the platform learned (with reasons), data download and reset |
 | `/instructor.html` | Class view (press **Add labelled demo learners** for data) |
 

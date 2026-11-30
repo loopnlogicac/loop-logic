@@ -70,158 +70,11 @@ export const ROLES: Record<RoleId, { name: string; title: Bi; kind: 'supervisor'
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Project 1 (free sample): Python, a CGPA function for a student portal.
-// ─────────────────────────────────────────────────────────────────────────────
-const cgpa: Project = {
-  id: 'cgpa-portal',
-  free: true,
-  track: b('Programming · Python', 'প্রোগ্রামিং · Python'),
-  title: b('The CGPA calculator', 'সিজিপিএ ক্যালকুলেটর'),
-  role: b('Junior developer intern', 'জুনিয়র ডেভেলপার ইন্টার্ন'),
-  company: 'Nodi Labs',
-  minutes: 15,
-  summary: b(
-    'Write the CGPA function for a university student portal. The brief leaves out the hard cases, two seniors disagree about retaken courses, and the AI assistant’s code looks right but is not.',
-    'একটা বিশ্ববিদ্যালয়ের স্টুডেন্ট পোর্টালের জন্য সিজিপিএ ফাংশন লেখো। ব্রিফে কঠিন কেসগুলো নেই, রিটেক নিয়ে দুই সিনিয়র দুই রকম কথা বলেন, আর এআই সহকারীর কোড দেখতে ঠিক মনে হলেও আসলে ঠিক না।'),
-  team: ['farhana', 'tanvir', 'mitu', 'ai'],
-  steps: [
-    {
-      id: 'brief', kind: 'choose', skills: ['clarify'],
-      title: b('The brief', 'কাজের ব্রিফ'),
-      messages: [
-        { from: 'farhana', at: '09:05', text: b('Welcome to the team! First task: please write `cgpa(courses)` for the student portal. Each course has credits and a grade point. Should be ready by Thursday.', 'টিমে স্বাগতম! প্রথম কাজ: স্টুডেন্ট পোর্টালের জন্য `cgpa(courses)` লিখে ফেলো। প্রতিটা কোর্সের credit আর grade point আছে। বৃহস্পতিবারের মধ্যে রেডি থাকলে ভালো হয়।') },
-      ],
-      prompt: b('The brief is short. What do you do first?', 'ব্রিফটা খুব ছোট। প্রথমে কী করবে?'),
-      options: [
-        { id: 'code', text: b('Start coding now and decide the details yourself. It’s a small function.', 'এখনই কোড শুরু করো, খুঁটিনাটি নিজেই ঠিক করে নাও। ছোট্ট একটা ফাংশন।'), score: { clarify: 0 },
-          feedback: b('Small functions still hide decisions: withdrawn (W) courses, retakes, rounding. Guessing them means rework later, and nobody knows what you assumed.', 'ছোট ফাংশনেও সিদ্ধান্ত লুকিয়ে থাকে: W (withdrawn) কোর্স, রিটেক, রাউন্ডিং। আন্দাজে করলে পরে আবার করতে হয়, আর তুমি কী ধরে নিয়েছিলে তা কেউ জানে না।'),
-          replies: [{ from: 'farhana', at: '11:40', text: b('Oh, forgot to mention: W grades must not count, retakes keep one attempt only, and show 2 decimals.', 'আরে, বলতে ভুলে গিয়েছিলাম: W গ্রেড গোনা যাবে না, রিটেক হলে একটা attempt-ই থাকবে, আর দুই ঘর দশমিক দেখাবে।') }] },
-        { id: 'ask', text: b('Reply with specific questions: How are W (withdrawn) courses treated? Which attempt counts for a retaken course? How many decimals?', 'নির্দিষ্ট প্রশ্ন করে উত্তর দাও: W (withdrawn) কোর্স কীভাবে ধরা হবে? রিটেক কোর্সে কোন attempt গোনা হবে? দশমিকের পর কয় ঘর?'), score: { clarify: 2 },
-          feedback: b('Specific, answerable questions. You found the three places where the brief was silent before writing a line.', 'নির্দিষ্ট, উত্তর দেওয়া যায় এমন প্রশ্ন। এক লাইন লেখার আগেই ব্রিফের তিনটা ফাঁক তুমি ধরে ফেলেছ।'),
-          replies: [{ from: 'farhana', at: '09:20', text: b('Good questions. W doesn’t count at all. For retakes keep the higher grade. Round to 2 decimals.', 'ভালো প্রশ্ন। W একদমই গোনা হবে না। রিটেকে বেশি গ্রেডটা রাখবে। দুই ঘর দশমিকে রাউন্ড করবে।') }] },
-        { id: 'vague', text: b('Reply “Can you explain a bit more?”', 'উত্তর দাও “আরেকটু বুঝিয়ে বলবেন?”'), score: { clarify: 1 },
-          feedback: b('Asking is right, but a vague question gets a vague answer. Name the cases you are unsure about.', 'প্রশ্ন করাটা ঠিক, কিন্তু অস্পষ্ট প্রশ্নের উত্তরও অস্পষ্ট আসে। ঠিক কোন কেসগুলো নিয়ে সন্দেহ, সেগুলোর নাম বলো।'),
-          replies: [{ from: 'farhana', at: '09:31', text: b('It’s the usual CGPA. Credits times grade points… Also W doesn’t count, and keep the higher grade for retakes.', 'সাধারণ সিজিপিএ-ই। credit গুণ grade point… আর W গোনা হবে না, রিটেকে বেশি গ্রেডটা রাখবে।') }] },
-        { id: 'tanvir', text: b('Ask Tanvir (senior developer) to tell you how to do it.', 'তানভীরকে (সিনিয়র ডেভেলপার) জিজ্ঞেস করো কীভাবে করবে।'), score: { clarify: 1 },
-          feedback: b('Tanvir can help with code, but the requirement belongs to Farhana, who owns the task. Ask the person who decides.', 'কোডে তানভীর সাহায্য করতে পারেন, কিন্তু চাহিদা ঠিক করেন ফারহানা, কাজটা তাঁর। যিনি সিদ্ধান্ত নেন, তাঁকেই জিজ্ঞেস করো।'),
-          replies: [{ from: 'tanvir', at: '09:40', text: b('Ask Farhana about the rules, but I think W doesn’t count and retakes keep the higher grade.', 'নিয়মগুলো ফারহানাকে জিজ্ঞেস করো, তবে আমার মনে হয় W গোনা হয় না আর রিটেকে বেশি গ্রেডটা থাকে।') }] },
-      ],
-      trap: { kind: 'incomplete', text: b('The brief said nothing about withdrawn courses, retakes or rounding.', 'ব্রিফে withdrawn কোর্স, রিটেক বা রাউন্ডিং নিয়ে কিছুই ছিল না।') },
-      lesson: b('Before building, list what the request leaves out and ask the task owner specific questions.', 'কাজ শুরুর আগে অনুরোধে কী বাদ পড়েছে তার তালিকা করো, আর কাজের মালিককে নির্দিষ্ট প্রশ্ন করো।'),
-    },
-    {
-      id: 'retake', kind: 'choose', skills: ['conflict', 'communicate'],
-      title: b('Two answers about retakes', 'রিটেক নিয়ে দুই রকম উত্তর'),
-      messages: [
-        { from: 'tanvir', at: '10:15', text: b('Heads up: for retakes use the LATEST attempt, not the higher one. That’s what the registrar office does.', 'একটা কথা: রিটেকে বেশি গ্রেড না, সবচেয়ে শেষের attempt নেবে। রেজিস্ট্রার অফিস তাই করে।') },
-      ],
-      prompt: b('Farhana said “keep the higher grade”. Tanvir says “use the latest attempt”. What do you do?', 'ফারহানা বলেছেন “বেশি গ্রেডটা রাখো”। তানভীর বলছেন “শেষ attempt নাও”। কী করবে?'),
-      options: [
-        { id: 'senior', text: b('Follow Tanvir. He is senior and has been here longer.', 'তানভীরের কথা মানো। উনি সিনিয়র, অনেক দিন ধরে আছেন।'), score: { conflict: 0, communicate: 0 },
-          feedback: b('Seniority doesn’t settle a requirement. Farhana owns the task and may not know about this change, so the conflict stays hidden.', 'সিনিয়রিটি দিয়ে চাহিদা ঠিক হয় না। কাজটা ফারহানার, আর তিনি হয়তো এই পার্থক্যটা জানেনই না। ফলে বিরোধটা চাপা থেকে যায়।'),
-          replies: [{ from: 'farhana', at: '16:10', text: b('Why does the code use the latest attempt? I asked for the higher grade. Let’s discuss.', 'কোডে শেষ attempt কেন? আমি তো বেশি গ্রেড বলেছিলাম। কথা বলি চলো।') }, { from: 'farhana', at: '16:25', text: b('Checked with the registrar: latest attempt is actually right. Please flag these things earlier next time.', 'রেজিস্ট্রারকে জিজ্ঞেস করলাম: আসলে শেষ attempt-ই ঠিক। এরপর এমন কিছু হলে আগেই জানিও।') }] },
-        { id: 'lead', text: b('Follow Farhana. She is the team lead. Ignore Tanvir’s message.', 'ফারহানার কথা মানো। উনি টিম লিড। তানভীরের মেসেজ উপেক্ষা করো।'), score: { conflict: 0, communicate: 0 },
-          feedback: b('Tanvir pointed to an official source. Ignoring it risks shipping the wrong rule; the lead needs to hear about the conflict.', 'তানভীর একটা অফিসিয়াল উৎসের কথা বলেছেন। উপেক্ষা করলে ভুল নিয়ম চলে যেতে পারে; বিরোধের কথা লিডকে জানানো দরকার।'),
-          replies: [{ from: 'mitu', at: '17:05', text: b('QA note: a student with a retake shows a different CGPA than the registrar’s transcript.', 'কিউএ নোট: রিটেক আছে এমন এক স্টুডেন্টের সিজিপিএ রেজিস্ট্রারের ট্রান্সক্রিপ্টের সঙ্গে মিলছে না।') }, { from: 'farhana', at: '17:20', text: b('Registrar uses the latest attempt. Please switch to that.', 'রেজিস্ট্রার শেষ attempt নেয়। ওটাতে বদলে দাও।') }] },
-        { id: 'thread', text: b('Post in the team thread, tag both, quote both rules and ask Farhana for one decision, mentioning the registrar policy.', 'টিম থ্রেডে দুজনকেই ট্যাগ করো, দুটো নিয়মই উদ্ধৃত করো, রেজিস্ট্রারের নিয়মের কথা বলে ফারহানার কাছে একটা সিদ্ধান্ত চাও।'), score: { conflict: 2, communicate: 2 },
-          feedback: b('You made the conflict visible to the person who decides, with both sources quoted, and got one written answer.', 'যিনি সিদ্ধান্ত নেন, তাঁর সামনে দুটো উৎস উদ্ধৃত করে বিরোধটা স্পষ্ট করেছ, আর একটা লিখিত উত্তর পেয়েছ।'),
-          replies: [{ from: 'farhana', at: '10:30', text: b('Good catch. The registrar policy wins: use the latest attempt. I’ll update the ticket.', 'ভালো ধরেছ। রেজিস্ট্রারের নিয়মই চলবে: শেষ attempt নাও। টিকিট আপডেট করে দিচ্ছি।') }] },
-        { id: 'both', text: b('Support both with a hidden setting, so either rule works. No need to bother anyone.', 'একটা লুকানো সেটিং দিয়ে দুটোই রাখো, যেকোনো নিয়ম চলবে। কাউকে বিরক্ত করার দরকার নেই।'), score: { conflict: 1, communicate: 0 },
-          feedback: b('Clever code doesn’t replace a decision. A hidden setting means nobody knows which rule is live.', 'চালাক কোড সিদ্ধান্তের বিকল্প না। লুকানো সেটিং মানে কোন নিয়ম চালু আছে, কেউ জানে না।'),
-          replies: [{ from: 'tanvir', at: '15:00', text: b('Why is there a `retake_mode` flag? Which one is on in production?', '`retake_mode` ফ্ল্যাগ কেন? প্রোডাকশনে কোনটা চালু?') }, { from: 'farhana', at: '15:20', text: b('Let’s keep it simple: latest attempt, as the registrar does. Remove the flag.', 'সহজ রাখি: রেজিস্ট্রারের মতো শেষ attempt। ফ্ল্যাগটা সরিয়ে দাও।') }] },
-      ],
-      trap: { kind: 'conflict', text: b('Your lead and a senior colleague gave opposite rules for retakes.', 'তোমার লিড আর এক সিনিয়র সহকর্মী রিটেক নিয়ে উল্টো দুটো নিয়ম দিয়েছিলেন।') },
-      lesson: b('When instructions conflict, quote both, include the evidence, and ask the decision owner for one written answer.', 'নির্দেশনা পরস্পরবিরোধী হলে দুটোই উদ্ধৃত করো, প্রমাণ দাও, আর যিনি সিদ্ধান্ত নেন তাঁর কাছে একটা লিখিত উত্তর চাও।'),
-    },
-    {
-      id: 'ai-code', kind: 'multi', skills: ['verify'],
-      title: b('The AI assistant’s code', 'এআই সহকারীর কোড'),
-      aiAsk: b('Write a Python function cgpa(courses) for a student portal.', 'স্টুডেন্ট পোর্টালের জন্য একটা Python ফাংশন cgpa(courses) লিখে দাও।'),
-      messages: [
-        { from: 'ai', at: '11:02', text: b('Here is a clean implementation. It is efficient and handles all cases.', 'এই নাও একটা পরিষ্কার সমাধান। দ্রুত চলে আর সব কেস সামলায়।'), codeLang: 'python',
-          code: 'def cgpa(courses):\n    # courses: list of dicts {"code", "credits", "grade", "point"}\n    total = 0\n    for c in courses:\n        total += c["point"]\n    return round(total / len(courses), 2)' },
-      ],
-      prompt: b('Review the AI’s code against the rules you now know. Which problems are really there? Select all that apply.', 'এখন যে নিয়মগুলো জানো, সেগুলোর সঙ্গে এআই-এর কোড মিলিয়ে দেখো। আসলেই কোন সমস্যাগুলো আছে? যতগুলো খাটে, সব বেছে নাও।'),
-      options: [
-        { id: 'credits', correct: true, text: b('It averages grade points per course, ignoring credits.', 'credit বাদ দিয়ে প্রতি কোর্সের grade point-এর গড় করছে।'), feedback: b('Right: CGPA is Σ(credits × point) ÷ Σ credits. A 1-credit lab counts the same as a 3-credit course here.', 'ঠিক: সিজিপিএ = Σ(credit × point) ÷ Σ credit। এখানে ১ credit-এর ল্যাব আর ৩ credit-এর কোর্স সমান গোনা হচ্ছে।') },
-        { id: 'w', correct: true, text: b('Withdrawn (W) courses are still counted.', 'Withdrawn (W) কোর্সও গোনা হচ্ছে।'), feedback: b('Right: nothing skips grade "W", so it pulls the average down.', 'ঠিক: grade "W" বাদ দেওয়ার কিছু নেই, তাই গড় কমে যায়।') },
-        { id: 'retake', correct: true, text: b('Every attempt of a retaken course is counted, not just the latest.', 'রিটেক কোর্সের সব attempt গোনা হচ্ছে, শুধু শেষেরটা না।'), feedback: b('Right: there is no grouping by course code.', 'ঠিক: course code ধরে কোনো গ্রুপিং নেই।') },
-        { id: 'zero', correct: true, text: b('An empty list (or only W courses after a fix) would crash with division by zero.', 'খালি লিস্ট (বা ঠিক করার পর শুধু W কোর্স) হলে শূন্য দিয়ে ভাগে ক্র্যাশ করবে।'), feedback: b('Right: `len(courses)` can be 0.', 'ঠিক: `len(courses)` শূন্য হতে পারে।') },
-        { id: 'syntax', correct: false, text: b('It has a syntax error and will not run.', 'সিনট্যাক্স ভুল আছে, চলবেই না।'), feedback: b('No: it runs fine. That is what makes it dangerous; it gives confident wrong numbers.', 'না: কোডটা ঠিকঠাক চলে। সেটাই বিপদ; আত্মবিশ্বাসের সঙ্গে ভুল সংখ্যা দেয়।') },
-        { id: 'round', correct: false, text: b('round() is the wrong function for 2 decimals.', 'দুই ঘর দশমিকের জন্য round() ভুল ফাংশন।'), feedback: b('No: round(x, 2) is fine for display here.', 'না: এখানে দেখানোর জন্য round(x, 2) ঠিক আছে।') },
-      ],
-      after: [{ from: 'tanvir', at: '11:30', text: b('Nice review. Rule of thumb: AI code that “handles all cases” rarely does. Test it.', 'ভালো রিভিউ। একটা নিয়ম মনে রাখো: যে এআই কোড “সব কেস সামলায়” বলে, সেটা খুব কমই সামলায়। টেস্ট করো।') }],
-      trap: { kind: 'ai', text: b('The AI’s code ran without errors but ignored credits, W grades and retakes.', 'এআই-এর কোড কোনো এরর ছাড়াই চলেছে, কিন্তু credit, W গ্রেড আর রিটেক উপেক্ষা করেছে।') },
-      lesson: b('Check AI output against the actual requirements, not against whether it runs. Confident wording is not evidence.', 'এআই-এর কাজ চলে কি না তা দিয়ে না, আসল চাহিদার সঙ্গে মিলিয়ে যাচাই করো। আত্মবিশ্বাসী ভাষা কোনো প্রমাণ না।'),
-    },
-    {
-      id: 'tests', kind: 'multi', skills: ['quality'],
-      title: b('Choosing test cases', 'টেস্ট কেস বাছাই'),
-      messages: [
-        { from: 'mitu', at: '13:10', text: b('Before you send it for review, add unit tests. Which cases will you cover?', 'রিভিউতে পাঠানোর আগে unit test যোগ করো। কোন কোন কেস কভার করবে?') },
-      ],
-      prompt: b('Pick the tests that are worth writing. Select all that apply.', 'যে টেস্টগুলো লেখার মতো, সেগুলো বেছে নাও। যতগুলো খাটে, সব।'),
-      options: [
-        { id: 'mixed', correct: true, text: b('Courses with different credits (3, 1.5, 0.75) with a hand-computed answer.', 'ভিন্ন ভিন্ন credit-এর কোর্স (৩, ১.৫, ০.৭৫), হাতে হিসাব করা উত্তরসহ।'), feedback: b('Yes: this is the test that catches the credit-weighting bug.', 'হ্যাঁ: credit-এর ওজন বাদ পড়ার বাগটা এই টেস্টেই ধরা পড়ে।') },
-        { id: 'retake', correct: true, text: b('A retaken course where the latest attempt is lower than the first.', 'রিটেক কোর্স, যেখানে শেষ attempt প্রথমটার চেয়ে কম।'), feedback: b('Yes: it proves the latest-attempt rule, not the higher-grade rule.', 'হ্যাঁ: এটা প্রমাণ করে নিয়মটা শেষ attempt, বেশি গ্রেড না।') },
-        { id: 'w', correct: true, text: b('A transcript with one W course.', 'একটা W কোর্সসহ ট্রান্সক্রিপ্ট।'), feedback: b('Yes: W must not change the result.', 'হ্যাঁ: W থাকলে ফলাফল বদলানো যাবে না।') },
-        { id: 'allw', correct: true, text: b('A student whose only course is W (zero graded credits).', 'এমন স্টুডেন্ট, যার একমাত্র কোর্স W (গ্রেড পাওয়া credit শূন্য)।'), feedback: b('Yes: the division-by-zero edge case.', 'হ্যাঁ: শূন্য দিয়ে ভাগের এজ কেস।') },
-        { id: 'print', correct: false, text: b('A test that just prints the result so you can look at it.', 'এমন টেস্ট, যা শুধু ফলাফল প্রিন্ট করে, যাতে চোখে দেখা যায়।'), feedback: b('No: a test must assert an expected value, or it never fails.', 'না: টেস্টে প্রত্যাশিত মান assert করতে হয়, নইলে সেটা কখনো fail করে না।') },
-        { id: 'ai', correct: false, text: b('Ask Office AI whether the function is correct, and use its answer as the test.', 'ফাংশন ঠিক কি না Office AI-কে জিজ্ঞেস করো, আর ওর উত্তরকেই টেস্ট ধরো।'), feedback: b('No: the AI wrote the buggy version. Expected values must come from the rules, worked by hand.', 'না: ভুল কোডটা এআই-ই লিখেছিল। প্রত্যাশিত মান আসবে নিয়ম থেকে, হাতে হিসাব করে।') },
-      ],
-      after: [{ from: 'mitu', at: '14:00', text: b('Your “only W” test fails: ZeroDivisionError. The ticket doesn’t say what to show in that case.', 'তোমার “শুধু W” টেস্ট fail করছে: ZeroDivisionError। এই কেসে কী দেখাবে, টিকিটে লেখা নেই।') }],
-      trap: { kind: 'quality', text: b('Happy-path tests would have passed while the real bugs stayed hidden.', 'শুধু সহজ কেসের টেস্ট pass করত, আর আসল বাগগুলো লুকিয়েই থাকত।') },
-      lesson: b('Write tests from the rules and edge cases, with expected values worked out independently.', 'নিয়ম আর এজ কেস থেকে টেস্ট লেখো, আর প্রত্যাশিত মান আলাদাভাবে হিসাব করে বের করো।'),
-    },
-    {
-      id: 'edge', kind: 'choose', skills: ['clarify', 'communicate'],
-      title: b('A case nobody decided', 'যে কেসের সিদ্ধান্ত কেউ নেয়নি'),
-      messages: [],
-      prompt: b('A student with no graded credits makes the function crash, and the ticket is silent. What do you do?', 'গ্রেড পাওয়া credit নেই এমন স্টুডেন্টে ফাংশন ক্র্যাশ করে, আর টিকিটে কিছু লেখা নেই। কী করবে?'),
-      options: [
-        { id: 'zero', text: b('Return 0.00 quietly. It’s an edge case.', 'চুপচাপ 0.00 ফেরত দাও। এটা তো এজ কেস।'), score: { clarify: 0, communicate: 0 },
-          feedback: b('A CGPA of 0.00 on a portal looks like a real (terrible) result to a student. Silent guesses become bugs.', 'পোর্টালে 0.00 সিজিপিএ দেখলে স্টুডেন্ট ভাববে এটাই তার আসল (ভয়াবহ) ফল। চুপচাপ আন্দাজ বাগে পরিণত হয়।'),
-          replies: [{ from: 'mitu', at: '16:40', text: b('A first-semester student who withdrew sees “CGPA 0.00” and has emailed support in panic.', 'প্রথম সেমিস্টারের এক স্টুডেন্ট, যে withdraw করেছিল, “CGPA 0.00” দেখে আতঙ্কে সাপোর্টে ইমেইল করেছে।') }] },
-        { id: 'propose', text: b('Message Farhana: “No graded credits → return None and show ‘No graded courses yet’. OK, or do you prefer something else?”', 'ফারহানাকে লেখো: “গ্রেড পাওয়া credit না থাকলে → None ফেরত দেব আর ‘এখনো কোনো গ্রেড পাওয়া কোর্স নেই’ দেখাব। ঠিক আছে, নাকি অন্য কিছু?”'), score: { clarify: 2, communicate: 2 },
-          feedback: b('You asked a closed question with a concrete proposal, which is quick to answer and leaves a written decision.', 'তুমি একটা নির্দিষ্ট প্রস্তাবসহ হ্যাঁ-না প্রশ্ন করেছ, উত্তর দেওয়াও সহজ, আর সিদ্ধান্তটা লেখা থাকে।'),
-          replies: [{ from: 'farhana', at: '14:12', text: b('Yes, do exactly that. Thanks for proposing a solution.', 'হ্যাঁ, ঠিক এটাই করো। সমাধানসহ প্রস্তাব দেওয়ার জন্য ধন্যবাদ।') }] },
-        { id: 'raise', text: b('Let it raise an error. The frontend team can deal with it.', 'এরর ছুড়ে দিক। ফ্রন্টএন্ড টিম সামলে নেবে।'), score: { clarify: 0, communicate: 0 },
-          feedback: b('Passing an undecided case to another team without telling them just moves the bug.', 'অনির্ধারিত কেস অন্য টিমকে না জানিয়ে ঠেলে দিলে বাগটা শুধু জায়গা বদলায়।'),
-          replies: [{ from: 'tanvir', at: '16:00', text: b('The profile page now shows “500 Internal Server Error” for some students. Is that from cgpa()?', 'কিছু স্টুডেন্টের প্রোফাইল পেজে এখন “500 Internal Server Error” দেখাচ্ছে। এটা কি cgpa() থেকে?') }] },
-        { id: 'mitu', text: b('Ask Mitu (QA) what the function should return.', 'মিতুকে (কিউএ) জিজ্ঞেস করো ফাংশনটা কী ফেরত দেবে।'), score: { clarify: 1, communicate: 1 },
-          feedback: b('Mitu found the case and can advise, but what students see is a product decision for Farhana.', 'কেসটা মিতু ধরেছেন আর পরামর্শও দিতে পারেন, কিন্তু স্টুডেন্টরা কী দেখবে, সেটা ফারহানার প্রোডাক্ট সিদ্ধান্ত।'),
-          replies: [{ from: 'mitu', at: '14:30', text: b('I’d show a message instead of a number, but check with Farhana; it’s her call.', 'আমি সংখ্যার বদলে একটা মেসেজ দেখাতাম, তবে ফারহানার সঙ্গে কথা বলো; সিদ্ধান্ত ওনার।') }] },
-      ],
-      trap: { kind: 'incomplete', text: b('Testing found a case the requirements never covered.', 'টেস্ট করতে গিয়ে এমন একটা কেস পাওয়া গেল, যা চাহিদায় কখনো ছিল না।') },
-      lesson: b('When you hit an undecided case, propose a concrete answer and ask the owner to confirm it.', 'অনির্ধারিত কেসে আটকালে একটা নির্দিষ্ট সমাধান প্রস্তাব করো, আর মালিককে নিশ্চিত করতে বলো।'),
-    },
-    {
-      id: 'update', kind: 'choose', skills: ['communicate'],
-      title: b('Your status update', 'তোমার স্ট্যাটাস আপডেট'),
-      messages: [{ from: 'farhana', at: '17:00', text: b('Can you send me a quick update before you leave?', 'যাওয়ার আগে একটা ছোট আপডেট পাঠাতে পারবে?') }],
-      prompt: b('Which update do you send?', 'কোন আপডেটটা পাঠাবে?'),
-      options: [
-        { id: 'done', text: b('“Done ✅”', '“হয়ে গেছে ✅”'), score: { communicate: 0 },
-          feedback: b('Too short: Farhana can’t see what was decided or how you know it works.', 'খুব ছোট: কী সিদ্ধান্ত হলো বা কীভাবে বুঝলে যে কাজ করছে, ফারহানা কিছুই জানতে পারছেন না।') },
-        { id: 'clear', text: b('“cgpa() is ready for review (PR #42). Rules: credit-weighted, W excluded, latest attempt for retakes (registrar policy, your OK at 10:30), 2 decimals; no graded credits → None + message. 6 unit tests incl. edge cases, all pass. The AI draft ignored credits and W; I rewrote it. Open: nothing.”', '“cgpa() রিভিউয়ের জন্য রেডি (PR #42)। নিয়ম: credit অনুযায়ী ওজন, W বাদ, রিটেকে শেষ attempt (রেজিস্ট্রারের নিয়ম, ১০:৩০-এ আপনার সম্মতি), দুই ঘর দশমিক; গ্রেড পাওয়া credit না থাকলে → None আর মেসেজ। এজ কেসসহ ৬টা unit test, সব pass। এআই-এর খসড়ায় credit আর W বাদ পড়েছিল; আমি নতুন করে লিখেছি। খোলা প্রশ্ন: নেই।”'), score: { communicate: 2 },
-          feedback: b('Specific and checkable: what is ready, which rules and who approved them, the evidence, and open questions.', 'নির্দিষ্ট আর যাচাই করা যায়: কী রেডি, কোন নিয়ম আর কে অনুমোদন দিয়েছেন, প্রমাণ, আর খোলা প্রশ্ন।') },
-        { id: 'ai', text: b('“Finished it with Office AI’s help, so it should be fine. Let me know if anything breaks.”', '“Office AI-এর সাহায্যে শেষ করেছি, তাই ঠিক থাকার কথা। কিছু ভাঙলে জানাবেন।”'), score: { communicate: 0 },
-          feedback: b('“The AI did it” is not evidence, and “let me know if it breaks” hands your testing to others.', '“এআই করেছে” কোনো প্রমাণ না, আর “ভাঙলে জানাবেন” মানে নিজের টেস্টিং অন্যের ঘাড়ে চাপানো।') },
-        { id: 'long', text: b('A long message apologising for taking all day, describing every attempt you made, with no clear status.', 'সারা দিন লাগার জন্য ক্ষমা চেয়ে লম্বা মেসেজ, প্রতিটা চেষ্টার বর্ণনা, কিন্তু স্ট্যাটাস স্পষ্ট না।'), score: { communicate: 1 },
-          feedback: b('Honest, but the reader has to dig for the status. Lead with what is done, then decisions and evidence.', 'সৎ, কিন্তু স্ট্যাটাস খুঁজে বের করতে পাঠককে খাটতে হয়। আগে কী শেষ, তারপর সিদ্ধান্ত আর প্রমাণ।') },
-      ],
-      trap: { kind: 'update', text: b('The work is only useful if the lead can see what was decided and how it was checked.', 'লিড যদি দেখতে না পান কী সিদ্ধান্ত হলো আর কীভাবে যাচাই হলো, তাহলে কাজটার দাম কমে যায়।') },
-      lesson: b('Lead with the status, then the decisions (and who made them), the evidence, and what is still open.', 'আগে স্ট্যাটাস, তারপর সিদ্ধান্ত (আর কে নিয়েছেন), প্রমাণ, আর কী এখনো খোলা।'),
-    },
-  ],
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Project 2: SQL, a monthly revenue report for an online shop.
+// Project 1: SQL, a monthly revenue report for an online shop.
 // ─────────────────────────────────────────────────────────────────────────────
 const revenue: Project = {
   id: 'sales-report',
-  free: false,
+  free: true,
   track: b('Database · SQL', 'ডেটাবেস · SQL'),
   title: b('The monthly revenue report', 'মাসিক আয়ের রিপোর্ট'),
   role: b('Data intern', 'ডেটা ইন্টার্ন'),
@@ -348,7 +201,7 @@ const revenue: Project = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Project 3: data / ML, flagging students who may drop a course.
+// Project 2: data / ML, flagging students who may drop a course.
 // ─────────────────────────────────────────────────────────────────────────────
 const dropout: Project = {
   id: 'dropout-model',
@@ -480,330 +333,7 @@ const dropout: Project = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Project 4: C, a result sheet from the exam office's marks file.
-// ─────────────────────────────────────────────────────────────────────────────
-const resultSheet: Project = {
-  id: 'result-sheet-c',
-  free: false,
-  track: b('Programming · C', 'প্রোগ্রামিং · C'),
-  title: b('The exam result sheet', 'পরীক্ষার রেজাল্ট শিট'),
-  role: b('Junior C developer intern', 'জুনিয়র C ডেভেলপার ইন্টার্ন'),
-  company: 'Nodi Labs',
-  minutes: 15,
-  summary: b(
-    'Write a C program that turns the exam office’s marks file into a result sheet. The brief skips absent students and long names, the ticket and the product manager quote different grade scales, and the AI assistant’s program compiles but reads the file wrongly.',
-    'পরীক্ষা অফিসের মার্কস ফাইল থেকে রেজাল্ট শিট বানানোর একটা C প্রোগ্রাম লেখো। ব্রিফে অনুপস্থিত শিক্ষার্থী আর লম্বা নামের কথা নেই, টিকিট আর প্রোডাক্ট ম্যানেজার দুই রকম গ্রেড স্কেলের কথা বলেন, আর এআই সহকারীর প্রোগ্রাম কম্পাইল হলেও ফাইলটা ভুলভাবে পড়ে।'),
-  team: ['farhana', 'tanvir', 'mitu', 'imran', 'ai'],
-  steps: [
-    {
-      id: 'brief', kind: 'choose', skills: ['clarify'],
-      title: b('The brief', 'কাজের ব্রিফ'),
-      messages: [
-        { from: 'farhana', at: '09:05', text: b('New task: the exam office sends marks as a text file, one student per line: ID, marks out of 100, name. Please write `results.c` that prints each student’s grade and the class average. Needed by Sunday.', 'নতুন কাজ: পরীক্ষা অফিস একটা টেক্সট ফাইলে মার্কস পাঠায়, প্রতি লাইনে একজন: ID, ১০০-তে প্রাপ্ত নম্বর, নাম। `results.c` লিখে দাও, যেটা প্রত্যেকের গ্রেড আর ক্লাসের গড় প্রিন্ট করবে। রবিবারের মধ্যে লাগবে।') },
-      ],
-      prompt: b('The brief fits in two lines. What do you do first?', 'ব্রিফটা দুই লাইনের। প্রথমে কী করবে?'),
-      options: [
-        { id: 'code', text: b('Start coding with `fscanf` right away. The format is simple.', 'এখনই `fscanf` দিয়ে কোড শুরু করো। ফরম্যাট তো সহজ।'), score: { clarify: 0 },
-          feedback: b('The file format hides decisions: names with spaces, absent students, how many students, how many decimals. Guessing them means rework.', 'ফাইলের ফরম্যাটেই সিদ্ধান্ত লুকিয়ে আছে: নামে স্পেস, অনুপস্থিত শিক্ষার্থী, কতজন শিক্ষার্থী, দশমিকের পর কয় ঘর। আন্দাজে করলে পরে আবার করতে হয়।'),
-          replies: [{ from: 'farhana', at: '12:10', text: b('Forgot to say: names have spaces, absent students have AB instead of marks and don’t count in the average, up to 300 students, average to 2 decimals.', 'বলতে ভুলে গেছি: নামে স্পেস থাকে, অনুপস্থিতদের নম্বরের জায়গায় AB লেখা থাকে আর গড়ে তাদের ধরা হয় না, সর্বোচ্চ ৩০০ জন, গড় দুই ঘর দশমিকে।') }] },
-        { id: 'ask', text: b('Ask specific questions: Can names contain spaces? How are absent students written, and do they count in the average? How many students at most? How many decimals?', 'নির্দিষ্ট প্রশ্ন করো: নামে কি স্পেস থাকতে পারে? অনুপস্থিতদের কীভাবে লেখা হয়, গড়ে তাদের ধরা হবে কি না? সর্বোচ্চ কতজন শিক্ষার্থী? দশমিকের পর কয় ঘর?'), score: { clarify: 2 },
-          feedback: b('Each question names a case the brief skipped, and each has a short answer.', 'প্রতিটা প্রশ্নে ব্রিফে বাদ পড়া একটা কেসের কথা আছে, আর প্রতিটার উত্তর ছোট।'),
-          replies: [{ from: 'farhana', at: '09:20', text: b('Good questions. Names have spaces, which is why the name is last on the line. Absent students have AB instead of marks and are left out of the average. At most 300 students. Average to 2 decimals.', 'ভালো প্রশ্ন। নামে স্পেস থাকে, সে জন্যই নামটা লাইনের শেষে। অনুপস্থিতদের নম্বরের জায়গায় AB থাকে, গড়ে তাদের ধরা হয় না। সর্বোচ্চ ৩০০ জন। গড় দুই ঘর দশমিকে।') }] },
-        { id: 'sample', text: b('Ask for a sample file and work out the rules from it yourself.', 'একটা নমুনা ফাইল চাও, আর নিয়মগুলো নিজেই সেখান থেকে বুঝে নাও।'), score: { clarify: 1 },
-          feedback: b('A sample helps, but it only shows the cases that happen to be in it. Rules like “AB doesn’t count in the average” must come from the task owner.', 'নমুনা কাজে লাগে, কিন্তু তাতে শুধু সেই কেসগুলোই থাকে যেগুলো কাকতালীয়ভাবে আছে। “AB গড়ে ধরা হবে না”-এর মতো নিয়ম কাজের মালিকের কাছ থেকেই আসতে হয়।'),
-          replies: [{ from: 'farhana', at: '09:40', text: b('Here is last term’s file. It has no AB lines, but this term there will be some; leave them out of the average.', 'গত টার্মের ফাইলটা দিলাম। এতে কোনো AB লাইন নেই, তবে এবার থাকবে; গড়ে ওদের ধরবে না।') }] },
-        { id: 'tanvir', text: b('Ask Tanvir how he would write it.', 'তানভীরকে জিজ্ঞেস করো উনি হলে কীভাবে লিখতেন।'), score: { clarify: 1 },
-          feedback: b('Tanvir can help with C, but the rules for absent students belong to Farhana, who owns the task.', 'C-তে তানভীর সাহায্য করতে পারেন, কিন্তু অনুপস্থিতদের নিয়ম ঠিক করেন ফারহানা, কাজটা তাঁর।'),
-          replies: [{ from: 'tanvir', at: '09:45', text: b('Read each line with `fgets`, then split it. And ask Farhana about absent students; the exam office writes AB.', 'প্রতিটা লাইন `fgets` দিয়ে পড়ে তারপর ভাগ করো। আর অনুপস্থিতদের ব্যাপারে ফারহানাকে জিজ্ঞেস করো; পরীক্ষা অফিস AB লেখে।') }] },
-      ],
-      trap: { kind: 'incomplete', text: b('The brief said nothing about names with spaces, absent students, class size or decimals.', 'ব্রিফে নামের স্পেস, অনুপস্থিত শিক্ষার্থী, ক্লাসের আকার বা দশমিক নিয়ে কিছুই ছিল না।') },
-      lesson: b('Read an input format as a list of decisions, and ask the task owner about each one before coding.', 'ইনপুট ফরম্যাটকে কয়েকটা সিদ্ধান্তের তালিকা হিসেবে পড়ো, আর কোড শুরুর আগে প্রতিটা নিয়ে কাজের মালিককে জিজ্ঞেস করো।'),
-    },
-    {
-      id: 'scale', kind: 'choose', skills: ['conflict', 'communicate'],
-      title: b('Two grade scales', 'দুই রকম গ্রেড স্কেল'),
-      messages: [
-        { from: 'imran', at: '10:30', text: b('FYI, the exam office says A+ now starts at 85, not 80. Please use 85.', 'জানিয়ে রাখি, পরীক্ষা অফিস বলছে A+ এখন ৮০ না, ৮৫ থেকে শুরু। ৮৫ ধরো।') },
-      ],
-      prompt: b('The ticket has the university’s grading table (A+ from 80). Imran says 85. What do you do?', 'টিকিটে বিশ্ববিদ্যালয়ের গ্রেডিং টেবিল আছে (A+ ৮০ থেকে)। ইমরান বলছেন ৮৫। কী করবে?'),
-      options: [
-        { id: 'pm', text: b('Use 85. Imran talked to the exam office, so he must be right.', '৮৫ ধরো। ইমরান পরীক্ষা অফিসের সঙ্গে কথা বলেছেন, উনিই ঠিক।'), score: { conflict: 0, communicate: 0 },
-          feedback: b('A message in passing doesn’t replace the ticket. If the change is only partly true, a whole class gets wrong grades.', 'চলতি পথে পাওয়া একটা মেসেজ টিকিটের বিকল্প না। বদলটা যদি আংশিক সত্য হয়, পুরো একটা ক্লাস ভুল গ্রেড পাবে।'),
-          replies: [{ from: 'mitu', at: '16:00', text: b('Sheet check: a 2023-batch student with 82 shows A, but their transcript says A+.', 'শিট যাচাই: ২০২৩ ব্যাচের এক শিক্ষার্থী ৮২ পেয়ে A দেখাচ্ছে, অথচ ট্রান্সক্রিপ্টে A+।') }, { from: 'farhana', at: '16:20', text: b('The 85 rule is only for the 2026 intake. Please fix it, and flag changes like this to me first.', '৮৫-এর নিয়ম শুধু ২০২৬ ভর্তির ব্যাচের জন্য। ঠিক করে দাও, আর এমন বদলের কথা আগে আমাকে জানিও।') }] },
-        { id: 'ticket', text: b('Keep 80 as in the ticket and ignore Imran’s message.', 'টিকিটের মতো ৮০-ই রাখো, ইমরানের মেসেজ উপেক্ষা করো।'), score: { conflict: 0, communicate: 0 },
-          feedback: b('Imran may know about a real policy change. Ignoring it risks a wrong sheet; the decision owner needs to hear about it.', 'ইমরান হয়তো সত্যিকারের একটা নিয়ম বদলের খবর জানেন। উপেক্ষা করলে শিট ভুল হতে পারে; যিনি সিদ্ধান্ত নেন, তাঁকে জানানো দরকার।'),
-          replies: [{ from: 'imran', at: '15:30', text: b('The exam office is asking why first-years with 82 got A+.', 'পরীক্ষা অফিস জানতে চাইছে প্রথম বর্ষের যারা ৮২ পেয়েছে তারা A+ পেল কেন।') }, { from: 'farhana', at: '15:45', text: b('The new scale applies to the 2026 intake. Please update the program.', 'নতুন স্কেলটা ২০২৬ ভর্তির ব্যাচের জন্য। প্রোগ্রামটা আপডেট করো।') }] },
-        { id: 'thread', text: b('Post in the ticket thread, tag Farhana and Imran, quote both scales, and ask Farhana for one decision, with the exam office’s circular if Imran has it.', 'টিকিট থ্রেডে ফারহানা আর ইমরানকে ট্যাগ করো, দুটো স্কেলই উদ্ধৃত করো, আর ইমরানের কাছে পরীক্ষা অফিসের সার্কুলার থাকলে সেটাসহ ফারহানার কাছে একটা সিদ্ধান্ত চাও।'), score: { conflict: 2, communicate: 2 },
-          feedback: b('You put both sources in front of the person who decides and asked for the evidence, so the decision is written down.', 'যিনি সিদ্ধান্ত নেন, তাঁর সামনে দুটো উৎসই রেখেছ আর প্রমাণ চেয়েছ, তাই সিদ্ধান্তটা লেখা থাকল।'),
-          replies: [{ from: 'imran', at: '10:40', text: b('Here’s the circular: the 85 cut-off applies from the 2026 intake.', 'এই নাও সার্কুলার: ৮৫-এর সীমা ২০২৬ ভর্তির ব্যাচ থেকে।') }, { from: 'farhana', at: '10:45', text: b('Thanks. So both are right: 85 for IDs starting with 26, 80 for older batches. I’ve updated the ticket.', 'ধন্যবাদ। তাহলে দুজনেই ঠিক: ২৬ দিয়ে শুরু ID-তে ৮৫, পুরোনো ব্যাচে ৮০। টিকিট আপডেট করে দিয়েছি।') }] },
-        { id: 'flag', text: b('Add a command-line option for the cut-off and let whoever runs the program choose.', 'কাট-অফের জন্য একটা কমান্ড-লাইন অপশন রাখো, যে প্রোগ্রাম চালাবে সে ঠিক করবে।'), score: { conflict: 1, communicate: 0 },
-          feedback: b('An option hides the decision instead of making it. The exam office clerk can’t know which value is right.', 'অপশন রাখলে সিদ্ধান্তটা নেওয়া হয় না, শুধু লুকানো হয়। পরীক্ষা অফিসের কর্মী জানবেন না কোন মানটা ঠিক।'),
-          replies: [{ from: 'tanvir', at: '14:00', text: b('Who chooses between `--aplus=80` and `--aplus=85` when the clerk runs it?', 'কর্মী চালানোর সময় `--aplus=80` আর `--aplus=85`-এর মধ্যে কে বেছে নেবে?') }, { from: 'farhana', at: '14:20', text: b('No option, please: 85 for the 2026 intake, 80 for older batches. It’s in the ticket now.', 'অপশন না, প্লিজ: ২০২৬ ভর্তির ব্যাচে ৮৫, পুরোনোদের ৮০। টিকিটে লিখে দিয়েছি।') }] },
-      ],
-      trap: { kind: 'conflict', text: b('The ticket and the product manager gave different grade scales, and both were partly right.', 'টিকিট আর প্রোডাক্ট ম্যানেজার দুই রকম গ্রেড স্কেল দিয়েছিলেন, আর দুটোই আংশিক ঠিক ছিল।') },
-      lesson: b('When two sources disagree, ask for the evidence and one written decision; often the answer is “both, under different conditions”.', 'দুটো উৎস না মিললে প্রমাণ আর একটা লিখিত সিদ্ধান্ত চাও; অনেক সময় উত্তর হয় “দুটোই, তবে আলাদা শর্তে”।'),
-    },
-    {
-      id: 'ai-code', kind: 'multi', skills: ['verify'],
-      title: b('The AI assistant’s program', 'এআই সহকারীর প্রোগ্রাম'),
-      aiAsk: b('Write a C program that reads marks.txt (ID, marks, name on each line) and prints each student and the average.', 'একটা C প্রোগ্রাম লেখো, যা marks.txt (প্রতি লাইনে ID, নম্বর, নাম) পড়ে প্রত্যেক শিক্ষার্থী আর গড় প্রিন্ট করবে।'),
-      messages: [
-        { from: 'ai', at: '11:05', text: b('Done! Short, simple, and it handles any file.', 'হয়ে গেছে! ছোট, সহজ, আর যেকোনো ফাইল সামলায়।'), codeLang: 'c',
-          code: [
-            '#include <stdio.h>',
-            '',
-            'int main(void) {',
-            '    FILE *f = fopen("marks.txt", "r");',
-            '    char id[10], name[20];',
-            '    int marks, n = 0, sum = 0;',
-            '    while (fscanf(f, "%s %d %s", id, &marks, name) == 3) {',
-            '        printf("%s %s %d\\n", id, name, marks);',
-            '        sum += marks;',
-            '        n++;',
-            '    }',
-            '    printf("Average: %.2f\\n", sum / n);',
-            '    fclose(f);',
-            '    return 0;',
-            '}',
-          ].join('\n') },
-      ],
-      prompt: b('Review the AI’s program against the file format you now know. Which problems are really there? Select all that apply.', 'এখন যে ফাইল ফরম্যাট জানো, তার সঙ্গে এআই-এর প্রোগ্রাম মিলিয়ে দেখো। আসলেই কোন সমস্যাগুলো আছে? যতগুলো খাটে, সব বেছে নাও।'),
-      options: [
-        { id: 'spaces', correct: true, text: b('The third `%s` reads only the first word of the name, so “Nusrat Jahan” splits and the next lines are read out of step.', 'তৃতীয় `%s` নামের শুধু প্রথম শব্দটা পড়ে, তাই “Nusrat Jahan” ভেঙে যায় আর পরের লাইনগুলো এলোমেলোভাবে পড়া হয়।'), feedback: b('Right: on a real file it printed “Jahan AB 2202” as if it were a student. Read the whole line with `fgets`, take the ID and marks, and keep the rest as the name.', 'ঠিক: আসল ফাইলে এটা “Jahan AB 2202”-কে একজন শিক্ষার্থীর মতো প্রিন্ট করেছে। `fgets` দিয়ে পুরো লাইন পড়ো, ID আর নম্বর নাও, বাকিটা নাম হিসেবে রাখো।') },
-        { id: 'ab', correct: true, text: b('An `AB` in the marks column makes `fscanf` return less than 3, so the loop stops and the rest of the class is never printed.', 'নম্বরের জায়গায় `AB` থাকলে `fscanf` ৩-এর কম ফেরত দেয়, ফলে লুপ থেমে যায় আর ক্লাসের বাকিরা প্রিন্টই হয় না।'), feedback: b('Right: it stops silently, with no error message.', 'ঠিক: কোনো এরর মেসেজ ছাড়াই চুপচাপ থেমে যায়।') },
-        { id: 'avg', correct: true, text: b('`sum / n` is integer division, and passing an `int` to `%.2f` prints a wrong value.', '`sum / n` হলো integer ভাগ, আর `%.2f`-এ `int` পাঠালে ভুল মান প্রিন্ট হয়।'), feedback: b('Right: it printed “Average: 0.00”, and `gcc -Wall` warns about that line. Write `(double) sum / n`, and only when n > 0.', 'ঠিক: এটা “Average: 0.00” প্রিন্ট করেছে, আর `gcc -Wall` ওই লাইন নিয়ে warning দেয়। `(double) sum / n` লেখো, আর শুধু n > 0 হলে।') },
-        { id: 'fopen', correct: true, text: b('If marks.txt is missing, `fopen` returns `NULL` and the program crashes.', 'marks.txt না থাকলে `fopen` `NULL` ফেরত দেয় আর প্রোগ্রাম ক্র্যাশ করে।'), feedback: b('Right: check for `NULL` and print a clear message.', 'ঠিক: `NULL` কি না যাচাই করো আর পরিষ্কার একটা মেসেজ দেখাও।') },
-        { id: 'main', correct: false, text: b('`int main(void)` is wrong; C programs must use `void main()`.', '`int main(void)` ভুল; C প্রোগ্রামে `void main()` লিখতে হয়।'), feedback: b('No: `int main(void)` is the standard form. `void main()` is the non-standard one.', 'না: `int main(void)`-ই স্ট্যান্ডার্ড। `void main()` স্ট্যান্ডার্ডের বাইরে।') },
-        { id: 'fscanf', correct: false, text: b('`fscanf` only reads from the keyboard, not from files.', '`fscanf` শুধু কিবোর্ড থেকে পড়ে, ফাইল থেকে না।'), feedback: b('No: that is `scanf`. `fscanf` reads from any `FILE *`.', 'না: সেটা `scanf`। `fscanf` যেকোনো `FILE *` থেকে পড়তে পারে।') },
-      ],
-      after: [{ from: 'tanvir', at: '11:40', text: b('Good review. Always compile with `gcc -Wall -Wextra`; it flagged the `%.2f` line before anyone ran the program.', 'ভালো রিভিউ। সব সময় `gcc -Wall -Wextra` দিয়ে কম্পাইল করো; কেউ চালানোর আগেই এটা `%.2f` লাইনটা ধরিয়ে দিয়েছিল।') }],
-      trap: { kind: 'ai', text: b('The AI’s program compiled and printed output, but misread names and absent students and printed a wrong average.', 'এআই-এর প্রোগ্রাম কম্পাইল হয়েছে আর আউটপুটও দিয়েছে, কিন্তু নাম আর অনুপস্থিতদের ভুল পড়েছে আর গড়ও ভুল দেখিয়েছে।') },
-      lesson: b('Run AI code on a realistic input and read the compiler’s warnings; output that looks plausible is not proof.', 'এআই-এর কোড বাস্তব ইনপুটে চালাও আর কম্পাইলারের warning পড়ো; দেখতে ঠিক লাগা আউটপুট কোনো প্রমাণ না।'),
-    },
-    {
-      id: 'tests', kind: 'multi', skills: ['quality'],
-      title: b('Choosing test files', 'টেস্ট ফাইল বাছাই'),
-      messages: [
-        { from: 'mitu', at: '13:10', text: b('Before review, which test files will you run?', 'রিভিউর আগে কোন কোন টেস্ট ফাইল চালাবে?') },
-      ],
-      prompt: b('Pick the test files worth making. Select all that apply.', 'যে টেস্ট ফাইলগুলো বানানোর মতো, সেগুলো বেছে নাও। যতগুলো খাটে, সব।'),
-      options: [
-        { id: 'names', correct: true, text: b('Names of one, three and five words, and one 60-character name.', 'এক, তিন আর পাঁচ শব্দের নাম, আর ৬০ অক্ষরের একটা নাম।'), feedback: b('Yes: it catches the name bug and any buffer that is too small.', 'হ্যাঁ: নামের বাগ আর খুব ছোট বাফারের সমস্যা, দুটোই ধরা পড়ে।') },
-        { id: 'ab', correct: true, text: b('An AB student in the middle of the file, with the average worked out by hand.', 'ফাইলের মাঝখানে একজন AB শিক্ষার্থী, হাতে হিসাব করা গড়সহ।'), feedback: b('Yes: the students after AB must still appear, and AB must not change the average.', 'হ্যাঁ: AB-এর পরের শিক্ষার্থীরাও আসতে হবে, আর AB গড় বদলাতে পারবে না।') },
-        { id: 'allab', correct: true, text: b('A file where every student is AB.', 'এমন ফাইল, যেখানে সবাই AB।'), feedback: b('Yes: n is 0, so the program must not divide by it.', 'হ্যাঁ: n শূন্য, তাই প্রোগ্রাম এটা দিয়ে ভাগ করতে পারবে না।') },
-        { id: 'bounds', correct: true, text: b('Marks of 79, 80, 84 and 85 for a 2026 ID and for an older ID.', '২০২৬-এর একটা ID আর পুরোনো একটা ID-তে ৭৯, ৮০, ৮৪ আর ৮৫ নম্বর।'), feedback: b('Yes: grade rules go wrong exactly at the boundaries.', 'হ্যাঁ: গ্রেডের নিয়ম ঠিক সীমার মানগুলোতেই ভুল হয়।') },
-        { id: 'eye', correct: false, text: b('Run last term’s file and check the output by eye.', 'গত টার্মের ফাইল চালিয়ে চোখে দেখে আউটপুট যাচাই করো।'), feedback: b('No: last term’s file has no AB lines, and eyeballing 300 rows misses errors. Compare with expected output written in advance.', 'না: গত টার্মের ফাইলে কোনো AB লাইন নেই, আর ৩০০ সারি চোখে দেখলে ভুল চোখ এড়িয়ে যায়। আগে থেকে লিখে রাখা প্রত্যাশিত আউটপুটের সঙ্গে মেলাও।') },
-        { id: 'small', correct: false, text: b('Only test with 5 students; 300 works the same way.', 'শুধু ৫ জন দিয়ে টেস্ট করো; ৩০০ জনেও একই রকম চলবে।'), feedback: b('No: an array sized for 300 fails at 301. Test the limit and one past it.', 'না: ৩০০-এর জন্য বানানো অ্যারে ৩০১-এ গিয়ে ভাঙে। সীমা আর সীমার একটা বেশি, দুটোই টেস্ট করো।') },
-      ],
-      after: [{ from: 'mitu', at: '14:30', text: b('The real file from the exam office has 105 marks on line 41 and -3 on line 97. Typos, probably. The ticket doesn’t say what to do.', 'পরীক্ষা অফিসের আসল ফাইলে ৪১ নম্বর লাইনে ১০৫ আর ৯৭ নম্বর লাইনে -৩ নম্বর। সম্ভবত টাইপের ভুল। কী করতে হবে, টিকিটে লেখা নেই।') }],
-      trap: { kind: 'quality', text: b('A happy-path file would pass while names, AB lines and grade boundaries stayed broken.', 'সহজ একটা ফাইলে টেস্ট pass করত, অথচ নাম, AB লাইন আর গ্রেডের সীমা ভাঙাই থেকে যেত।') },
-      lesson: b('Build test inputs from the format rules and the boundaries, with the expected output written down first.', 'ফরম্যাটের নিয়ম আর সীমার মান থেকে টেস্ট ইনপুট বানাও, আর প্রত্যাশিত আউটপুট আগে লিখে রাখো।'),
-    },
-    {
-      id: 'invalid', kind: 'choose', skills: ['clarify', 'communicate'],
-      title: b('Impossible marks', 'অসম্ভব নম্বর'),
-      messages: [],
-      prompt: b('Two students have impossible marks (105 and -3), and the ticket is silent. What do you do?', 'দুজন শিক্ষার্থীর নম্বর অসম্ভব (১০৫ আর -৩), আর টিকিটে কিছু লেখা নেই। কী করবে?'),
-      options: [
-        { id: 'clamp', text: b('Clamp them to 100 and 0 so the sheet prints.', '১০০ আর ০-তে বেঁধে দাও, যাতে শিট প্রিন্ট হয়।'), score: { clarify: 0, communicate: 0 },
-          feedback: b('A typed 105 might have been 15 or 50. Clamping turns a typo into an official A+ or F.', 'টাইপ করা ১০৫ আসলে ১৫ বা ৫০-ও হতে পারে। বেঁধে দিলে একটা টাইপের ভুল অফিসিয়াল A+ বা F হয়ে যায়।'),
-          replies: [{ from: 'mitu', at: '16:50', text: b('The student with “105” actually got 50. The sheet already went to the notice board with A+.', '“১০৫” পাওয়া শিক্ষার্থী আসলে ৫০ পেয়েছিল। শিটটা ইতিমধ্যে A+ নিয়ে নোটিশ বোর্ডে চলে গেছে।') }] },
-        { id: 'propose', text: b('Message Farhana: “Lines 41 (105) and 97 (-3) are invalid. Proposal: grade everyone else, list these two under ‘Check with exam office’, and leave them out of the average. OK?”', 'ফারহানাকে লেখো: “৪১ (১০৫) আর ৯৭ (-৩) নম্বর লাইন অসম্ভব। প্রস্তাব: বাকিদের গ্রেড দেব, এই দুজনকে ‘পরীক্ষা অফিসের সঙ্গে যাচাই করুন’ অংশে রাখব, আর গড়ে ধরব না। ঠিক আছে?”'), score: { clarify: 2, communicate: 2 },
-          feedback: b('You named the exact lines, proposed a safe default and asked for a yes or no.', 'তুমি ঠিক কোন লাইন তা বলেছ, একটা নিরাপদ প্রস্তাব দিয়েছ, আর হ্যাঁ-না উত্তর চেয়েছ।'),
-          replies: [{ from: 'farhana', at: '14:45', text: b('Yes, exactly that. I’ll ask the exam office to correct those two lines.', 'হ্যাঁ, ঠিক এটাই। ওই দুই লাইন ঠিক করতে পরীক্ষা অফিসকে বলছি।') }] },
-        { id: 'stop', text: b('Stop the program with “Invalid file” so nobody gets a sheet until it’s fixed.', '“Invalid file” দেখিয়ে প্রোগ্রাম থামিয়ে দাও, ঠিক না হওয়া পর্যন্ত কেউ শিট পাবে না।'), score: { clarify: 0, communicate: 0 },
-          feedback: b('Blocking 298 correct results for 2 typos, without telling anyone why, just moves the problem.', '২টা টাইপের ভুলের জন্য ২৯৮টা ঠিক ফলাফল আটকে দেওয়া, তাও কাউকে কারণ না জানিয়ে, সমস্যাটা শুধু অন্য জায়গায় সরায়।'),
-          replies: [{ from: 'imran', at: '16:00', text: b('The exam office says the program “doesn’t work”. Results are due today.', 'পরীক্ষা অফিস বলছে প্রোগ্রামটা “চলছে না”। আজই ফল দেওয়ার কথা।') }] },
-        { id: 'mitu', text: b('Ask Mitu what the program should do with invalid marks.', 'অসম্ভব নম্বর পেলে প্রোগ্রাম কী করবে, মিতুকে জিজ্ঞেস করো।'), score: { clarify: 1, communicate: 1 },
-          feedback: b('Mitu found the lines and can advise, but what goes on an official sheet is Farhana’s decision.', 'লাইনগুলো মিতু খুঁজে পেয়েছেন আর পরামর্শও দিতে পারেন, কিন্তু অফিসিয়াল শিটে কী যাবে, সেটা ফারহানার সিদ্ধান্ত।'),
-          replies: [{ from: 'mitu', at: '15:00', text: b('I’d list them separately rather than guess, but confirm with Farhana.', 'আমি আন্দাজ না করে ওদের আলাদা তালিকায় রাখতাম, তবে ফারহানার সঙ্গে নিশ্চিত হয়ে নাও।') }] },
-      ],
-      trap: { kind: 'incomplete', text: b('The real file had marks the brief never covered: 105 and -3.', 'আসল ফাইলে এমন নম্বর ছিল যা ব্রিফে কখনো ভাবা হয়নি: ১০৫ আর -৩।') },
-      lesson: b('Never fix bad input silently. Point to the exact lines, propose a safe default and get the owner’s yes.', 'ভুল ইনপুট কখনো চুপচাপ ঠিক করবে না। ঠিক কোন লাইন তা দেখাও, একটা নিরাপদ প্রস্তাব দাও, আর মালিকের সম্মতি নাও।'),
-    },
-    {
-      id: 'update', kind: 'choose', skills: ['communicate'],
-      title: b('Your status update', 'তোমার স্ট্যাটাস আপডেট'),
-      messages: [{ from: 'farhana', at: '17:00', text: b('Send me a short update before you leave, please.', 'যাওয়ার আগে ছোট একটা আপডেট পাঠিও।') }],
-      prompt: b('Which update do you send?', 'কোন আপডেটটা পাঠাবে?'),
-      options: [
-        { id: 'done', text: b('“results.c is done.”', '“results.c হয়ে গেছে।”'), score: { communicate: 0 },
-          feedback: b('Farhana can’t see what was decided, what was tested or what is still open.', 'কী সিদ্ধান্ত হলো, কী টেস্ট হলো বা কী বাকি আছে, ফারহানা কিছুই দেখতে পাচ্ছেন না।') },
-        { id: 'clear', text: b('“results.c is ready for review. It reads whole lines, so names with spaces work; AB students are listed but left out of the average; A+ starts at 85 for 2026 IDs and at 80 for older ones, as decided in the thread. Lines 41 and 97 are listed under ‘Check with exam office’. Tested: long names, AB in the middle, all AB, grade boundaries, 300 and 301 students. Open: corrected marks for those two students.”', '“results.c রিভিউর জন্য রেডি। পুরো লাইন পড়ে, তাই স্পেসওয়ালা নাম ঠিকমতো আসে; AB শিক্ষার্থীরা তালিকায় আছে কিন্তু গড়ে ধরা হয়নি; থ্রেডের সিদ্ধান্ত অনুযায়ী ২০২৬-এর ID-তে A+ ৮৫ থেকে, পুরোনোদের ৮০ থেকে। ৪১ আর ৯৭ নম্বর লাইন ‘পরীক্ষা অফিসের সঙ্গে যাচাই করুন’ অংশে আছে। টেস্ট করেছি: লম্বা নাম, মাঝখানে AB, সবাই AB, গ্রেডের সীমা, ৩০০ আর ৩০১ জন। বাকি: ওই দুজনের সংশোধিত নম্বর।”'), score: { communicate: 2 },
-          feedback: b('Decisions, evidence and the open item in a few lines, so anyone can check them.', 'কয়েক লাইনে সিদ্ধান্ত, প্রমাণ আর বাকি কাজ, যাতে যে কেউ যাচাই করতে পারে।') },
-        { id: 'log', text: b('Paste the full 300-line output into the chat so Farhana can see everything.', 'পুরো ৩০০ লাইনের আউটপুট চ্যাটে পেস্ট করো, যাতে ফারহানা সব দেখতে পান।'), score: { communicate: 1 },
-          feedback: b('Complete but unreadable: the decisions and the two flagged lines are buried. Summarise, and attach the output.', 'সবকিছু আছে কিন্তু পড়া যায় না: সিদ্ধান্ত আর চিহ্নিত দুই লাইন হারিয়ে যায়। সারাংশ লেখো, আউটপুটটা সংযুক্ত করো।') },
-      ],
-      trap: { kind: 'update', text: b('Your lead needs to know what was decided and tested, not just that the program exists.', 'তোমার লিডের জানা দরকার কী সিদ্ধান্ত হলো আর কী টেস্ট হলো, শুধু প্রোগ্রামটা তৈরি হয়েছে এটুকু না।') },
-      lesson: b('A good update states decisions, evidence and open questions in a few lines.', 'ভালো আপডেটে কয়েক লাইনে সিদ্ধান্ত, প্রমাণ আর খোলা প্রশ্নগুলো থাকে।'),
-    },
-  ],
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Project 5: Data structures, the queue behind a clinic's token display.
-// ─────────────────────────────────────────────────────────────────────────────
-const tokenQueue: Project = {
-  id: 'token-queue-ds',
-  free: false,
-  track: b('Data structures · C', 'ডেটা স্ট্রাকচার · C'),
-  title: b('The clinic token queue', 'ক্লিনিকের টোকেন কিউ'),
-  role: b('Junior developer intern', 'জুনিয়র ডেভেলপার ইন্টার্ন'),
-  company: 'Nodi Labs',
-  minutes: 15,
-  summary: b(
-    'Build the queue behind a clinic’s token display in C. The brief skips emergencies and missed calls, the client adds a priority rule through the product manager, and the AI’s circular queue quietly loses patients.',
-    'একটা ক্লিনিকের টোকেন ডিসপ্লের পেছনের কিউটা C-তে বানাও। ব্রিফে জরুরি রোগী আর ডাক মিস করার কথা নেই, ক্লায়েন্ট প্রোডাক্ট ম্যানেজারের মাধ্যমে অগ্রাধিকারের নতুন নিয়ম যোগ করেন, আর এআই-এর সার্কুলার কিউ চুপচাপ রোগী হারিয়ে ফেলে।'),
-  team: ['farhana', 'tanvir', 'mitu', 'imran', 'ai'],
-  steps: [
-    {
-      id: 'brief', kind: 'choose', skills: ['clarify'],
-      title: b('The brief', 'কাজের ব্রিফ'),
-      messages: [
-        { from: 'farhana', at: '09:00', text: b('Our clinic client wants a token system: patients take a number and the counter calls them in order. Please write the queue in C (`queue.c`) for the display.', 'আমাদের ক্লিনিক ক্লায়েন্ট একটা টোকেন সিস্টেম চায়: রোগীরা নম্বর নেবেন আর কাউন্টার ক্রম অনুযায়ী ডাকবে। ডিসপ্লের জন্য কিউটা C-তে (`queue.c`) লিখে দাও।') },
-      ],
-      prompt: b('What do you do first?', 'প্রথমে কী করবে?'),
-      options: [
-        { id: 'code', text: b('Write a standard array queue now. A queue is a queue.', 'এখনই একটা সাধারণ অ্যারে কিউ লিখে ফেলো। কিউ তো কিউ-ই।'), score: { clarify: 0 },
-          feedback: b('Real queues have rules: how many tokens a day, who can go ahead, what happens when someone misses their call.', 'আসল কিউর নিয়ম থাকে: দিনে কয়টা টোকেন, কে আগে যেতে পারে, কেউ ডাক মিস করলে কী হবে।'),
-          replies: [{ from: 'farhana', at: '12:30', text: b('Should have said: up to 500 tokens a day, emergency patients go first, and a patient who misses their call goes back after the next 3 people.', 'আগেই বলা উচিত ছিল: দিনে সর্বোচ্চ ৫০০ টোকেন, জরুরি রোগী আগে যাবেন, আর কেউ ডাক মিস করলে পরের ৩ জনের পরে আবার আসবেন।') }] },
-        { id: 'ask', text: b('Ask: How many tokens a day at most? Can anyone go ahead of the line? What happens when a patient misses their call?', 'জিজ্ঞেস করো: দিনে সর্বোচ্চ কয়টা টোকেন? কেউ কি লাইন ভেঙে আগে যেতে পারেন? কেউ ডাক মিস করলে কী হবে?'), score: { clarify: 2 },
-          feedback: b('You asked about capacity, priority and the unhappy path before choosing a data structure.', 'ডেটা স্ট্রাকচার বাছার আগেই তুমি ধারণক্ষমতা, অগ্রাধিকার আর ঝামেলার কেস নিয়ে প্রশ্ন করেছ।'),
-          replies: [{ from: 'farhana', at: '09:15', text: b('Up to 500 tokens a day. Emergency patients go before everyone else, in their own arrival order. A patient who misses their call goes back after the next 3 people.', 'দিনে সর্বোচ্চ ৫০০ টোকেন। জরুরি রোগীরা সবার আগে যাবেন, নিজেদের মধ্যে আসার ক্রমে। কেউ ডাক মিস করলে পরের ৩ জনের পরে আবার আসবেন।') }] },
-        { id: 'vague', text: b('Reply “Any special requirements?”', 'লেখো “বিশেষ কোনো চাহিদা আছে?”'), score: { clarify: 1 },
-          feedback: b('Asking is right, but a general question gets a general answer. Name the cases.', 'জিজ্ঞেস করাটা ঠিক, কিন্তু সাধারণ প্রশ্নের উত্তরও সাধারণ আসে। কেসগুলোর নাম বলো।'),
-          replies: [{ from: 'farhana', at: '09:30', text: b('Just a normal queue… oh, and emergencies go first.', 'সাধারণ একটা কিউ… ওহ, আর জরুরি রোগী আগে যাবেন।') }] },
-        { id: 'linked', text: b('Ask Tanvir whether to use an array or a linked list.', 'অ্যারে নাকি লিংকড লিস্ট, তানভীরকে জিজ্ঞেস করো।'), score: { clarify: 1 },
-          feedback: b('A fair design question, but it comes after the rules. The right structure depends on capacity and priority.', 'ডিজাইনের প্রশ্ন হিসেবে ঠিক আছে, কিন্তু সেটা নিয়ম জানার পরে। কোন স্ট্রাকচার লাগবে তা নির্ভর করে ধারণক্ষমতা আর অগ্রাধিকারের ওপর।'),
-          replies: [{ from: 'tanvir', at: '09:40', text: b('Depends. How many tokens, and can people jump the line? Ask Farhana first.', 'নির্ভর করে। কয়টা টোকেন, আর কেউ লাইন ভেঙে আগে যেতে পারেন কি না? আগে ফারহানাকে জিজ্ঞেস করো।') }] },
-      ],
-      trap: { kind: 'incomplete', text: b('The brief said nothing about capacity, priority patients or missed calls.', 'ব্রিফে ধারণক্ষমতা, অগ্রাধিকার পাওয়া রোগী বা ডাক মিস করা নিয়ে কিছুই ছিল না।') },
-      lesson: b('Ask about limits, priorities and the unhappy path before choosing a data structure.', 'ডেটা স্ট্রাকচার বাছার আগে সীমা, অগ্রাধিকার আর ঝামেলার কেস নিয়ে জিজ্ঞেস করো।'),
-    },
-    {
-      id: 'elderly', kind: 'choose', skills: ['conflict', 'communicate'],
-      title: b('A new priority rule', 'অগ্রাধিকারের নতুন নিয়ম'),
-      messages: [
-        { from: 'imran', at: '10:20', text: b('The clinic owner told me patients over 65 should also go first. Can you add that?', 'ক্লিনিকের মালিক বললেন ৬৫ বছরের বেশি রোগীরাও আগে যাবেন। এটা যোগ করতে পারবে?') },
-      ],
-      prompt: b('The ticket says only emergencies go first. Imran adds patients over 65. What do you do?', 'টিকিটে আছে শুধু জরুরি রোগী আগে যাবেন। ইমরান ৬৫ বছরের বেশি রোগীদেরও যোগ করছেন। কী করবে?'),
-      options: [
-        { id: 'add', text: b('Add it. The client asked, so it’s fine.', 'যোগ করে দাও। ক্লায়েন্ট চেয়েছেন, সমস্যা নেই।'), score: { conflict: 0, communicate: 0 },
-          feedback: b('Now there are two priority rules and nobody decided their order: does a 70-year-old go before an emergency?', 'এখন অগ্রাধিকারের দুটো নিয়ম, অথচ কোনটা আগে তা কেউ ঠিক করেনি: ৭০ বছরের রোগী কি জরুরি রোগীর আগে যাবেন?'),
-          replies: [{ from: 'mitu', at: '15:30', text: b('In testing, a 70-year-old was called before an emergency patient who arrived first. Is that right?', 'টেস্টে দেখা গেল, আগে আসা এক জরুরি রোগীর আগে ৭০ বছরের একজনকে ডাকা হয়েছে। এটা কি ঠিক?') }, { from: 'farhana', at: '15:50', text: b('No. Emergencies first, then 65+, then everyone else. Please check with me before changing the ticket’s rules.', 'না। আগে জরুরি, তারপর ৬৫+, তারপর বাকিরা। টিকিটের নিয়ম বদলানোর আগে আমার সঙ্গে কথা বলো।') }] },
-        { id: 'ignore', text: b('Ignore it; it isn’t in the ticket.', 'উপেক্ষা করো; টিকিটে নেই।'), score: { conflict: 0, communicate: 0 },
-          feedback: b('The clinic owner may really want it. Ignoring it comes back later as a complaint.', 'ক্লিনিকের মালিক হয়তো সত্যিই এটা চান। উপেক্ষা করলে পরে অভিযোগ হয়ে ফিরে আসে।'),
-          replies: [{ from: 'imran', at: '16:00', text: b('The clinic says elderly patients are still waiting behind everyone. Did you see my message?', 'ক্লিনিক বলছে বয়স্ক রোগীরা এখনো সবার পেছনে অপেক্ষা করছেন। আমার মেসেজটা দেখেছিলে?') }, { from: 'farhana', at: '16:15', text: b('65+ is confirmed: after emergencies, before everyone else. Please add it.', '৬৫+ নিশ্চিত: জরুরি রোগীর পরে, বাকিদের আগে। যোগ করে দাও।') }] },
-        { id: 'thread', text: b('Post in the ticket thread, tag Farhana and Imran, and ask: should 65+ patients go first, and if so, before or after emergencies?', 'টিকিট থ্রেডে ফারহানা আর ইমরানকে ট্যাগ করে জিজ্ঞেস করো: ৬৫+ রোগীরা কি আগে যাবেন, আর গেলে জরুরি রোগীর আগে না পরে?'), score: { conflict: 2, communicate: 2 },
-          feedback: b('You raised the change with the owner and asked the question nobody had thought of: the order between two priorities.', 'বদলটা তুমি মালিকের সামনে এনেছ, আর এমন প্রশ্ন করেছ যা কেউ ভাবেনি: দুই অগ্রাধিকারের মধ্যে কোনটা আগে।'),
-          replies: [{ from: 'farhana', at: '10:35', text: b('Good question. Order: emergencies, then 65+, then everyone else, each in arrival order. Ticket updated.', 'ভালো প্রশ্ন। ক্রম: আগে জরুরি, তারপর ৬৫+, তারপর বাকিরা, প্রতিটা দলে আসার ক্রমে। টিকিট আপডেট করেছি।') }] },
-        { id: 'general', text: b('Build a general priority queue with any number of levels, so any future rule fits.', 'যেকোনো সংখ্যক স্তরের একটা সাধারণ priority queue বানাও, যাতে ভবিষ্যতের যেকোনো নিয়ম চলে।'), score: { conflict: 1, communicate: 0 },
-          feedback: b('Flexible code doesn’t answer the question of which patient goes first today.', 'নমনীয় কোড আজ কোন রোগী আগে যাবেন, সেই প্রশ্নের উত্তর দেয় না।'),
-          replies: [{ from: 'tanvir', at: '14:10', text: b('Nice structure, but which levels are switched on in production? Nobody knows.', 'স্ট্রাকচারটা ভালো, কিন্তু প্রোডাকশনে কোন স্তরগুলো চালু? কেউ জানে না।') }, { from: 'farhana', at: '14:30', text: b('Three levels: emergency, 65+, everyone else. Please write exactly that and document it.', 'তিনটা স্তর: জরুরি, ৬৫+, বাকিরা। ঠিক এটাই লিখে দাও আর ডকুমেন্ট করো।') }] },
-      ],
-      trap: { kind: 'conflict', text: b('A new priority rule came from the product manager without its order against the existing rule.', 'প্রোডাক্ট ম্যানেজারের কাছ থেকে অগ্রাধিকারের নতুন একটা নিয়ম এসেছিল, কিন্তু আগের নিয়মের সঙ্গে তার ক্রম ঠিক করা ছিল না।') },
-      lesson: b('When a rule is added, ask how it interacts with the existing rules, and get the owner’s written answer.', 'নতুন নিয়ম যোগ হলে আগের নিয়মগুলোর সঙ্গে সেটা কীভাবে মিলবে জিজ্ঞেস করো, আর মালিকের লিখিত উত্তর নাও।'),
-    },
-    {
-      id: 'ai-queue', kind: 'multi', skills: ['verify'],
-      title: b('The AI assistant’s queue', 'এআই সহকারীর কিউ'),
-      aiAsk: b('Write a circular queue in C for up to 500 tokens.', '৫০০ টোকেন পর্যন্ত রাখার মতো একটা সার্কুলার কিউ C-তে লিখে দাও।'),
-      messages: [
-        { from: 'ai', at: '11:00', text: b('Here’s an efficient circular queue. Every operation is O(1).', 'এই নাও একটা দক্ষ সার্কুলার কিউ। প্রতিটা অপারেশন O(1)।'), codeLang: 'c',
-          code: [
-            '#define MAX 500',
-            'int q[MAX];',
-            'int front = 0, rear = 0;',
-            '',
-            'void enqueue(int token) {',
-            '    q[rear] = token;',
-            '    rear = (rear + 1) % MAX;',
-            '}',
-            '',
-            'int dequeue(void) {',
-            '    int t = q[front];',
-            '    front = front + 1;',
-            '    return t;',
-            '}',
-            '',
-            'int is_empty(void) { return front == rear; }',
-          ].join('\n') },
-      ],
-      prompt: b('Review the AI’s queue against the clinic’s rules. Which problems are really there? Select all that apply.', 'ক্লিনিকের নিয়মের সঙ্গে এআই-এর কিউ মিলিয়ে দেখো। আসলেই কোন সমস্যাগুলো আছে? যতগুলো খাটে, সব বেছে নাও।'),
-      options: [
-        { id: 'full', correct: true, text: b('`enqueue` never checks for a full queue: after 500 tokens `rear` comes back to `front` and the queue looks empty.', '`enqueue` কখনো দেখে না কিউ ভরে গেছে কি না: ৫০০ টোকেনের পর `rear` ঘুরে `front`-এ ফিরে আসে আর কিউটা খালি মনে হয়।'), feedback: b('Right: with 500 patients waiting, `is_empty()` returns 1. Keep a count, or allow at most MAX − 1.', 'ঠিক: ৫০০ জন অপেক্ষায় থাকলে `is_empty()` ১ ফেরত দেয়। একটা count রাখো, অথবা সর্বোচ্চ MAX − 1 জন রাখো।') },
-        { id: 'wrap', correct: true, text: b('`dequeue` does `front + 1` without `% MAX`, so after 500 calls it reads past the end of the array.', '`dequeue`-এ `% MAX` ছাড়া `front + 1` করা হয়েছে, তাই ৫০০ বার ডাকার পর অ্যারের সীমার বাইরে পড়ে।'), feedback: b('Right: that is undefined behaviour, and the display might call a random number.', 'ঠিক: এটা undefined behaviour, ডিসপ্লে এলোমেলো কোনো নম্বরও ডাকতে পারে।') },
-        { id: 'empty', correct: true, text: b('`dequeue` on an empty queue returns an old token instead of reporting that nobody is waiting.', 'খালি কিউতে `dequeue` করলে “কেউ অপেক্ষায় নেই” না বলে পুরোনো একটা টোকেন ফেরত দেয়।'), feedback: b('Right: the display would call a patient who already left.', 'ঠিক: ডিসপ্লে এমন রোগীকে ডাকবে যিনি আগেই চলে গেছেন।') },
-        { id: 'priority', correct: true, text: b('One FIFO queue can’t put emergency and 65+ patients first.', 'একটা FIFO কিউ দিয়ে জরুরি আর ৬৫+ রোগীদের আগে রাখা যায় না।'), feedback: b('Right: three queues (one per level), always serving the highest one that isn’t empty, keep arrival order inside each level.', 'ঠিক: তিনটা কিউ (প্রতি স্তরে একটা) রাখো আর সব সময় সবচেয়ে উঁচু যে কিউটা খালি না সেখান থেকে ডাকো; এতে প্রতিটা স্তরে আসার ক্রমও ঠিক থাকে।') },
-        { id: 'slow', correct: false, text: b('Using `%` makes every operation slow, so it isn’t O(1).', '`%` ব্যবহারের কারণে প্রতিটা অপারেশন ধীর, তাই এটা O(1) না।'), feedback: b('No: one modulo is still constant time. The problems are about correctness, not speed.', 'না: একটা মডুলো অপারেশনও constant time। সমস্যা গতিতে না, সঠিকতায়।') },
-        { id: 'globals', correct: false, text: b('The global variables mean the program won’t compile.', 'গ্লোবাল ভেরিয়েবলের কারণে প্রোগ্রাম কম্পাইলই হবে না।'), feedback: b('No: it compiles without warnings. Globals make testing harder, but that isn’t the bug here.', 'না: কোনো warning ছাড়াই কম্পাইল হয়। গ্লোবাল থাকলে টেস্ট করা কঠিন হয়, কিন্তু এখানে বাগ সেটা না।') },
-      ],
-      after: [{ from: 'tanvir', at: '11:30', text: b('Good review. Circular queues break at the edges: full, empty and wrap-around. Test exactly those.', 'ভালো রিভিউ। সার্কুলার কিউ ভাঙে সীমায়: ভরা, খালি আর ঘুরে আসা। ঠিক এগুলোই টেস্ট করো।') }],
-      trap: { kind: 'ai', text: b('The AI’s queue worked for a few tokens but lost patients when full, ran off the array and ignored priority.', 'এআই-এর কিউ কয়েকটা টোকেনে ঠিক চলেছে, কিন্তু ভরে গেলে রোগী হারিয়েছে, অ্যারের বাইরে চলে গেছে, আর অগ্রাধিকার মানেনি।') },
-      lesson: b('Check data-structure code at its edges (empty, full, wrap-around) and against the business rules, not just the common case.', 'ডেটা স্ট্রাকচারের কোড তার সীমায় (খালি, ভরা, ঘুরে আসা) আর ব্যবসার নিয়মের সঙ্গে মিলিয়ে যাচাই করো, শুধু সাধারণ কেসে না।'),
-    },
-    {
-      id: 'tests', kind: 'multi', skills: ['quality'],
-      title: b('Choosing tests', 'টেস্ট বাছাই'),
-      messages: [
-        { from: 'mitu', at: '13:00', text: b('Which tests will you write for the queue?', 'কিউর জন্য কোন টেস্টগুলো লিখবে?') },
-      ],
-      prompt: b('Pick the tests worth writing. Select all that apply.', 'যে টেস্টগুলো লেখার মতো, সেগুলো বেছে নাও। যতগুলো খাটে, সব।'),
-      options: [
-        { id: 'full', correct: true, text: b('Add 500 tokens, then one more: the 501st must be refused with a clear message.', '৫০০ টোকেন যোগ করো, তারপর আরেকটা: ৫০১তমটা পরিষ্কার মেসেজ দিয়ে ফিরিয়ে দিতে হবে।'), feedback: b('Yes: the capacity edge.', 'হ্যাঁ: ধারণক্ষমতার সীমা।') },
-        { id: 'wrap', correct: true, text: b('Add and call 1,000 tokens while never more than 10 are waiting.', 'কখনো ১০ জনের বেশি অপেক্ষায় না রেখে ১,০০০টা টোকেন যোগ করো আর ডাকো।'), feedback: b('Yes: it forces the indexes to wrap around twice.', 'হ্যাঁ: এতে index দুইবার ঘুরে আসতে বাধ্য হয়।') },
-        { id: 'order', correct: true, text: b('An emergency patient arriving behind 20 others is called next, and a 65+ patient after them.', '২০ জনের পেছনে আসা জরুরি রোগীকে পরেই ডাকা হয়, তারপর ৬৫+ রোগীকে।'), feedback: b('Yes: it checks the decided order of the levels.', 'হ্যাঁ: স্তরগুলোর ঠিক হওয়া ক্রম যাচাই করে।') },
-        { id: 'missed', correct: true, text: b('A patient who misses their call reappears after exactly 3 others.', 'ডাক মিস করা রোগী ঠিক ৩ জনের পরে আবার আসেন।'), feedback: b('Yes: the missed-call rule from the brief.', 'হ্যাঁ: ব্রিফের ডাক মিস করার নিয়ম।') },
-        { id: 'five', correct: false, text: b('Test with 5 patients; the logic is the same for 500.', '৫ জন রোগী দিয়ে টেস্ট করো; ৫০০-তেও লজিক একই।'), feedback: b('No: these bugs only appear at 500 and after wrap-around.', 'না: এই বাগগুলো দেখা দেয় শুধু ৫০০-তে আর ঘুরে আসার পরে।') },
-        { id: 'print', correct: false, text: b('Print the array after each step and look at it.', 'প্রতিটা ধাপের পর অ্যারে প্রিন্ট করে দেখো।'), feedback: b('No: useful for debugging, but a test must assert the expected token, or it never fails.', 'না: ডিবাগ করতে কাজে লাগে, কিন্তু টেস্টে প্রত্যাশিত টোকেন assert করতে হয়, নইলে সেটা কখনো fail করে না।') },
-      ],
-      after: [{ from: 'mitu', at: '14:20', text: b('A question from my tests: a patient misses their call when only one other person is waiting. Where do they go? The ticket says “after the next 3”.', 'আমার টেস্ট থেকে একটা প্রশ্ন: মাত্র একজন অপেক্ষায় থাকা অবস্থায় কেউ ডাক মিস করলেন। তিনি কোথায় যাবেন? টিকিটে লেখা “পরের ৩ জনের পরে”।') }],
-      trap: { kind: 'quality', text: b('Tests with a handful of patients would never reach the full, wrap-around or priority cases.', 'অল্প কয়েকজন রোগী দিয়ে টেস্ট করলে ভরা, ঘুরে আসা বা অগ্রাধিকারের কেসে কখনো পৌঁছানো যেত না।') },
-      lesson: b('Test a data structure at its limits and against each business rule, with asserted expected values.', 'ডেটা স্ট্রাকচারকে তার সীমায় আর প্রতিটা নিয়মের বিরুদ্ধে টেস্ট করো, প্রত্যাশিত মান assert করে।'),
-    },
-    {
-      id: 'missed', kind: 'choose', skills: ['clarify', 'communicate'],
-      title: b('A rule with a gap', 'ফাঁক থাকা একটা নিয়ম'),
-      messages: [],
-      prompt: b('The missed-call rule doesn’t work when fewer than 3 people are waiting. What do you do?', 'ডাক মিস করার নিয়মটা ৩ জনের কম অপেক্ষায় থাকলে খাটে না। কী করবে?'),
-      options: [
-        { id: 'end', text: b('Put them at the end of the queue; it’s close enough.', 'কিউর শেষে বসিয়ে দাও; প্রায় একই তো।'), score: { clarify: 0, communicate: 0 },
-          feedback: b('Probably a sensible rule, but you decided it alone and nobody knows the behaviour.', 'নিয়মটা হয়তো যুক্তিসঙ্গত, কিন্তু তুমি একা ঠিক করেছ আর আচরণটা কেউ জানে না।'),
-          replies: [{ from: 'imran', at: '16:40', text: b('The clinic asks why a patient who stepped out for a minute was called again straight away. Is that by design?', 'ক্লিনিক জানতে চাইছে এক মিনিটের জন্য বাইরে যাওয়া রোগীকে সঙ্গে সঙ্গে আবার কেন ডাকা হলো। এটা কি ইচ্ছে করে?') }] },
-        { id: 'propose', text: b('Message Farhana: “If fewer than 3 are waiting, I’ll put the patient at the end of the queue. OK, or should they wait a fixed 5 minutes?”', 'ফারহানাকে লেখো: “৩ জনের কম অপেক্ষায় থাকলে রোগীকে কিউর শেষে রাখব। ঠিক আছে, নাকি নির্দিষ্ট ৫ মিনিট অপেক্ষা করবেন?”'), score: { clarify: 2, communicate: 2 },
-          feedback: b('A concrete proposal plus one alternative, so the answer takes seconds and is written down.', 'একটা নির্দিষ্ট প্রস্তাব আর একটা বিকল্প, তাই উত্তর দিতে কয়েক সেকেন্ড লাগে আর সিদ্ধান্তটা লেখা থাকে।'),
-          replies: [{ from: 'farhana', at: '14:35', text: b('End of the queue is fine. Thanks for asking with a proposal.', 'কিউর শেষে রাখলেই হবে। প্রস্তাবসহ জিজ্ঞেস করার জন্য ধন্যবাদ।') }] },
-        { id: 'drop', text: b('Remove the patient; they can take a new token.', 'রোগীকে বাদ দাও; নতুন টোকেন নিয়ে নেবেন।'), score: { clarify: 0, communicate: 0 },
-          feedback: b('Dropping a sick patient from the line is a product decision with real consequences, not a coding shortcut.', 'অসুস্থ একজন রোগীকে লাইন থেকে বাদ দেওয়া একটা প্রোডাক্ট সিদ্ধান্ত, যার বাস্তব পরিণতি আছে; এটা কোডিংয়ের শর্টকাট না।'),
-          replies: [{ from: 'mitu', at: '16:00', text: b('A patient lost their place and had to wait another hour. The clinic has complained.', 'এক রোগী তাঁর জায়গা হারিয়ে আরও এক ঘণ্টা অপেক্ষা করেছেন। ক্লিনিক অভিযোগ করেছে।') }] },
-        { id: 'tanvir', text: b('Ask Tanvir what the code should do.', 'কোড কী করবে, তানভীরকে জিজ্ঞেস করো।'), score: { clarify: 1, communicate: 1 },
-          feedback: b('Tanvir can suggest options, but what patients experience is Farhana’s call.', 'তানভীর বিকল্প বলতে পারেন, কিন্তু রোগীরা কী অভিজ্ঞতা পাবেন সেটা ফারহানার সিদ্ধান্ত।'),
-          replies: [{ from: 'tanvir', at: '14:40', text: b('End of the queue sounds reasonable, but ask Farhana; it affects patients.', 'কিউর শেষে রাখা যুক্তিসঙ্গত মনে হয়, তবে ফারহানাকে জিজ্ঞেস করো; এটা রোগীদের ব্যাপার।') }] },
-      ],
-      trap: { kind: 'incomplete', text: b('The missed-call rule had a gap when fewer than 3 people were waiting.', 'ডাক মিস করার নিয়মে একটা ফাঁক ছিল: ৩ জনের কম অপেক্ষায় থাকলে কী হবে।') },
-      lesson: b('When a rule breaks at an edge, propose a concrete behaviour and get the owner’s confirmation.', 'কোনো নিয়ম সীমায় গিয়ে না খাটলে একটা নির্দিষ্ট আচরণ প্রস্তাব করো, আর মালিকের নিশ্চয়তা নাও।'),
-    },
-    {
-      id: 'update', kind: 'choose', skills: ['communicate'],
-      title: b('Your status update', 'তোমার স্ট্যাটাস আপডেট'),
-      messages: [{ from: 'farhana', at: '17:00', text: b('Quick update before you go?', 'যাওয়ার আগে ছোট একটা আপডেট?') }],
-      prompt: b('Which update do you send?', 'কোন আপডেটটা পাঠাবে?'),
-      options: [
-        { id: 'done', text: b('“The queue is working.”', '“কিউ চলছে।”'), score: { communicate: 0 },
-          feedback: b('Working for what? Farhana can’t see the rules, the tests or what is open.', 'কিসের জন্য চলছে? ফারহানা নিয়ম, টেস্ট বা বাকি কাজ কিছুই দেখতে পাচ্ছেন না।') },
-        { id: 'clear', text: b('“queue.c is ready for review. Three FIFO queues (emergency, 65+, everyone else), always serving the highest one that isn’t empty, as decided in the thread. Capacity 500 a day; the 501st token gets “Counter full”. Missed call: back after 3 others, or at the end if fewer are waiting, as you confirmed. Tested: full, empty, 1,000-token wrap-around, priority order, missed calls. Open: whether 500 is enough on Sundays.”', '“queue.c রিভিউর জন্য রেডি। থ্রেডের সিদ্ধান্ত অনুযায়ী তিনটা FIFO কিউ (জরুরি, ৬৫+, বাকিরা), সব সময় সবচেয়ে উঁচু যে কিউটা খালি না সেখান থেকে ডাকে। দিনে ৫০০ জনের জায়গা; ৫০১তম টোকেনে “Counter full” দেখায়। ডাক মিস করলে: ৩ জনের পরে, আর এর কম অপেক্ষায় থাকলে শেষে, যেমন আপনি নিশ্চিত করেছেন। টেস্ট করেছি: ভরা, খালি, ১,০০০ টোকেনে ঘুরে আসা, অগ্রাধিকারের ক্রম, ডাক মিস। বাকি: রবিবারে ৫০০ যথেষ্ট কি না।”'), score: { communicate: 2 },
-          feedback: b('The decisions, the limits, the tests and the open question, in a few lines.', 'কয়েক লাইনে সিদ্ধান্ত, সীমা, টেস্ট আর খোলা প্রশ্ন।') },
-        { id: 'essay', text: b('A long message explaining how circular queues work, with the code pasted in.', 'সার্কুলার কিউ কীভাবে কাজ করে তার লম্বা ব্যাখ্যা, সঙ্গে পুরো কোড পেস্ট করা।'), score: { communicate: 1 },
-          feedback: b('Farhana knows how queues work. She needs the decisions, the tests and what is open.', 'কিউ কীভাবে কাজ করে ফারহানা জানেন। তাঁর দরকার সিদ্ধান্ত, টেস্ট আর কী বাকি আছে।') },
-      ],
-      trap: { kind: 'update', text: b('Your lead needs the decisions and evidence, not a lecture or a one-word status.', 'তোমার লিডের দরকার সিদ্ধান্ত আর প্রমাণ, কোনো লেকচার বা এক শব্দের স্ট্যাটাস না।') },
-      lesson: b('Report what was decided, what was tested and what is open, in the reader’s terms.', 'কী সিদ্ধান্ত হলো, কী টেস্ট হলো আর কী বাকি আছে, পাঠকের ভাষায় জানাও।'),
-    },
-  ],
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Project 6: OOP in Java, overdue fines for a university library.
+// Project 3: OOP in Java, overdue fines for a university library.
 // ─────────────────────────────────────────────────────────────────────────────
 const libraryFines: Project = {
   id: 'library-fines-java',
@@ -960,7 +490,7 @@ const libraryFines: Project = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Project 7: Computer graphics, a campus map drawn on an HTML canvas.
+// Project 4: Computer graphics, a campus map drawn on an HTML canvas.
 // ─────────────────────────────────────────────────────────────────────────────
 const campusMap: Project = {
   id: 'campus-map-graphics',
@@ -1116,7 +646,7 @@ const campusMap: Project = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Project 8: Algorithms, the fastest route between a courier's hubs.
+// Project 5: Algorithms, the fastest route between a courier's hubs.
 // ─────────────────────────────────────────────────────────────────────────────
 const courierRoute: Project = {
   id: 'courier-route-algo',
@@ -1275,7 +805,7 @@ const courierRoute: Project = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Project 9: Simple machine learning, an SMS spam filter for a support line.
+// Project 6: Simple machine learning, an SMS spam filter for a support line.
 // ─────────────────────────────────────────────────────────────────────────────
 const spamFilter: Project = {
   id: 'spam-filter-ml',
@@ -1429,6 +959,7 @@ const spamFilter: Project = {
   ],
 };
 
-// Order in the lobby: the free sample first, then by subject.
-export const PROJECTS: Project[] = [cgpa, resultSheet, tokenQueue, courierRoute, libraryFines, campusMap, revenue, dropout, spamFilter];
+// Order in the lobby: the free sample first. Every project is a task an intern could be
+// given in a real job: an existing system, unclear requirements and colleagues to work with.
+export const PROJECTS: Project[] = [revenue, courierRoute, libraryFines, campusMap, dropout, spamFilter];
 export const getProject = (id: string) => PROJECTS.find((p) => p.id === id);
