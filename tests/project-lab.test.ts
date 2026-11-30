@@ -19,7 +19,8 @@ function bis(o: unknown, out: Bi[] = []): Bi[] {
 }
 
 test('every project is complete, bilingual and gradeable', () => {
-  assert.equal(PROJECTS.length, 3);
+  assert.equal(PROJECTS.length, 9);
+  assert.equal(new Set(PROJECTS.map((p) => p.id)).size, PROJECTS.length, 'project ids are unique');
   assert.equal(PROJECTS.filter((p) => p.free).length, 1, 'one free sample project');
   for (const p of PROJECTS) {
     const ids = new Set<string>();
