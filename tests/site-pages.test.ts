@@ -13,16 +13,16 @@ const root = join(import.meta.dirname, '..');
 const ids = (o: Parameters<typeof navLinks>[0]) => navLinks(o).map((l) => l.id);
 
 test('top bar: six links for everyone, My learning only for signed-in students', () => {
-  const all = ['home', 'learn', 'courses', 'office', 'paid', 'blog'];
+  const all = ['home', 'learn', 'courses', 'project-lab', 'paid', 'blog'];
   assert.deepEqual(ids({ signedIn: false, authMode: 'hybrid' }), all);
   assert.deepEqual(ids({ signedIn: true, authMode: 'hybrid' }), [...all, 'dashboard']);
   assert.deepEqual(ids({ signedIn: true, authMode: 'supabase' }), [...all, 'dashboard']);
   assert.deepEqual(ids({ signedIn: true, authMode: 'anonymous' }), all, 'no sign-in on the site: no personal links');
   assert.deepEqual(ids({ signedIn: true }), [...all, 'dashboard'], 'before the config arrives');
-  assert.deepEqual(navLinks({ signedIn: true, authMode: 'hybrid' }).map((l) => l.label), ['Home', 'Tutorials', 'Courses', 'Virtual Office', 'Premium', 'Blog', 'My learning']);
+  assert.deepEqual(navLinks({ signedIn: true, authMode: 'hybrid' }).map((l) => l.label), ['Home', 'Tutorials', 'Courses', 'Project Lab', 'Premium', 'Blog', 'My learning']);
   const bn = navLinks({ signedIn: true, authMode: 'hybrid', lang: 'bn' });
   assert.ok(bn.every((l) => /[ঀ-৿]/.test(l.label)), 'every label has Bangla');
-  assert.deepEqual(navLinks({ signedIn: false, authMode: 'hybrid' }).map((l) => l.href), ['/', '/learn.html', '/courses.html', '/office.html', '/paid-courses.html', '/blog.html']);
+  assert.deepEqual(navLinks({ signedIn: false, authMode: 'hybrid' }).map((l) => l.href), ['/', '/learn.html', '/courses.html', '/project-lab.html', '/paid-courses.html', '/blog.html']);
 });
 
 test('one paid-course rule: Free, the price, or PRO when a paid course has no price', () => {

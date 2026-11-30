@@ -236,8 +236,8 @@ export class AdminService {
   }
   /** A paid or free course added in the admin site (for checkout). */
   courseDoc(id: string) { return this.doc('course', id)?.data; }
-  /** Published premium courses that also unlock the Virtual Office (set in Admin → Courses). */
-  officeCourses() { return this.docs('course').filter((d) => d.data.access === 'paid' && d.data.published && d.data.includesOffice).map((d) => ({ id: d.id, price: Number(d.data.price) || null })); }
+  /** Published premium courses that also unlock Project Lab (set in Admin → Courses; the field keeps its old name, includesOffice). */
+  projectLabCourses() { return this.docs('course').filter((d) => d.data.access === 'paid' && d.data.published && d.data.includesOffice).map((d) => ({ id: d.id, price: Number(d.data.price) || null })); }
   couponDoc(code: string) { return this.doc('coupon', code.toUpperCase())?.data; }
   async useCoupon(code: string) {
     const d = this.doc('coupon', code.toUpperCase());

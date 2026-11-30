@@ -1,4 +1,4 @@
-// Virtual Office (/office.html): interns practise a real workplace. Role-based
+// Project Lab (/project-lab.html, formerly the Virtual Office): interns practise a real workplace. Role-based
 // messages (team lead, colleagues, product manager) can be incomplete or conflict,
 // and the AI assistant sometimes gives faulty output. The server grades each choice
 // and explains it; answer keys never reach the browser before an answer.
@@ -6,13 +6,13 @@ import { api, getLang, applyI18n, mountNav, el, num, errorBox, toast } from './c
 
 const T = {
   en: {
-    tagline: 'Learn with purpose', foot: 'Loop & Logic · names and companies in the Virtual Office are fictional',
-    title: 'Virtual Office', kicker: 'Internship practice',
+    tagline: 'Learn with purpose', foot: 'Loop & Logic · names and companies in Project Lab are fictional',
+    title: 'Project Lab', kicker: 'Guided internship projects',
     intro: 'Practise the parts of a first job that courses skip. You join a team at a software company, get tasks from a team lead and colleagues, and use an AI assistant. Some messages leave things out, people sometimes disagree, and the AI is sometimes wrong. Your job: ask the right questions, check the work and deliver quality.',
     how: [['💬', 'Role-based messages', 'A team lead, colleagues and a product manager, each with their own view.'], ['🤖', 'An AI assistant that can be wrong', 'Its answers sound confident. Some contain planted mistakes for you to catch.'], ['📋', 'Feedback on every choice', 'See why a choice works or backfires, then a debrief and a skills report.']],
     projects: 'Projects', free: 'Free sample', premium: 'Premium', min: (n) => `about ${n} min`, steps: (d, n) => `${d} of ${n} tasks`,
     start: 'Start project', resume: 'Continue', again: 'Open', bestScore: (n) => `Best score ${n}%`, unlock: 'Unlock with Premium', soon: 'Premium coming soon',
-    lockedNote: 'Part of the Premium Virtual Office.', report: 'Your workplace skills', reportEmpty: 'Finish a project to see your skills report here.',
+    lockedNote: 'Part of Premium Project Lab.', report: 'Your workplace skills', reportEmpty: 'Finish a project to see your skills report here.',
     back: '← All projects', team: 'Your team', you: 'You', role: 'Your role', progress: (d, n) => `Task ${d} of ${n}`,
     aiTitle: 'Office AI', aiNote: 'The assistant is useful and fast, but it can be confidently wrong. Check everything it gives you.', aiNone: 'You haven’t asked the assistant anything yet.',
     youAsked: 'You asked Office AI', aiBadge: 'AI · check before using', chose: 'You chose', flagged: 'Your review',
@@ -20,18 +20,18 @@ const T = {
     pickOne: 'Choose one', pickMany: 'Select all that apply', send: 'Send', sendReview: 'Submit review', choose: 'Choose an option first.', chooseSome: 'Select at least one option.',
     mark: { hit: 'Correct', wrongPick: 'Not a real problem', missed: 'Missed', fine: 'Rightly left out' },
     debrief: 'Debrief', overall: 'Overall', skillsTitle: 'Skills in this project', traps: 'Every trap in this project',
-    yours: 'Your answer', best: 'Best practice', habit: 'Habit to keep', retry: 'Try again', toOffice: 'Back to the office',
+    yours: 'Your answer', best: 'Best practice', habit: 'Habit to keep', retry: 'Try again', toOffice: 'Back to Project Lab',
     trapKind: { incomplete: 'Incomplete information', conflict: 'Conflicting instructions', ai: 'Faulty AI output', quality: 'Quality check', update: 'Status update' },
-    premiumTitle: 'This project is Premium', premiumBody: 'The first project is free. The other projects are part of the Premium Virtual Office.',
+    premiumTitle: 'This project is Premium', premiumBody: 'The first project is free. The other projects are part of Premium Project Lab.',
   },
   bn: {
-    tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · ভার্চুয়াল অফিসের নাম আর প্রতিষ্ঠান কাল্পনিক',
-    title: 'ভার্চুয়াল অফিস', kicker: 'ইন্টার্নশিপ অনুশীলন',
+    tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · প্রজেক্ট ল্যাবের নাম আর প্রতিষ্ঠান কাল্পনিক',
+    title: 'প্রজেক্ট ল্যাব', kicker: 'গাইডেড ইন্টার্নশিপ প্রজেক্ট',
     intro: 'প্রথম চাকরির যে অংশগুলো কোর্সে শেখানো হয় না, সেগুলো অনুশীলন করো। তুমি একটা সফটওয়্যার কোম্পানির টিমে যোগ দেবে, টিম লিড আর সহকর্মীদের কাছ থেকে কাজ পাবে, আর একটা এআই সহকারী ব্যবহার করবে। কিছু মেসেজে দরকারি কথা বাদ পড়ে, মানুষ মাঝে মাঝে দ্বিমত করে, আর এআই কখনো কখনো ভুল করে। তোমার কাজ: সঠিক প্রশ্ন করা, কাজ যাচাই করা আর মানসম্মত কাজ জমা দেওয়া।',
     how: [['💬', 'ভূমিকাভিত্তিক মেসেজ', 'টিম লিড, সহকর্মী আর প্রোডাক্ট ম্যানেজার, প্রত্যেকের নিজের দৃষ্টিভঙ্গি।'], ['🤖', 'ভুল করতে পারে এমন এআই সহকারী', 'ওর উত্তর আত্মবিশ্বাসী শোনায়। কিছু উত্তরে ইচ্ছা করে ভুল রাখা আছে, যেগুলো তোমাকে ধরতে হবে।'], ['📋', 'প্রতিটা সিদ্ধান্তে ফিডব্যাক', 'কোন সিদ্ধান্ত কেন কাজে দেয় বা উল্টো ফল আনে দেখো, তারপর সারসংক্ষেপ আর দক্ষতার রিপোর্ট।']],
     projects: 'প্রজেক্ট', free: 'ফ্রি নমুনা', premium: 'প্রিমিয়াম', min: (n) => `প্রায় ${n} মিনিট`, steps: (d, n) => `${n}টি কাজের মধ্যে ${d}টি`,
     start: 'প্রজেক্ট শুরু করো', resume: 'চালিয়ে যাও', again: 'খোলো', bestScore: (n) => `সেরা স্কোর ${n}%`, unlock: 'প্রিমিয়ামে খুলে নাও', soon: 'প্রিমিয়াম শিগগিরই আসছে',
-    lockedNote: 'প্রিমিয়াম ভার্চুয়াল অফিসের অংশ।', report: 'তোমার কর্মক্ষেত্রের দক্ষতা', reportEmpty: 'একটা প্রজেক্ট শেষ করলে এখানে দক্ষতার রিপোর্ট দেখাবে।',
+    lockedNote: 'প্রিমিয়াম প্রজেক্ট ল্যাবের অংশ।', report: 'তোমার কর্মক্ষেত্রের দক্ষতা', reportEmpty: 'একটা প্রজেক্ট শেষ করলে এখানে দক্ষতার রিপোর্ট দেখাবে।',
     back: '← সব প্রজেক্ট', team: 'তোমার টিম', you: 'তুমি', role: 'তোমার ভূমিকা', progress: (d, n) => `${n}টির মধ্যে ${d} নম্বর কাজ`,
     aiTitle: 'Office AI', aiNote: 'সহকারীটা কাজের আর দ্রুত, কিন্তু আত্মবিশ্বাসের সঙ্গে ভুলও করতে পারে। যা দেয়, সব যাচাই করো।', aiNone: 'তুমি এখনো সহকারীকে কিছু জিজ্ঞেস করোনি।',
     youAsked: 'তুমি Office AI-কে জিজ্ঞেস করেছ', aiBadge: 'এআই · ব্যবহারের আগে যাচাই করো', chose: 'তুমি বেছে নিয়েছ', flagged: 'তোমার রিভিউ',
@@ -39,9 +39,9 @@ const T = {
     pickOne: 'একটা বেছে নাও', pickMany: 'যতগুলো খাটে, সব বেছে নাও', send: 'পাঠাও', sendReview: 'রিভিউ জমা দাও', choose: 'আগে একটা অপশন বেছে নাও।', chooseSome: 'অন্তত একটা অপশন বেছে নাও।',
     mark: { hit: 'ঠিক', wrongPick: 'আসল সমস্যা না', missed: 'বাদ পড়েছে', fine: 'ঠিকভাবেই বাদ' },
     debrief: 'সারসংক্ষেপ', overall: 'সামগ্রিক', skillsTitle: 'এই প্রজেক্টে দক্ষতা', traps: 'এই প্রজেক্টের সব ফাঁদ',
-    yours: 'তোমার উত্তর', best: 'সেরা পদ্ধতি', habit: 'যে অভ্যাস রাখবে', retry: 'আবার চেষ্টা করো', toOffice: 'অফিসে ফিরে যাও',
+    yours: 'তোমার উত্তর', best: 'সেরা পদ্ধতি', habit: 'যে অভ্যাস রাখবে', retry: 'আবার চেষ্টা করো', toOffice: 'প্রজেক্ট ল্যাবে ফিরে যাও',
     trapKind: { incomplete: 'অসম্পূর্ণ তথ্য', conflict: 'পরস্পরবিরোধী নির্দেশনা', ai: 'এআই-এর ভুল আউটপুট', quality: 'মান যাচাই', update: 'স্ট্যাটাস আপডেট' },
-    premiumTitle: 'এই প্রজেক্টটা প্রিমিয়াম', premiumBody: 'প্রথম প্রজেক্টটা ফ্রি। বাকি প্রজেক্টগুলো প্রিমিয়াম ভার্চুয়াল অফিসের অংশ।',
+    premiumTitle: 'এই প্রজেক্টটা প্রিমিয়াম', premiumBody: 'প্রথম প্রজেক্টটা ফ্রি। বাকি প্রজেক্টগুলো প্রিমিয়াম প্রজেক্ট ল্যাবের অংশ।',
   },
 };
 const t = () => T[getLang()];
@@ -59,9 +59,9 @@ const avatar = (r, id) => el('span', { class: `vo-av k-${r?.kind ?? 'you'}`, 'ar
 async function lobby() {
   const L = t();
   document.title = `${L.title} · Loop & Logic`;
-  const d = await api('GET', `/api/office?lang=${getLang()}`);
+  const d = await api('GET', `/api/project-lab?lang=${getLang()}`);
   const card = (p) => {
-    const href = `/office.html?p=${enc(p.id)}`;
+    const href = `/project-lab.html?p=${enc(p.id)}`;
     const action = p.locked
       ? (d.unlock ? el('a', { class: 'btn primary small', href: `/buy.html?course=${enc(d.unlock.id)}`, text: d.unlock.price ? `${L.unlock} · ৳ ${num(d.unlock.price)}` : L.unlock }) : el('span', { class: 'btn ghost small', 'aria-disabled': 'true', text: L.soon }))
       : el('a', { class: 'btn primary small', href, text: p.finished ? L.again : p.done ? L.resume : L.start });
@@ -94,7 +94,7 @@ async function project(id, view) {
   const L = t();
   let v = view;
   if (!v) {
-    try { v = await api('GET', `/api/office/${enc(id)}?lang=${getLang()}`); } catch (e) {
+    try { v = await api('GET', `/api/project-lab/${enc(id)}?lang=${getLang()}`); } catch (e) {
       if (e.code === 'premium') return premiumCard();
       throw e;
     }
@@ -114,7 +114,7 @@ async function project(id, view) {
     el('section', { class: 'card vo-panel' }, el('h2', { text: L.progress(num(Math.min(v.progress.done + (v.debrief ? 0 : 1), v.progress.total)), num(v.progress.total)) }),
       el('ol', { class: 'vo-steps' }, ...v.project.steps.map((s, i) => el('li', { class: i < v.progress.done ? 'done' : i === v.progress.done && !v.debrief ? 'now' : '', text: s })))));
   main.replaceChildren(
-    el('a', { class: 'vo-back', href: '/office.html', text: L.back }),
+    el('a', { class: 'vo-back', href: '/project-lab.html', text: L.back }),
     el('div', { class: 'vo-head' }, el('p', { class: 'vo-kicker', text: `${v.project.track} · ${v.project.company}` }), el('h1', { text: v.project.title }), el('p', { class: 'muted', text: `${L.role}: ${v.project.role}` }),
       el('div', { class: 'vo-meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(v.progress.total), 'aria-valuenow': String(v.progress.done) }, el('i', { style: `width:${Math.round((100 * v.progress.done) / v.progress.total)}%` }))),
     el('div', { class: 'vo-layout' }, el('div', { class: 'vo-main' }, thread, lower), side));
@@ -167,7 +167,7 @@ function task(v, L) {
     if (!choices.length) { status.textContent = multi ? L.chooseSome : L.choose; return; }
     send.disabled = true;
     try {
-      const next = await api('POST', `/api/office/${enc(v.project.id)}/answer`, { step: c.id, choices, lang: getLang() });
+      const next = await api('POST', `/api/project-lab/${enc(v.project.id)}/answer`, { step: c.id, choices, lang: getLang() });
       await project(v.project.id, next);
       const results = main.querySelectorAll('.vo-feedback');
       results[results.length - 1]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -181,7 +181,7 @@ function debrief(v, L) {
   const retry = el('button', { type: 'button', class: 'btn primary', text: L.retry });
   retry.onclick = async () => {
     retry.disabled = true;
-    try { await project(v.project.id, await api('POST', `/api/office/${enc(v.project.id)}/restart`, { lang: getLang() })); window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { toast(e.message); retry.disabled = false; }
+    try { await project(v.project.id, await api('POST', `/api/project-lab/${enc(v.project.id)}/restart`, { lang: getLang() })); window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { toast(e.message); retry.disabled = false; }
   };
   const icon = { best: '✓', partial: '◐', poor: '✗' };
   return el('section', { class: 'card vo-debrief', 'aria-labelledby': 'vo-debrief-h' },
@@ -195,13 +195,13 @@ function debrief(v, L) {
       el('p', { class: 'small' }, el('strong', { text: `${L.yours}: ` }), ...rich(s.yours.join(' · '))),
       s.verdict === 'best' ? null : el('p', { class: 'small' }, el('strong', { text: `${L.best}: ` }), ...rich(s.best.join(' · '))),
       el('p', { class: 'small vo-habit' }, el('strong', { text: `${L.habit}: ` }), s.lesson)))),
-    el('div', { class: 'row' }, retry, el('a', { class: 'btn ghost', href: '/office.html', text: L.toOffice })));
+    el('div', { class: 'row' }, retry, el('a', { class: 'btn ghost', href: '/project-lab.html', text: L.toOffice })));
 }
 
 async function premiumCard() {
   const L = t();
-  const d = await api('GET', `/api/office?lang=${getLang()}`).catch(() => ({ unlock: null }));
-  main.replaceChildren(el('a', { class: 'vo-back', href: '/office.html', text: L.back }),
+  const d = await api('GET', `/api/project-lab?lang=${getLang()}`).catch(() => ({ unlock: null }));
+  main.replaceChildren(el('a', { class: 'vo-back', href: '/project-lab.html', text: L.back }),
     el('section', { class: 'card empty' }, el('h1', { text: L.premiumTitle }), el('p', { text: L.premiumBody }),
       d.unlock ? el('a', { class: 'btn primary', href: `/buy.html?course=${enc(d.unlock.id)}`, text: L.unlock }) : el('p', { class: 'muted', text: L.soon })));
 }
@@ -211,6 +211,6 @@ async function load() {
   try { const id = projectId(); if (id) await project(id); else await lobby(); } catch (e) { errorBox(main, e.message, load); }
 }
 
-mountNav('office', load);
+mountNav('project-lab', load);
 window.addEventListener('ll-auth', () => load());
 load();

@@ -26,7 +26,7 @@ import type { TutorialService } from '../app/tutorials.ts';
 import type { MasteryService } from '../app/mastery.ts';
 import type { AdminService } from '../app/admin.ts';
 import type { QuestionBankService } from '../app/question-bank.ts';
-import type { OfficeService, OfficeAccess } from '../app/office.ts';
+import type { ProjectLabService, ProjectLabAccess } from '../app/project-lab.ts';
 import type { ClassService, Staff } from '../app/classes.ts';
 import type { OrderService } from '../app/orders.ts';
 import type { ReportService } from '../app/reports.ts';
@@ -65,7 +65,7 @@ export interface AppDeps {
   admin?: AdminService;
   classes?: ClassService;
   questionBank?: QuestionBankService;
-  office?: OfficeService;
+  projectLab?: ProjectLabService;
   tutorialStyle?: TutorialStyleService;
   devices?: DeviceGuard;
   orders?: OrderService;
@@ -188,11 +188,11 @@ export function buildRoutes(d: AppDeps): Route[] {
   /** Who is asking the AI: signed-in learners keep their allowance across devices; guests also share one per network. */
   const aiClient = (ctx: Ctx) => ({ ip: ctx.ip, signedIn: Boolean(ctx.signedIn) || d.auth.mode === 'supabase' });
   const style = () => { if (!d.tutorialStyle) throw new AppError('unavailable', 503, 'Reading styles are unavailable.'); return d.tutorialStyle; };
-  const office = () => { if (!d.office) throw new AppError('unavailable', 503, 'The Virtual Office is unavailable.', undefined, 'ভার্চুয়াল অফিস এখন পাওয়া যাচ্ছে না।'); return d.office; };
-  /** Premium Virtual Office projects: open to staff, and to students who own a course that includes the office. */
-  const officeAccess = async (ctx: Ctx): Promise<OfficeAccess> => {
+  const lab = () => { if (!d.projectLab) throw new AppError('unavailable', 503, 'Project Lab is unavailable.', undefined, 'প্রজেক্ট ল্যাব এখন পাওয়া যাচ্ছে না।'); return d.projectLab; };
+  /** Premium Project Lab projects: open to staff, and to students who own a course that includes Project Lab. */
+  const labAccess = async (ctx: Ctx): Promise<ProjectLabAccess> => {
     const isIn = Boolean(ctx.signedIn) || d.auth.mode === 'supabase';
-    const courses = d.admin?.officeCourses() ?? [];
+    const courses = d.admin?.projectLabCourses() ?? [];
     const role = isIn && d.admin ? d.admin.roleOf(ctx.email) : 'learner';
     let unlocked = role === 'admin' || role === 'instructor';
     if (!unlocked && isIn && d.admin) for (const c of courses) if (await d.admin.hasAccess(ctx.learnerId, c.id)) { unlocked = true; break; }
@@ -476,10 +476,11 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('POST', '/api/classes/:id/leave', ({ params, learnerId }) => cls().leave(learnerId, params.id!)),
 
     // instructor dashboard (signed in, instructor or admin)
-    route('GET', '/api/office', async (ctx) => office().lobby(ctx.learnerId, lang(ctx.query.get('lang')), await officeAccess(ctx))),
-    route('GET', '/api/office/:id', async (ctx) => office().open(ctx.learnerId, ctx.params.id!, lang(ctx.query.get('lang')), await officeAccess(ctx))),
-    route('POST', '/api/office/:id/answer', async (ctx) => office().answer(ctx.learnerId, ctx.params.id!, ctx.body ?? {}, lang(ctx.body?.lang), await officeAccess(ctx))),
-    route('POST', '/api/office/:id/restart', async (ctx) => office().restart(ctx.learnerId, ctx.params.id!, lang(ctx.body?.lang), await officeAccess(ctx))),
+    // Project Lab (formerly /api/office; that path is kept free for the planned Virtual Office)
+    route('GET', '/api/project-lab', async (ctx) => lab().lobby(ctx.learnerId, lang(ctx.query.get('lang')), await labAccess(ctx))),
+    route('GET', '/api/project-lab/:id', async (ctx) => lab().open(ctx.learnerId, ctx.params.id!, lang(ctx.query.get('lang')), await labAccess(ctx))),
+    route('POST', '/api/project-lab/:id/answer', async (ctx) => lab().answer(ctx.learnerId, ctx.params.id!, ctx.body ?? {}, lang(ctx.body?.lang), await labAccess(ctx))),
+    route('POST', '/api/project-lab/:id/restart', async (ctx) => lab().restart(ctx.learnerId, ctx.params.id!, lang(ctx.body?.lang), await labAccess(ctx))),
     route('GET', '/api/instructor/question-bank', ({ staff }) => bank().list(staff!), 'staff'),
     route('POST', '/api/instructor/question-bank', ({ staff, body }) => bank().save(staff!, body), 'staff', 64 * 1024),
     route('PUT', '/api/instructor/question-bank/:id', ({ staff, params, body }) => bank().save(staff!, body, params.id!), 'staff', 64 * 1024),
@@ -543,6 +544,11 @@ export function createApp(d: AppDeps) {
       const text = pathname === '/robots.txt' ? robotsTxt(base) : sitemapXml(base, seo);
       res.writeHead(200, { 'content-type': pathname === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
       return res.end(req.method === 'HEAD' ? undefined : text);
+    }
+    if (pathname === '/office.html') {
+      // The page was renamed from Virtual Office to Project Lab.
+      res.writeHead(301, { location: `/project-lab.html${query.size ? `?${query}` : ''}`, 'cache-control': 'public, max-age=3600' });
+      return res.end();
     }
     const rel = pathname === '/' ? '/index.html' : pathname;
     let file = normalize(join(publicDir, rel));
