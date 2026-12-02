@@ -120,18 +120,18 @@ test('Project Lab unlocks for staff and for students who bought a course that in
   const base = `http://127.0.0.1:${(app.address() as { port: number }).port}`;
   const get = (path: string, who?: string) => fetch(base + path, { headers: who ? { authorization: `Bearer ${who}` } : {} });
   try {
-    assert.equal((await get('/api/project-lab/cgpa-portal')).status, 200, 'the free sample is open to guests');
-    assert.equal((await get('/api/project-lab/sales-report', 'stu')).status, 403);
+    assert.equal((await get('/api/project-lab/sales-report')).status, 200, 'the free sample is open to guests');
+    assert.equal((await get('/api/project-lab/dropout-model', 'stu')).status, 403);
     const lobby = await (await get('/api/project-lab', 'stu')).json();
     assert.equal(lobby.unlock.id, pack.id);
-    assert.equal((await get('/api/project-lab/sales-report', 'teach')).status, 200, 'instructors can open every project');
+    assert.equal((await get('/api/project-lab/dropout-model', 'teach')).status, 200, 'instructors can open every project');
     const o = await orders.submit('s-1', 'rafi@gmail.com', true, pack.id, { method: 'bkash', trxId: 'OFFICE0001', senderLast4: '4321' });
     await orders.decide('boss@example.com', o.id, true, null);
-    assert.equal((await get('/api/project-lab/sales-report', 'stu')).status, 200, 'buying the pack unlocks the premium projects');
+    assert.equal((await get('/api/project-lab/dropout-model', 'stu')).status, 200, 'buying the pack unlocks the premium projects');
     // Renamed from the Virtual Office: the old page forwards, and the old API path is left free for the planned office.
-    const old = await fetch(`${base}/office.html?p=cgpa-portal`, { redirect: 'manual' });
+    const old = await fetch(`${base}/office.html?p=sales-report`, { redirect: 'manual' });
     assert.equal(old.status, 301);
-    assert.equal(old.headers.get('location'), '/project-lab.html?p=cgpa-portal');
+    assert.equal(old.headers.get('location'), '/project-lab.html?p=sales-report');
     assert.equal((await get('/api/office/cgpa-portal')).status, 404);
   } finally { app.close(); }
 });
