@@ -109,7 +109,8 @@ const server = createApp({
   admin,
   classes,
   questionBank: new QuestionBankService(store, tutorials),
-  projectLab: new ProjectLabService(store),
+  // PROJECT_REVIEWS_DAILY: AI reviews of uploaded projects per learner per day (default 6); checks-only reviews are unlimited.
+  projectLab: new ProjectLabService(store, { gateway, budget: aiBudget, dailyReviews: Number(env.PROJECT_REVIEWS_DAILY ?? 6) }),
   // AI rewording, Clowd's unscripted answers and rubric judging share each learner's daily AI allowance.
   virtualOffice: new VirtualOfficeService(store, { ai: { gateway, allow: (id, client) => reading.useAi(id, client) } }),
   tutorialStyle: new TutorialStyleService(store, gateway, reading, tutorials),

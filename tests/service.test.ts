@@ -155,7 +155,8 @@ test('seeded demo replays the same task sequence for the same answers', async ()
 test('teaching code never imports the assessment vault', () => {
   const root = join(import.meta.dirname, '..', 'src');
   for (const dir of ['core', 'content', 'ai', 'library', 'reading']) {
-    for (const file of readdirSync(join(root, dir))) {
+    for (const file of readdirSync(join(root, dir), { recursive: true }) as string[]) {
+      if (!file.endsWith('.ts')) continue;
       const text = readFileSync(join(root, dir, file), 'utf8');
       assert.ok(!/(from|import\()\s*['"][^'"]*assessment\/vault/.test(text), `${dir}/${file} imports the vault`);
     }

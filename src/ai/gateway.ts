@@ -15,6 +15,10 @@ export interface LlmRequest {
   user: string;
   maxOutputTokens: number;
   temperature?: number;
+  /** Screenshots for providers that can see images (Gemini). Others are told they were left out. */
+  images?: { mime: string; data: string }[];
+  /** Overrides the gateway's deadline (long reviews). */
+  timeoutMs?: number;
 }
 
 export interface LlmResult {
@@ -69,7 +73,7 @@ export function geminiProvider(apiKey: string, model: string, fetchImpl: FetchLi
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: req.system }] },
-        contents: [{ role: 'user', parts: [{ text: req.user }] }],
+        contents: [{ role: 'user', parts: [{ text: req.user }, ...(req.images ?? []).map((i) => ({ inlineData: { mimeType: i.mime, data: i.data } }))] }],
         generationConfig: {
           responseMimeType: 'application/json',
           // Thinking tokens share this budget, so leave headroom above the answer length.
@@ -117,7 +121,7 @@ export function groqProvider(apiKey: string, model: string, fetchImpl: FetchLike
           model,
           messages: [
             { role: 'system', content: req.system },
-            { role: 'user', content: req.user },
+            { role: 'user', content: req.images?.length ? `${req.user}\n\n[${req.images.length} screenshot(s) were uploaded, but this reviewer cannot see images. Do not judge them; say so where the rubric depends on them.]` : req.user },
           ],
           response_format: { type: 'json_object' },
           // gpt-oss models reason first; reasoning and answer share this budget.
@@ -191,7 +195,7 @@ export class AiGateway {
         const started = Date.now();
         await this.budget?.countCall();
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+        const timer = setTimeout(() => controller.abort(), req.timeoutMs ?? this.timeoutMs);
         try {
           const r = await provider.call(req, controller.signal);
           const result: LlmResult = { ...r, latencyMs: Date.now() - started };
