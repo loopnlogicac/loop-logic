@@ -1,11 +1,13 @@
-// Virtual Office: runs the scripted internship projects in src/content/office.ts.
+// Project Lab: runs the scripted internship projects in src/content/project-lab.ts.
+// (Formerly the "Virtual Office"; the name is now reserved for the planned real office.)
 // The browser only ever sees the steps already reached and the current task's
 // options; scores, the "right" options and feedback stay on the server until the
-// intern answers. Progress lives in the generic docs table (kind 'office_run').
+// intern answers. Progress lives in the generic docs table (kind 'office_run', kept from
+// the old name so existing progress is not lost).
 
 import { AppError } from './service.ts';
 import type { Store } from '../store/store.ts';
-import { PROJECTS, getProject, ROLES, SKILLS, type Bi, type Msg, type Option, type Project, type Skill, type Step } from '../content/office.ts';
+import { PROJECTS, getProject, ROLES, SKILLS, type Bi, type Msg, type Option, type Project, type Skill, type Step } from '../content/project-lab.ts';
 
 type Lang = 'en' | 'bn';
 type Verdict = 'best' | 'partial' | 'poor';
@@ -19,10 +21,10 @@ interface Run {
   /** Best finished attempt: overall percent and per-skill percents. */
   best: { overall: number; skills: Partial<Record<Skill, number>>; at: string } | null;
 }
-export interface OfficeAccess {
+export interface ProjectLabAccess {
   /** Premium projects are open to this learner. */
   unlocked: boolean;
-  /** The premium course that includes the Virtual Office, if the admin has set one up. */
+  /** The premium course that includes Project Lab, if the admin has set one up. */
   course: { id: string; price: number | null } | null;
 }
 
@@ -66,7 +68,7 @@ function scoreRun(project: Project, answers: Record<string, string[]>) {
   return { overall: sumMax ? Math.round((100 * sumGot) / sumMax) : 0, skills };
 }
 
-export class OfficeService {
+export class ProjectLabService {
   private readonly store: Store;
   private readonly now: () => Date;
   constructor(store: Store, opts: { now?: () => Date } = {}) { this.store = store; this.now = opts.now ?? (() => new Date()); }
@@ -84,8 +86,8 @@ export class OfficeService {
     if (!p) throw new AppError('not_found', 404, 'No such project.', undefined, 'এমন কোনো প্রজেক্ট নেই।');
     return p;
   }
-  private assertOpen(p: Project, access: OfficeAccess) {
-    if (!p.free && !access.unlocked) throw new AppError('premium', 403, 'This project is part of the Premium Virtual Office.', undefined, 'এই প্রজেক্টটা প্রিমিয়াম ভার্চুয়াল অফিসের অংশ।');
+  private assertOpen(p: Project, access: ProjectLabAccess) {
+    if (!p.free && !access.unlocked) throw new AppError('premium', 403, 'This project is part of Premium Project Lab.', undefined, 'এই প্রজেক্টটা প্রিমিয়াম প্রজেক্ট ল্যাবের অংশ।');
   }
 
   roles(lang: Lang) {
@@ -95,8 +97,8 @@ export class OfficeService {
     return SKILL_ORDER.map((id) => ({ id, title: t(SKILLS[id].title, lang), blurb: t(SKILLS[id].blurb, lang) }));
   }
 
-  /** The office lobby: projects with progress, and a skills report across finished projects. */
-  async lobby(learnerId: string, lang: Lang, access: OfficeAccess) {
+  /** The Project Lab lobby: projects with progress, and a skills report across finished projects. */
+  async lobby(learnerId: string, lang: Lang, access: ProjectLabAccess) {
     const projects = [];
     const sums: Partial<Record<Skill, { n: number; total: number }>> = {};
     for (const p of PROJECTS) {
@@ -114,7 +116,7 @@ export class OfficeService {
   }
 
   /** The project as the intern sees it now. */
-  async open(learnerId: string, projectId: string, lang: Lang, access: OfficeAccess) {
+  async open(learnerId: string, projectId: string, lang: Lang, access: ProjectLabAccess) {
     const p = this.project(projectId, lang);
     this.assertOpen(p, access);
     let run = await this.getRun(learnerId, projectId);
@@ -125,7 +127,7 @@ export class OfficeService {
     return this.view(p, run, lang);
   }
 
-  async answer(learnerId: string, projectId: string, body: { step?: unknown; choices?: unknown }, lang: Lang, access: OfficeAccess) {
+  async answer(learnerId: string, projectId: string, body: { step?: unknown; choices?: unknown }, lang: Lang, access: ProjectLabAccess) {
     const p = this.project(projectId, lang);
     this.assertOpen(p, access);
     const run = await this.getRun(learnerId, projectId);
@@ -148,7 +150,7 @@ export class OfficeService {
     return this.view(p, run, lang);
   }
 
-  async restart(learnerId: string, projectId: string, lang: Lang, access: OfficeAccess) {
+  async restart(learnerId: string, projectId: string, lang: Lang, access: ProjectLabAccess) {
     const p = this.project(projectId, lang);
     this.assertOpen(p, access);
     const prev = await this.getRun(learnerId, projectId);

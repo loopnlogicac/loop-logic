@@ -27,7 +27,7 @@ import { AdminService } from '../app/admin.ts';
 import { NoticeService } from '../app/notices.ts';
 import { ClassService } from '../app/classes.ts';
 import { QuestionBankService } from '../app/question-bank.ts';
-import { OfficeService } from '../app/office.ts';
+import { ProjectLabService } from '../app/project-lab.ts';
 import { TutorialStyleService } from '../app/tutorial-style.ts';
 import { DeviceGuard } from '../app/devices.ts';
 import { OrderService } from '../app/orders.ts';
@@ -108,7 +108,7 @@ const server = createApp({
   admin,
   classes,
   questionBank: new QuestionBankService(store, tutorials),
-  office: new OfficeService(store),
+  projectLab: new ProjectLabService(store),
   tutorialStyle: new TutorialStyleService(store, gateway, reading, tutorials),
   devices,
   orders,

@@ -47,6 +47,7 @@ Pages (all in English and Bangla, desktop and mobile):
 | `/lesson.html?id=…` | Adaptive reader with select-to-ask sidebar; ends with the lab and the matching channel videos |
 | `/lab.html?id=…` | Hands-on lab for a lesson: tools, setup checklist, starter, tasks, expected result, checked questions |
 | `/practice.html` | Judge the AI coworker → sealed check → receipt |
+| `/project-lab.html` | Project Lab (formerly the Virtual Office): guided internship projects with role-based messages and planted traps; `/office.html` forwards here |
 | `/profile.html` | Settings, everything the platform learned (with reasons), data download and reset |
 | `/instructor.html` | Class view (press **Add labelled demo learners** for data) |
 

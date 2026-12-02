@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/store/store.ts';
-import { OfficeService, gradeStep, type OfficeAccess } from '../src/app/office.ts';
-import { PROJECTS, ROLES, type Bi, type Step } from '../src/content/office.ts';
+import { ProjectLabService, gradeStep, type ProjectLabAccess } from '../src/app/project-lab.ts';
+import { PROJECTS, ROLES, type Bi, type Step } from '../src/content/project-lab.ts';
 
 const BANGLA = /[ঀ-৿]/;
-const open: OfficeAccess = { unlocked: true, course: null };
-const locked: OfficeAccess = { unlocked: false, course: { id: 'vo-pack', price: 499 } };
+const open: ProjectLabAccess = { unlocked: true, course: null };
+const locked: ProjectLabAccess = { unlocked: false, course: { id: 'vo-pack', price: 499 } };
 
 function bis(o: unknown, out: Bi[] = []): Bi[] {
   if (Array.isArray(o)) { for (const x of o) bis(x, out); return out; }
@@ -60,7 +60,7 @@ test('grading: best, partial and poor answers; multi-select penalises wrong pick
 });
 
 test('the browser never sees scores, right answers or feedback before answering', async () => {
-  const svc = new OfficeService(new MemoryStore());
+  const svc = new ProjectLabService(new MemoryStore());
   const v = await svc.open('a', 'cgpa-portal', 'en', locked);
   const json = JSON.stringify(v);
   assert.ok(v.current && v.current.id === 'brief');
@@ -69,7 +69,7 @@ test('the browser never sees scores, right answers or feedback before answering'
 });
 
 test('a full run: answers in order, consequences appear, debrief and best score saved', async () => {
-  const svc = new OfficeService(new MemoryStore());
+  const svc = new ProjectLabService(new MemoryStore());
   const p = PROJECTS[0]!;
   await svc.open('a', p.id, 'en', open);
   await assert.rejects(svc.answer('a', p.id, { step: 'retake', choices: ['thread'] }, 'en', open), /already been answered|Reload/);
@@ -94,7 +94,7 @@ test('a full run: answers in order, consequences appear, debrief and best score 
 });
 
 test('premium projects are locked without access; the free sample stays open', async () => {
-  const svc = new OfficeService(new MemoryStore());
+  const svc = new ProjectLabService(new MemoryStore());
   const lobby = await svc.lobby('a', 'bn', locked);
   assert.deepEqual(lobby.projects.map((p) => p.locked), [false, true, true]);
   assert.deepEqual(lobby.unlock, { id: 'vo-pack', price: 499 });

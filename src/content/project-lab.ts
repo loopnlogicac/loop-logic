@@ -1,4 +1,4 @@
-// Virtual Office: scripted internship projects. The intern works in a pretend
+// Project Lab: scripted internship projects. The intern works in a pretend
 // software company, reads role-based messages (team lead, colleagues, product
 // manager) and uses an AI assistant. Some messages are incomplete or conflict,
 // and the AI's answers carry planted mistakes. Every trap is written down here,
