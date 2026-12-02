@@ -108,7 +108,8 @@ const server = createApp({
   admin,
   classes,
   questionBank: new QuestionBankService(store, tutorials),
-  projectLab: new ProjectLabService(store),
+  // PROJECT_REVIEWS_DAILY: AI reviews of uploaded projects per learner per day (default 6); checks-only reviews are unlimited.
+  projectLab: new ProjectLabService(store, { gateway, budget: aiBudget, dailyReviews: Number(env.PROJECT_REVIEWS_DAILY ?? 6) }),
   tutorialStyle: new TutorialStyleService(store, gateway, reading, tutorials),
   devices,
   orders,

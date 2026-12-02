@@ -27,6 +27,7 @@ import type { MasteryService } from '../app/mastery.ts';
 import type { AdminService } from '../app/admin.ts';
 import type { QuestionBankService } from '../app/question-bank.ts';
 import type { ProjectLabService, ProjectLabAccess } from '../app/project-lab.ts';
+import { SUBMIT_MAX_BODY } from '../app/uploads.ts';
 import type { ClassService, Staff } from '../app/classes.ts';
 import type { OrderService } from '../app/orders.ts';
 import type { ReportService } from '../app/reports.ts';
@@ -145,6 +146,7 @@ const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/classes\/join$/, 20, 10 * 60_000],
   [/^\/api\/waitlist/, 10, 10 * 60_000],
   [/^\/api\/(ask|selection-help)$|\/simpler$/, 60, 10 * 60_000],
+  [/^\/api\/project-lab\/[^/]+\/submit$/, 12, 10 * 60_000],
 ];
 
 function route(method: string, path: string, handler: Handler, auth: Route['auth'] = 'learner', maxBody?: number): Route {
@@ -478,9 +480,17 @@ export function buildRoutes(d: AppDeps): Route[] {
     // instructor dashboard (signed in, instructor or admin)
     // Project Lab (formerly /api/office; that path is kept free for the planned Virtual Office)
     route('GET', '/api/project-lab', async (ctx) => lab().lobby(ctx.learnerId, lang(ctx.query.get('lang')), await labAccess(ctx))),
-    route('GET', '/api/project-lab/:id', async (ctx) => lab().open(ctx.learnerId, ctx.params.id!, lang(ctx.query.get('lang')), await labAccess(ctx))),
+    route('GET', '/api/project-lab/:id', async (ctx) => {
+      const id = ctx.params.id!, l = lang(ctx.query.get('lang')), access = await labAccess(ctx);
+      return lab().isCourseProject(id) ? lab().brief(ctx.learnerId, id, l, access) : lab().open(ctx.learnerId, id, l, access);
+    }),
     route('POST', '/api/project-lab/:id/answer', async (ctx) => lab().answer(ctx.learnerId, ctx.params.id!, ctx.body ?? {}, lang(ctx.body?.lang), await labAccess(ctx))),
     route('POST', '/api/project-lab/:id/restart', async (ctx) => lab().restart(ctx.learnerId, ctx.params.id!, lang(ctx.body?.lang), await labAccess(ctx))),
+    // Hands-on projects: upload files for automatic checks and an AI review. Guests sign in first where sign-in exists (reviews cost AI calls and are kept on the account).
+    route('POST', '/api/project-lab/:id/submit', async (ctx) => {
+      if (!ctx.signedIn && d.auth.mode === 'hybrid') throw new AppError('unauthenticated', 401, 'Sign in to submit your project for review.', undefined, 'রিভিউয়ের জন্য প্রজেক্ট জমা দিতে সাইন ইন করো।');
+      return lab().submit(ctx.learnerId, ctx.params.id!, ctx.body ?? {}, lang(ctx.body?.lang), await labAccess(ctx));
+    }, 'learner', SUBMIT_MAX_BODY),
     route('GET', '/api/instructor/question-bank', ({ staff }) => bank().list(staff!), 'staff'),
     route('POST', '/api/instructor/question-bank', ({ staff, body }) => bank().save(staff!, body), 'staff', 64 * 1024),
     route('PUT', '/api/instructor/question-bank/:id', ({ staff, params, body }) => bank().save(staff!, body, params.id!), 'staff', 64 * 1024),
