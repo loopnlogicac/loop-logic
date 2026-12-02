@@ -28,6 +28,7 @@ import { NoticeService } from '../app/notices.ts';
 import { ClassService } from '../app/classes.ts';
 import { QuestionBankService } from '../app/question-bank.ts';
 import { ProjectLabService } from '../app/project-lab.ts';
+import { VirtualOfficeService } from '../app/virtual-office.ts';
 import { TutorialStyleService } from '../app/tutorial-style.ts';
 import { DeviceGuard } from '../app/devices.ts';
 import { OrderService } from '../app/orders.ts';
@@ -110,6 +111,8 @@ const server = createApp({
   questionBank: new QuestionBankService(store, tutorials),
   // PROJECT_REVIEWS_DAILY: AI reviews of uploaded projects per learner per day (default 6); checks-only reviews are unlimited.
   projectLab: new ProjectLabService(store, { gateway, budget: aiBudget, dailyReviews: Number(env.PROJECT_REVIEWS_DAILY ?? 6) }),
+  // AI rewording, Clowd's unscripted answers and rubric judging share each learner's daily AI allowance.
+  virtualOffice: new VirtualOfficeService(store, { ai: { gateway, allow: (id, client) => reading.useAi(id, client) } }),
   tutorialStyle: new TutorialStyleService(store, gateway, reading, tutorials),
   devices,
   orders,
