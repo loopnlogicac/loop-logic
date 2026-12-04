@@ -285,7 +285,9 @@ async function coursePage(id) {
   const isNew = id === 'new';
   const tut = await api('GET', '/api/admin/tutorials');
   const c = isNew ? { access: '', title: { en: '', bn: '' }, blurb: { en: '', bn: '' }, code: '', subject: 'cse', instructor: '', linkedTrack: '', tint: TINTS[1], playlist: '', videos: [], nightlySync: true, price: '', accessMonths: 6, includedInPro: true, couponsAllowed: true, published: false } : await api('GET', `/api/admin/courses/${encodeURIComponent(id)}`);
-  if (!isNew) c.playlist = `https://www.youtube.com/playlist?list=${c.playlistId}`;
+  if (!isNew) c.playlist = c.playlistId ? `https://www.youtube.com/playlist?list=${c.playlistId}` : '';
+  c.listPrice = c.listPrice ?? '';
+  c.outlineText = c.outlineText ?? '';
   setTitle(isNew ? 'New course' : `Edit: ${c.title.en}`, 'Free from a YouTube playlist, or paid with free sample videos');
   const host = el('div', { class: 'adm-stack' });
   const preview = el('div');
@@ -330,7 +332,7 @@ async function coursePage(id) {
     draw();
   });
   const playlistBox = () => card(c.access === 'paid' ? 'Videos (an unlisted YouTube playlist)' : 'YouTube playlist',
-    el('p', { class: 'adm-hint', text: c.access === 'paid' ? 'Upload the course videos to YouTube as Unlisted, put them in one playlist, and paste its link. Learners never see the YouTube links of locked videos.' : 'Paste the playlist link. Every video in it is added to the website, in the same order.' }),
+    el('p', { class: 'adm-hint', text: c.access === 'paid' ? 'Upload the course videos to YouTube as Unlisted, put them in one playlist, and paste its link. Learners never see the YouTube links of locked videos. No videos yet? Leave it empty: students can enrol now, and the videos appear once you add the playlist.' : 'Paste the playlist link. Every video in it is added to the website, in the same order.' }),
     row(field(c.access === 'paid' ? 'Unlisted playlist link' : 'Playlist link (required)', input(c.playlist, (v) => { c.playlist = v; }, { type: 'url', placeholder: 'https://www.youtube.com/playlist?list=…' })), fetchBtn),
     c.access === 'paid' ? row(field('Batch name', input(c.batch ?? '', (v) => { c.batch = v; }, { placeholder: 'e.g. Batch JAN-26' }), 'Burn this name into the videos before uploading (batch-mark tool), so a leaked copy shows which batch it came from.')) : null,
     c.access === 'paid' && !isNew ? el('p', { class: 'adm-hint', text: 'New batch, or videos leaked? Upload a fresh unlisted copy as a new playlist, paste its link above, change the batch name and save. Videos are matched by position, so free samples and students\' progress carry over. Then make the old playlist private on YouTube so leaked links stop working.' }) : null,
@@ -349,10 +351,13 @@ async function coursePage(id) {
           field('Linked tutorial', select(c.linkedTrack ?? '', [['', 'None'], ...tut.tracks.map((x) => [x.id, x.title])], (v) => { c.linkedTrack = v; }))),
         row(field('What students will learn (English)', area(c.blurb.en, (v) => { c.blurb.en = v; }, 2)), field('Bangla', area(c.blurb.bn, (v) => { c.blurb.bn = v; }, 2, { lang: 'bn' })))),
       c.access === 'paid' ? card('Step 3 · Price and access',
-        row(field('Price (৳)', input(c.price, (v) => { c.price = v; drawPreview(); }, { type: 'number', min: '1' })), field('Access lasts', select(String(c.accessMonths ?? 6), [['6', 'One semester (6 months)'], ['12', 'One year'], ['0', 'For ever']], (v) => { c.accessMonths = Number(v); }))),
+        row(field('Price students pay (৳)', input(c.price, (v) => { c.price = v; drawPreview(); }, { type: 'number', min: '1' })), field('Regular price, shown crossed out (৳, optional)', input(c.listPrice, (v) => { c.listPrice = v; }, { type: 'number', min: '1', placeholder: 'e.g. 2500' })), field('Access lasts', select(String(c.accessMonths ?? 6), [['6', 'One semester (6 months)'], ['12', 'One year'], ['0', 'For ever']], (v) => { c.accessMonths = Number(v); }))),
         check('Included for Pro members at no extra cost', c.includedInPro !== false, (on) => { c.includedInPro = on; }),
         check('Coupon codes can be used', c.couponsAllowed !== false, (on) => { c.couponsAllowed = on; }),
         check('Also unlocks Project Lab (all premium internship projects)', c.includesOffice === true, (on) => { c.includesOffice = on; })) : null,
+      c.access === 'paid' ? card('Step 4 · Course outline (shown on the course page)',
+        el('p', { class: 'adm-hint', text: 'Plain text. "Label: value" lines at the top become key facts (e.g. Level, Sessions). A line ending in ":" starts a section (About, Objectives, Outcomes…), with "- " items. "## Module 1: Name | 4 sessions" starts a module, followed by "- " topics, "Assignment: …" and "Project: …". An "Assessment:" section takes "- Name | 25%" lines.' }),
+        area(c.outlineText, (v) => { c.outlineText = v; }, 18, { placeholder: 'Level: Beginner to intermediate\nSessions: 24\n\nAbout:\nWhat the course covers…\n\nObjectives:\n- …\n\n## Module 1: Python basics | 4 sessions\n- Variables and data types\nAssignment: …\nProject: …\n\nAssessment:\n- Module projects | 35%' })) : null,
       playlistBox());
     drawVideos();
     drawPreview();

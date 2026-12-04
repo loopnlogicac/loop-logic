@@ -71,6 +71,10 @@ export class LearnerService {
       adaptive: c.lessons.length > 0,
       access: c.access ?? 'free',
       price: c.access === 'paid' ? c.price ?? null : null,
+      listPrice: c.access === 'paid' ? c.listPrice ?? null : null,
+      percentOff: c.access === 'paid' ? c.percentOff ?? null : null,
+      accessMonths: c.access === 'paid' ? c.accessMonths ?? 0 : null,
+      sessions: c.access === 'paid' ? c.outline?.facts.find((f) => /session/i.test(f.label))?.value ?? null : null,
       samples: c.access === 'paid' ? (c.sampleIds ?? []).length : null,
       tint: c.tint ?? null,
     };
@@ -92,6 +96,7 @@ export class LearnerService {
     const progress = await this.lessonProgress(learnerId);
     return {
       ...this.courseCard(c, lang),
+      outline: c.access === 'paid' ? c.outline ?? null : null,
       playlists: c.access === 'paid' ? [] : c.playlists.map((p) => ({ id: p.youtubeId ?? p.id, title: p.title, videos: p.videos, url: coursePlaylistUrl(c, p) })),
       lessonList: c.lessons.map((lid) => {
         const l = getLesson(lid)!;
