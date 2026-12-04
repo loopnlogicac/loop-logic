@@ -190,7 +190,7 @@ test('starting a day seeds mail, runs the clock and never shows facts, checks or
   }
   const lobby = await svc.lobby('s1');
   assert.equal(lobby.scenarios[0]!.progress!.status, 'active');
-  assert.ok(lobby.comingSoon.length >= 3);
+  assert.ok(lobby.comingSoon.length >= 2);
   assert.equal((await svc.lobby('s2')).scenarios[0]!.progress, null, 'progress is per learner');
 });
 

@@ -11,6 +11,9 @@
 //
 // Names, companies and data are fictional.
 
+import { dataScience } from './virtual-office-data.ts';
+import { machineLearning } from './virtual-office-ml.ts';
+
 export type Status = 'meeting' | 'lunch' | 'leave' | 'away' | 'focus';
 export interface Block { from: string; to: string; status: Status; label: string }
 /** Something a person can tell the intern. `match` is tried against the intern's message. */
@@ -96,7 +99,8 @@ export interface Scenario {
   repo: { name: string; files: RepoFile[] };
   tickets: Ticket[];
   checks: Check[];
-  clowd: { welcome: string; answers: ClowdAnswer[]; fallback: string };
+  /** context: one sentence describing the project, for Clowd's unscripted answers. */
+  clowd: { welcome: string; answers: ClowdAnswer[]; fallback: string; context?: string };
   standup: { by: string; match: RegExp; ackFrom: string; ack: string };
   skills: { id: string; title: string; lesson: string }[];
   /** Hidden requirements, listed in the debrief. */
@@ -672,13 +676,11 @@ def round_up(dt, step=5):
   },
 };
 
-export const SCENARIOS: Scenario[] = [nodiCourier];
+export const SCENARIOS: Scenario[] = [nodiCourier, dataScience, machineLearning];
 export const getScenario = (id: string) => SCENARIOS.find((s) => s.id === id);
 
 /** Departments on the lobby that don't have a scenario yet. */
 export const COMING_SOON = [
   { department: 'Software QA', title: 'Release testing for Nodi Shop checkout', summary: 'Test a coupon checkout before Thursday’s release: write a test plan, file bug reports, and push back when a developer says “works on my machine”.' },
-  { department: 'Data Science', title: 'Which customers should marketing call?', summary: 'Analyse a public bank-marketing dataset, defend a call-list rule to a sceptical manager, and spot the analyst’s leaky feature.' },
-  { department: 'Machine Learning', title: 'Retrain the support-SMS spam filter', summary: 'Pick up a teammate’s half-finished model, find why it flags real customers, and ship a fix without breaking the 1% limit.' },
   { department: 'DevOps', title: 'Get nodi-courier to staging', summary: 'Write the Dockerfile and CI workflow for an existing service while the only person with server access is on leave.' },
 ];
