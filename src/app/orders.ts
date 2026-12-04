@@ -75,7 +75,7 @@ export class OrderService {
     return {
       course: {
         id: courseId, title: (lang === 'bn' && c.title.bn) || c.title.en, blurb: (lang === 'bn' && c.blurb?.bn) || c.blurb?.en || '', code: c.code || null,
-        price: Number(c.price) || 0, accessMonths: c.accessMonths ?? 0, videos: shown.length, samples: shown.filter((v: Json) => v.sample).length,
+        price: Number(c.price) || 0, listPrice: Number(c.listPrice) > Number(c.price) ? Number(c.listPrice) : null, accessMonths: c.accessMonths ?? 0, videos: shown.length, samples: shown.filter((v: Json) => v.sample).length,
         hours: Math.round(shown.reduce((n: number, v: Json) => n + (v.seconds || 0), 0) / 360) / 10, couponsAllowed: c.couponsAllowed !== false, tint: c.tint ?? null,
       },
       owned, signedIn, email, methods, note: (lang === 'bn' && pay.note?.bn) || pay.note?.en || '',

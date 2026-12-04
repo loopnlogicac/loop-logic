@@ -11,7 +11,7 @@ const T = {
     sub: 'Full video courses you buy once. Watch the free sample videos first, then pay with bKash or Nagad. An admin checks the payment and unlocks the course, usually within a day.',
     privacy: 'What we keep about payments',
     videos: (v, h) => `${v} videos · ${h} h`, samples: (n) => `${n} free sample videos`,
-    watchSamples: 'Watch free samples', buy: 'Buy', owned: 'Owned · Continue', pending: 'Payment under review',
+    watchSamples: 'Watch free samples', buy: 'Buy', enroll: 'Enroll now', off: (n) => `Save ${n}%`, sessions: (n) => `${n} sessions`, outline: 'See the outline', owned: 'Owned · Continue', pending: 'Payment under review',
     empty: 'Premium courses are coming soon. Meanwhile, all our video courses and tutorials are free.', browse: 'Browse all courses',
   },
   bn: {
@@ -20,7 +20,7 @@ const T = {
     sub: 'একবার কিনলেই পুরো ভিডিও কোর্স। আগে ফ্রি নমুনা ভিডিওগুলো দেখো, তারপর bKash বা Nagad দিয়ে পেমেন্ট করো। একজন অ্যাডমিন পেমেন্ট মিলিয়ে কোর্সটা খুলে দেন, সাধারণত এক দিনের মধ্যে।',
     privacy: 'পেমেন্টের কোন তথ্য আমরা রাখি',
     videos: (v, h) => `${v}টি ভিডিও · ${h} ঘণ্টা`, samples: (n) => `${n}টি ফ্রি নমুনা ভিডিও`,
-    watchSamples: 'ফ্রি নমুনা দেখো', buy: 'কিনো', owned: 'কেনা আছে · দেখা চালিয়ে যাও', pending: 'পেমেন্ট যাচাই চলছে',
+    watchSamples: 'ফ্রি নমুনা দেখো', buy: 'কিনো', enroll: 'এখনই ভর্তি হও', off: (n) => `${n}% ছাড়`, sessions: (n) => `${n}টি সেশন`, outline: 'আউটলাইন দেখো', owned: 'কেনা আছে · দেখা চালিয়ে যাও', pending: 'পেমেন্ট যাচাই চলছে',
     empty: 'প্রিমিয়াম কোর্স শিগগিরই আসছে। এর মধ্যে আমাদের সব ভিডিও কোর্স আর টিউটোরিয়াল ফ্রি।', browse: 'সব কোর্স দেখো',
   },
 };
@@ -35,14 +35,15 @@ function card(c, L, mine) {
     ? el('a', { class: 'btn primary small', href: `/watch.html?course=${enc(c.id)}`, text: L.owned })
     : pending
       ? el('a', { class: 'btn ghost small', href: `/buy.html?course=${enc(c.id)}`, text: L.pending })
-      : el('a', { class: 'btn primary small', href: `/buy.html?course=${enc(c.id)}`, text: acc.price ? `${L.buy} · ${acc.price}` : L.buy });
+      : el('a', { class: 'btn enroll small', href: `/buy.html?course=${enc(c.id)}` }, L.enroll, el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }));
   return el('article', { class: 'course-card paid-card' },
     el('div', { class: 'top-row' }, el('span', { class: `course-ico s-${c.subject}`, 'aria-hidden': 'true', text: (c.code ?? c.title).replace(/[^A-Za-z0-9ঀ-৿ ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase() }),
       el('span', { class: 'access-tag paid', text: acc.label })),
     el('h3', {}, el('a', { href: `/course.html?id=${enc(c.id)}`, text: c.title })),
     el('p', { text: c.blurb }),
-    el('div', { class: 'meta' }, el('span', { text: L.videos(num(c.videos), num(c.hours)) }), c.samples ? el('span', { text: L.samples(num(c.samples)) }) : null),
-    el('div', { class: 'course-cell-actions' }, c.samples && !owned ? el('a', { class: 'btn ghost small', href: `/watch.html?course=${enc(c.id)}`, text: L.watchSamples }) : null, action));
+    acc.price ? el('div', { class: 'price-line' }, el('span', { class: 'price-now', text: acc.price }), c.listPrice ? el('span', { class: 'price-was', text: c.listPrice }) : null, c.percentOff ? el('span', { class: 'save-badge', text: L.off(num(c.percentOff)) }) : null) : null,
+    el('div', { class: 'meta' }, c.videos ? el('span', { text: L.videos(num(c.videos), num(c.hours)) }) : c.sessions ? el('span', { text: c.sessions }) : null, c.samples ? el('span', { text: L.samples(num(c.samples)) }) : null),
+    el('div', { class: 'course-cell-actions' }, c.samples && !owned ? el('a', { class: 'btn ghost small', href: `/watch.html?course=${enc(c.id)}`, text: L.watchSamples }) : el('a', { class: 'btn ghost small', href: `/course.html?id=${enc(c.id)}`, text: L.outline }), action));
 }
 
 async function load() {

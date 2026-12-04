@@ -6,7 +6,7 @@ const T = {
   en: {
     tagline: 'Learn with purpose', title: (c) => `Buy “${c}”`, back: '← Back to the course',
     videos: (n, h) => `${n} videos · ${h} hours`, samples: (n) => `${n} free sample videos you can watch first`, access: (m) => (m ? `Access for ${m} months` : 'Access for ever'),
-    price: 'Price', coupon: 'Coupon code', apply: 'Apply', discount: (c) => `Coupon ${c}`, total: 'To pay', remove: 'Remove',
+    regular: 'Regular price', offer: 'Offer price', price: 'Price', coupon: 'Coupon code', apply: 'Apply', discount: (c) => `Coupon ${c}`, total: 'To pay', remove: 'Remove',
     owned: 'You already have this course.', watch: 'Start watching',
     pay: 'How to pay', choose: 'Pay with', personal: 'Personal number: use Send Money', merchant: 'Merchant number: use Payment', agent: 'Agent number: use Cash In',
     step1: (m) => `Open your ${m} app.`, step2: (how) => how, step3: (n) => ['Send to ', el('strong', { class: 'big', text: n }), el('button', { type: 'button', class: 'chip small buy-copy', text: 'Copy', onclick: () => navigator.clipboard?.writeText(n).then(() => toast('Number copied.')) })],
@@ -23,7 +23,7 @@ const T = {
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', title: (c) => `“${c}” কেনো`, back: '← কোর্সে ফিরে যাও',
     videos: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা`, samples: (n) => `${n}টি ফ্রি নমুনা ভিডিও আগে দেখে নিতে পারো`, access: (m) => (m ? `${m} মাসের জন্য অ্যাক্সেস` : 'সারাজীবনের অ্যাক্সেস'),
-    price: 'দাম', coupon: 'কুপন কোড', apply: 'লাগাও', discount: (c) => `কুপন ${c}`, total: 'দিতে হবে', remove: 'সরাও',
+    regular: 'আগের দাম', offer: 'অফার দাম', price: 'দাম', coupon: 'কুপন কোড', apply: 'লাগাও', discount: (c) => `কুপন ${c}`, total: 'দিতে হবে', remove: 'সরাও',
     owned: 'এই কোর্সটি তোমার কেনা আছে।', watch: 'দেখা শুরু করো',
     pay: 'কীভাবে টাকা পাঠাবে', choose: 'যেভাবে পাঠাবে', personal: 'পার্সোনাল নম্বর: Send Money ব্যবহার করো', merchant: 'মার্চেন্ট নম্বর: Payment ব্যবহার করো', agent: 'এজেন্ট নম্বর: Cash In ব্যবহার করো',
     step1: (m) => `তোমার ${m} অ্যাপ খোলো।`, step2: (how) => how, step3: (n) => ['এই নম্বরে পাঠাও ', el('strong', { class: 'big', text: n }), el('button', { type: 'button', class: 'chip small buy-copy', text: 'কপি', onclick: () => navigator.clipboard?.writeText(n).then(() => toast('নম্বর কপি হয়েছে।')) })],
@@ -48,8 +48,10 @@ const state = { coupon: '', quote: null, method: null, trx: '', last4: '' };
 
 const price = (L) => {
   const q = state.quote ?? { price: d.course.price, discount: 0, total: d.course.price, coupon: null };
+  const list = d.course.listPrice;
   return el('div', { class: 'buy-price' },
-    el('div', {}, el('span', { text: L.price }), el('span', { text: `৳ ${num(q.price)}` })),
+    list ? el('div', {}, el('span', { text: L.regular }), el('span', { class: 'price-was', text: `৳ ${num(list)}` })) : null,
+    el('div', {}, el('span', { text: list ? L.offer : L.price }), el('span', {}, `৳ ${num(q.price)}`, list ? el('span', { class: 'save-badge', style: 'margin-left:8px', text: `−${num(Math.round((1 - q.price / list) * 100))}%` }) : null)),
     q.discount ? el('div', { class: 'off' }, el('span', { text: L.discount(q.coupon.code) }), el('span', { text: `− ৳ ${num(q.discount)}` })) : null,
     el('div', { class: 'total' }, el('span', { text: L.total }), el('span', { text: `৳ ${num(q.total)}` })));
 };
@@ -60,11 +62,11 @@ function render() {
   const c = d.course;
   document.title = `${L.title(c.title)} · Loop & Logic`;
   const q = state.quote ?? { total: c.price };
-  const head = [el('a', { href: `/watch.html?course=${encodeURIComponent(c.id)}`, text: L.back }), el('h1', { text: L.title(c.title) })];
+  const head = [el('a', { href: `/course.html?id=${encodeURIComponent(c.id)}`, text: L.back }), el('h1', { text: L.title(c.title) })];
   const summary = el('div', { class: 'buy-card' },
     el('div', { class: 'buy-tile', style: `background:${c.tint ?? '#e6efb5'}` }, el('span', { text: c.code ?? c.title.split(/\s+/).map((w) => w[0]).join('').slice(0, 3) })),
     el('h2', { text: c.title }), c.blurb ? el('p', { class: 'muted', style: 'margin:0', text: c.blurb }) : null,
-    el('p', { class: 'muted small', style: 'margin:0', text: [L.videos(num(c.videos), num(c.hours)), L.access(c.accessMonths), c.samples ? L.samples(num(c.samples)) : null].filter(Boolean).join(' · ') }),
+    el('p', { class: 'muted small', style: 'margin:0', text: [c.videos ? L.videos(num(c.videos), num(c.hours)) : null, L.access(c.accessMonths), c.samples ? L.samples(num(c.samples)) : null].filter(Boolean).join(' · ') }),
     price(L),
     c.couponsAllowed && !d.owned ? (() => {
       const inp = el('input', { type: 'text', id: 'cp', class: 'mono', value: state.coupon, autocomplete: 'off', oninput: (e) => { state.coupon = e.target.value; } });

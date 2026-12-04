@@ -3,6 +3,7 @@
 // the reader; the rest link to the videos until lessons are written.
 
 import type { Bi } from './pricing-pack.ts';
+import type { CourseOutline } from './course-outline.ts';
 import { getPlaylist } from './videos.ts';
 
 export const CHANNEL = {
@@ -42,6 +43,14 @@ export interface Course {
   access?: 'free' | 'paid';
   /** Display price, e.g. "৳ 499" (paid courses). */
   price?: string | null;
+  /** Regular price before the offer, e.g. "৳ 2,500", shown struck through. */
+  listPrice?: string | null;
+  /** Percent saved against listPrice. */
+  percentOff?: number | null;
+  /** Months of access after buying (0 = for ever). */
+  accessMonths?: number | null;
+  /** Course outline (paid courses): modules, objectives, assessment. */
+  outline?: CourseOutline | null;
   /** Videos anyone can watch in a paid course. */
   sampleIds?: string[];
   tint?: string | null;

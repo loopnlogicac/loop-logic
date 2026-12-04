@@ -4,6 +4,7 @@
 // Everything lives in the store as one JSON document per item (ll_docs), cached
 // here so public pages never wait on the database. Every change is audited.
 
+import { parseOutline } from '../content/course-outline.ts';
 import { randomUUID } from 'node:crypto';
 import { AppError } from './service.ts';
 import { viewerCode } from './devices.ts';
@@ -35,6 +36,8 @@ export interface AdminOptions {
 }
 
 // ── input helpers ──
+/** "৳ 2,500" */
+const taka = (n: unknown) => `৳ ${Number(n).toLocaleString('en-US')}`;
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const bi = (v: unknown, max = 200): Bi => {
   const o = (v && typeof v === 'object' ? v : {}) as Json;
@@ -151,7 +154,11 @@ export class AdminService {
       courses.push({
         id: d.id, code: c.code || null, subject: c.subject as CourseSubject, title: c.title, blurb: c.blurb,
         playlists: [{ id: plId, title: c.playlistTitle || c.title.en, videos: shown.length, youtubeId: c.access === 'paid' ? undefined : c.playlistId }],
-        lessons: [], practice: false, access: c.access, price: c.access === 'paid' ? `৳ ${c.price}` : null,
+        lessons: [], practice: false, access: c.access, price: c.access === 'paid' ? taka(c.price) : null,
+        listPrice: c.access === 'paid' && c.listPrice > c.price ? taka(c.listPrice) : null,
+        percentOff: c.access === 'paid' && c.listPrice > c.price ? Math.round((1 - c.price / c.listPrice) * 100) : null,
+        outline: c.access === 'paid' ? c.outline ?? null : null,
+        accessMonths: c.access === 'paid' ? c.accessMonths ?? 0 : null,
         sampleIds: shown.filter((v: Json) => v.sample).map((v: Json) => v.id), tint: c.tint ?? null, dynamic: true,
         aliases: c.access === 'paid' && c.aliases ? c.aliases : undefined,
       });
@@ -380,9 +387,13 @@ export class AdminService {
       price = int(body.price, 0, 1_000_000, 0);
       if (!price) throw bad('Enter the price in taka for a paid course.');
     }
+    const listPrice = access === 'paid' ? int(body.listPrice, 0, 1_000_000, 0) : 0;
+    if (listPrice && listPrice <= price) throw bad('The regular price must be higher than the price students pay.');
+    const outlineText = access === 'paid' ? String(body.outlineText ?? '').slice(0, 20_000) : '';
     const link = str(body.playlist, 300) || prev?.data.playlistId || '';
-    if (!link) throw bad(access === 'free' ? 'A free course needs its YouTube playlist link.' : 'Add the unlisted YouTube playlist that holds the course videos.');
-    const imported = await this.importPlaylist(link);
+    // A paid course can open for enrolment before its videos exist; they are added when the playlist is.
+    if (!link && access === 'free') throw bad('A free course needs its YouTube playlist link.');
+    const imported = link ? await this.importPlaylist(link) : { playlistId: '', title: '', channel: '', videos: [] as Json[] };
     // A paid course moved to a new playlist (a new batch, or replacing leaked videos): the new videos take
     // the old ones' places one by one, keeping free samples, hidden videos and learners' progress.
     const newBatch = Boolean(prev && access === 'paid' && prev.data.playlistId && imported.playlistId !== prev.data.playlistId);
@@ -417,6 +428,7 @@ export class AdminService {
       videos, nightlySync: body.nightlySync !== false, price: access === 'paid' ? price : null, accessMonths: access === 'paid' ? int(body.accessMonths, 0, 120, 6) : null,
       includedInPro: access === 'paid' ? body.includedInPro !== false : null, couponsAllowed: access === 'paid' ? body.couponsAllowed !== false : null,
       includesOffice: access === 'paid' && body.includesOffice === true,
+      listPrice: listPrice || null, outlineText, outline: outlineText ? parseOutline(outlineText) : null,
       batch: access === 'paid' ? str(body.batch, 40) : '', batches: access === 'paid' ? batches : [], aliases: access === 'paid' ? aliases : {},
       published: body.published === true, syncedAt: this.now().toISOString(), createdAt: prev?.data.createdAt ?? this.now().toISOString(),
     };
@@ -441,6 +453,7 @@ export class AdminService {
   async syncCourse(actor: string, id: string) {
     const d = this.doc('course', id);
     if (!d) throw new AppError('not_found', 404, 'No such course.');
+    if (!d.data.playlistId) return { ...this.getCourse(id), added: 0 };
     this.imports.delete(d.data.playlistId);
     const before = (d.data.videos ?? []).length;
     const out = await this.saveCourse(actor, { ...d.data, playlist: d.data.playlistId, videos: d.data.videos }, id);
@@ -449,7 +462,7 @@ export class AdminService {
   private async nightlySync() {
     if (Date.now() - this.lastSync < 23 * 3_600_000 || !this.opts.youtubeKey) return;
     this.lastSync = Date.now();
-    for (const d of this.docs('course')) if (d.data.nightlySync) await this.syncCourse('system (nightly sync)', d.id).catch((e) => console.warn(`sync ${d.id}:`, (e as Error).message));
+    for (const d of this.docs('course')) if (d.data.nightlySync && d.data.playlistId) await this.syncCourse('system (nightly sync)', d.id).catch((e) => console.warn(`sync ${d.id}:`, (e as Error).message));
   }
   async setBuiltInHidden(actor: string, kind: 'course' | 'track', id: string, hidden: boolean) {
     const s = { ...this.settings() };
