@@ -94,7 +94,8 @@ function shell(active) {
   sel.value = currentClass()?.id ?? '__new';
   sel.onchange = () => { if (sel.value === '__new') go('new-class'); else { store.set('ll_class', sel.value); dash = null; route(); } };
   $('adm-who').textContent = me ? `${me.email} · ${me.role === 'admin' ? S('Admin', 'অ্যাডমিন') : S('Instructor', 'ইনস্ট্রাক্টর')}` : '';
-  $('ins-admin').hidden = me?.role !== 'admin';
+  $('ins-admin').hidden = !me?.adminUrl;
+  if (me?.adminUrl) $('ins-admin').href = me.adminUrl;
 }
 function header(title) {
   const c = currentClass();
@@ -343,7 +344,7 @@ async function start() {
   }
   try {
     const m = await api('GET', '/api/me');
-    me = { email: m.email, role: m.role };
+    me = { email: m.email, role: m.role, adminUrl: m.adminUrl ?? null };
     if (m.role !== 'admin' && m.role !== 'instructor') throw Object.assign(new Error(S('This account is not an instructor yet. Ask an admin to give you the instructor role (Admin site → Users and roles).', 'এই অ্যাকাউন্ট এখনো ইনস্ট্রাক্টর নয়। একজন অ্যাডমিনকে ইনস্ট্রাক্টরের রোল দিতে বলো (অ্যাডমিন সাইট → Users and roles)।')), { status: 403 });
     [meta] = await Promise.all([api('GET', '/api/instructor/meta'), loadClasses()]);
   } catch (e) {

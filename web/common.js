@@ -183,7 +183,7 @@ async function mountAccount(actions, bn) {
     el('a', { href: '/instructor.html', text: bn ? 'শিক্ষকের পাতা' : 'Instructor area' }),
     el('button', { type: 'button', text: bn ? 'সাইন আউট' : 'Sign out', onclick: () => signOut() }));
   api('GET', '/api/me').then((me) => {
-    if (me.role === 'admin' && !menu.querySelector('.acct-admin')) menu.insertBefore(el('a', { class: 'acct-admin', href: '/admin.html', text: bn ? 'অ্যাডমিন' : 'Admin site' }), menu.querySelector('button'));
+    if (me.role === 'admin' && me.adminUrl && !menu.querySelector('.acct-admin')) menu.insertBefore(el('a', { class: 'acct-admin', href: me.adminUrl, text: bn ? 'অ্যাডমিন' : 'Admin site' }), menu.querySelector('button'));
   }).catch(() => {});
   const btn = el('button', { type: 'button', class: 'acct-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': bn ? 'তোমার অ্যাকাউন্ট' : 'Your account', text: initials,
     onclick: (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); } });

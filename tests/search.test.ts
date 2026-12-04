@@ -54,9 +54,10 @@ test('sitemap lists every delivered topic once; robots keeps private pages out',
   const xml = sitemapXml('https://x.test', { tutorials: tut, search });
   const topics = tut.allTopics('en').length;
   assert.equal((xml.match(/learn\.html\?track=[^<]*&amp;topic=/g) ?? []).length, topics);
-  assert.ok(!xml.includes('admin.html'));
+  assert.ok(!xml.includes('admin') && !xml.includes('avada'), 'the sitemap never names the admin site');
   const robots = robotsTxt('https://x.test');
-  assert.match(robots, /Disallow: \/admin\.html/);
+  assert.match(robots, /Disallow: \/instructor\.html/);
+  assert.ok(!robots.includes('avada') && !robots.includes('admin'), 'robots.txt never names the admin site');
   assert.match(robots, /Sitemap: https:\/\/x\.test\/sitemap\.xml/);
 });
 
@@ -70,7 +71,7 @@ test('topic pages get their own title, description, canonical link and structure
   assert.match(out, /"@type":"LearningResource"/);
   assert.equal((out.match(/<title>/g) ?? []).length, 1);
   assert.ok(!out.includes('content="noindex"'), 'old robots tag removed');
-  const admin = injectHead(html, pageMeta('/admin.html', new URLSearchParams(), 'https://x.test', { tutorials: tut, search }));
+  const admin = injectHead(html, pageMeta('/avada-kedavra', new URLSearchParams(), 'https://x.test', { tutorials: tut, search }));
   assert.match(admin, /noindex, nofollow/);
   assert.ok(!admin.includes('rel="canonical"'));
   // no tag can be broken out of

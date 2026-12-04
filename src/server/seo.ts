@@ -15,7 +15,10 @@ const SITE = 'Loop & Logic';
 const DEFAULT_DESC = 'Free C, Data Structures, Algorithms, Java, Python, DBMS, Compiler Design and Machine Learning tutorials in Bangla and English, with interactive labs, quizzes and video courses for university students in Bangladesh.';
 
 /** Pages that are personal or private: never indexed. */
-const PRIVATE = new Set(['/admin.html', '/instructor.html', '/dashboard.html', '/profile.html', '/buy.html', '/library.html', '/search.html']);
+/** The admin site's address. Not linked anywhere public and not listed in robots.txt; only /api/me tells admins. */
+export const ADMIN_PATH = '/avada-kedavra';
+const HIDDEN = new Set([ADMIN_PATH, `${ADMIN_PATH}.html`]);
+const PRIVATE = new Set([...HIDDEN, '/instructor.html', '/dashboard.html', '/profile.html', '/buy.html', '/library.html', '/search.html']);
 
 const STATIC: Record<string, { title: string; description: string }> = {
   '/': { title: `${SITE} · Programming and CSE tutorials in Bangla and English`, description: DEFAULT_DESC },
@@ -44,7 +47,7 @@ export function siteBase(headers: Record<string, string | string[] | undefined>,
 }
 
 export function robotsTxt(base: string) {
-  return ['User-agent: *', 'Allow: /', ...[...PRIVATE].map((p) => `Disallow: ${p}`), 'Disallow: /api/', '', `Sitemap: ${base}/sitemap.xml`, ''].join('\n');
+  return ['User-agent: *', 'Allow: /', ...[...PRIVATE].filter((p) => !HIDDEN.has(p)).map((p) => `Disallow: ${p}`), 'Disallow: /api/', '', `Sitemap: ${base}/sitemap.xml`, ''].join('\n');
 }
 
 export function sitemapXml(base: string, d: SeoDeps) {
