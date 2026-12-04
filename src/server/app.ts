@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFile, stat } from 'node:fs/promises';
 import type { RunnerService } from '../app/runner.ts';
 import { SearchService } from '../app/search.ts';
-import { injectHead, pageMeta, robotsTxt, siteBase, sitemapXml } from './seo.ts';
+import { ADMIN_PATH, injectHead, pageMeta, robotsTxt, siteBase, sitemapXml } from './seo.ts';
 import { extname, join, normalize, resolve } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { AppError, type LearningService } from '../app/service.ts';
@@ -258,7 +258,9 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('GET', '/api/me', async ({ learnerId, email, signedIn }) => {
       const isIn = Boolean(signedIn) || d.auth.mode === 'supabase';
       if (isIn && d.admin) await d.admin.touchMember(learnerId, email);
-      return { learnerId, email, signedIn: isIn, role: isIn && d.admin ? d.admin.roleOf(email) : 'learner' };
+      const role = isIn && d.admin ? d.admin.roleOf(email) : 'learner';
+      // The admin site's address goes to admins only, so no public file or page names it.
+      return { learnerId, email, signedIn: isIn, role, ...(role === 'admin' ? { adminUrl: ADMIN_PATH } : {}) };
     }),
     route('POST', '/api/auth/claim', async ({ req, learnerId, anonId, signedIn, headers }) => {
       if (!signedIn || !anonId || anonId === learnerId || !d.store) return { moved: 0 };
@@ -582,7 +584,7 @@ export function createApp(d: AppDeps) {
       res.writeHead(301, { location: `/project-lab.html${query.size ? `?${query}` : ''}`, 'cache-control': 'public, max-age=3600' });
       return res.end();
     }
-    const rel = pathname === '/' ? '/index.html' : pathname;
+    const rel = pathname === '/' ? '/index.html' : pathname === ADMIN_PATH ? `${ADMIN_PATH}.html` : pathname;
     let file = normalize(join(publicDir, rel));
     if (pathname === '/lab-model.js') file = d.labModelFile;
     else if (pathname.startsWith('/learn-assets/')) {
