@@ -82,7 +82,8 @@ test('coupons: discount, per-person limit, and a full discount unlocks at once',
   const { admin, watch, orders, course } = await setup();
   await admin.savePaymentSettings('boss@example.com', { bkash: { on: true, number: '01712345678' } });
   await admin.saveCoupon('boss@example.com', { code: 'MID20', kind: 'percent', value: 20, appliesTo: `course:${course.id}` });
-  await admin.saveCoupon('boss@example.com', { code: 'FREE', kind: 'percent', value: 100 });
+  await assert.rejects(admin.saveCoupon('boss@example.com', { code: 'FREE', kind: 'percent', value: 100 }), /Set "Total uses"/, 'a free code needs a use limit');
+  await admin.saveCoupon('boss@example.com', { code: 'FREE', kind: 'percent', value: 100, maxUses: 2 });
   await admin.saveCoupon('boss@example.com', { code: 'EDU', kind: 'fixed', value: 100, eduOnly: true });
   assert.equal((await orders.quote('s-1', 'a@x.com', course.id, 'mid20')).total, 400);
   assert.equal((await orders.quote('s-1', 'a@gmail.com', course.id, 'EDU')).coupon?.ok, false);
@@ -95,6 +96,23 @@ test('coupons: discount, per-person limit, and a full discount unlocks at once',
   const free = await orders.submit('s-2', 'b@x.com', true, course.id, { coupon: 'FREE' });
   assert.equal(free.status, 'approved');
   assert.equal((await watch.view(course.id, 's-2', 'en')).course.owned, true);
+});
+
+test('coupons: payments still waiting count toward total uses, and old unlimited codes cannot make a course free', async () => {
+  const { store, admin, orders, course } = await setup();
+  await admin.savePaymentSettings('boss@example.com', { bkash: { on: true, number: '01712345678' } });
+  await admin.saveCoupon('boss@example.com', { code: 'TWO', kind: 'percent', value: 10, maxUses: 2 });
+  await orders.submit('s-1', 'a@x.com', true, course.id, { coupon: 'TWO', method: 'bkash', trxId: 'TWOUSE0001', senderLast4: '1234' });
+  await orders.submit('s-2', 'b@x.com', true, course.id, { coupon: 'TWO', method: 'bkash', trxId: 'TWOUSE0002', senderLast4: '1234' });
+  assert.equal(admin.couponDoc('TWO')!.used, 0, 'nothing approved yet');
+  assert.equal((await orders.quote('s-3', 'c@x.com', course.id, 'TWO')).coupon?.reason, 'This code has been used up.', 'two payments waiting use up a 2-use code');
+  // A 100% code saved before limits were required (no total uses) no longer unlocks courses for free.
+  await store.putDoc({ kind: 'coupon', id: 'OLDFREE', data: { kind: 'percent', value: 100, appliesTo: 'all', maxUses: 0, perPerson: 1, active: true, used: 0 }, updatedAt: new Date().toISOString() });
+  await admin.init();
+  const q = await orders.quote('s-4', 'd@x.com', course.id, 'OLDFREE');
+  assert.equal(q.coupon?.ok, false);
+  assert.match(q.coupon!.reason!, /no use limit/);
+  await assert.rejects(orders.submit('s-4', 'd@x.com', true, course.id, { coupon: 'OLDFREE' }), /no use limit/);
 });
 
 test('the Paid courses page sees only the signed-in student’s own access: owned and under review', async () => {

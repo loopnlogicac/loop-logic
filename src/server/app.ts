@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import type { RunnerService } from '../app/runner.ts';
 import { SearchService } from '../app/search.ts';
 import { ADMIN_PATH, injectHead, pageMeta, robotsTxt, siteBase, sitemapXml } from './seo.ts';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { AppError, type LearningService } from '../app/service.ts';
 import type { StudyPlanService } from '../app/study-plan.ts';
@@ -601,7 +601,9 @@ export function createApp(d: AppDeps) {
   const publicDir = resolve(d.publicDir);
   const build = d.build ?? Date.now().toString(36);
   const connect = ["'self'", d.config.supabaseUrl && d.auth.mode !== 'anonymous' ? new URL(d.config.supabaseUrl).origin : ''].filter(Boolean).join(' ');
-  const csp = `default-src 'self'; img-src 'self' data: https://i.ytimg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src ${connect}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`;
+  // No inline scripts or inline style attributes, no plugins: an injected <script> or style="" does nothing.
+  // (Pages set styles through element.style, which this policy allows.)
+  const csp = `default-src 'self'; img-src 'self' data: https://i.ytimg.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src ${connect}; frame-src https://www.youtube-nocookie.com; object-src 'none'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`;
 
   async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string, query: URLSearchParams) {
     // /v/<build>/x.js is x.js from this build: the address changes on every deploy, so it can be cached for good.
@@ -627,7 +629,7 @@ export function createApp(d: AppDeps) {
       const p = track && topic && name ? d.tutorials.assetPath(track, topic, name) : null;
       if (!p) return send(res, 404, { error: { code: 'not_found', message: 'Not found' } });
       file = p;
-    } else if (!file.startsWith(publicDir)) return send(res, 404, { error: { code: 'not_found', message: 'Not found' } });
+    } else if (!file.startsWith(publicDir + sep)) return send(res, 404, { error: { code: 'not_found', message: 'Not found' } });
     try {
       const info = await stat(file);
       if (!info.isFile()) throw new Error('not a file');
@@ -638,7 +640,10 @@ export function createApp(d: AppDeps) {
         'cache-control': versioned ? 'public, max-age=31536000, immutable' : 'no-cache',
         'x-content-type-options': 'nosniff',
         'referrer-policy': 'same-origin',
-        'content-security-policy': csp,
+        'content-security-policy': base.startsWith('https://') ? `${csp}; upgrade-insecure-requests` : csp,
+        // The admin site: never indexed or cached. Its address is not a secret that protects anything;
+        // every admin request is checked on the server.
+        ...(pathname === ADMIN_PATH || pathname === `${ADMIN_PATH}.html` ? { 'x-robots-tag': 'noindex, nofollow, noarchive', 'cache-control': 'no-store' } : {}),
         'x-frame-options': 'DENY',
         'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
         ...(base.startsWith('https://') ? { 'strict-transport-security': 'max-age=15552000; includeSubDomains' } : {}),
