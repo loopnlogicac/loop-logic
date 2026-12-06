@@ -58,6 +58,9 @@ test('one name for paid: no page a student sees still sells "Pro" or a waitlist 
   }
   const home = readFileSync(join(root, 'web', 'home.js'), 'utf8');
   assert.match(home, /href: '\/paid-courses\.html', text: L\.explorePro/, 'the hero\'s second button opens the Premium courses');
+  const pricing = readFileSync(join(root, 'web', 'pricing.js'), 'utf8');
+  assert.match(pricing, /per subject, paid once/, 'Premium is bought one subject at a time');
+  assert.match(pricing, /'Videos of a Premium subject', 'Free demo videos', 'All videos'/, 'free demo videos before buying, every video after');
 });
 
 test('one paid-course rule: Free, the price, or Premium when a paid course has no price', () => {

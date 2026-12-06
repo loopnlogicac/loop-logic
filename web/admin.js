@@ -120,7 +120,7 @@ function setTitle(title, sub) {
 }
 function createMenu() {
   const btn = $('adm-create-btn'), menu = $('adm-create-menu');
-  const items = [['topic/new', 'New tutorial topic', 'A lesson in an existing track'], ['track/new', 'New tutorial track', 'A whole new subject with its modules'], ['course/new', 'New course', 'Free (YouTube playlist) or paid (with samples)'], ['post/new', 'New post', 'Blog, news, changelog or exam notice'], ['coupons', 'New coupon code', 'A discount for a paid course or Pro'], ['ad/new', 'New ad banner', 'Promote a course on chosen pages']];
+  const items = [['topic/new', 'New tutorial topic', 'A lesson in an existing track'], ['track/new', 'New tutorial track', 'A whole new subject with its modules'], ['course/new', 'New course', 'Free (YouTube playlist) or Premium (with free demo videos)'], ['post/new', 'New post', 'Blog, news, changelog or exam notice'], ['coupons', 'New coupon code', 'A discount for a paid course or Pro'], ['ad/new', 'New ad banner', 'Promote a course on chosen pages']];
   menu.replaceChildren(...items.map(([hash, label, desc]) => el('a', { role: 'menuitem', href: `#${hash}`, onclick: () => close() }, el('strong', { text: label }), el('span', { text: desc }))));
   const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
   btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); };
@@ -174,7 +174,7 @@ async function contentPage() {
     body = [
       card('Courses added here', table(['Course', 'Type', 'Videos', 'Status', 'Updated', ''], courses.added.map((c) => [
         el('strong', { text: c.title.en }), c.access === 'paid' ? chip(`Paid · ৳ ${num(c.price)}`, 'gold') : chip('Free', 'ok'),
-        `${num(c.counts.videos)}${c.access === 'paid' ? ` (${num(c.counts.samples)} samples)` : ''}`, statusChip(c.published ? 'published' : 'draft'), date(c.updatedAt), el('a', { href: `#course/${c.id}`, text: 'Edit' })]), 'No courses added yet. Use "+ New course".')),
+        `${num(c.counts.videos)}${c.access === 'paid' ? ` (${num(c.counts.samples)} free demos)` : ''}`, statusChip(c.published ? 'published' : 'draft'), date(c.updatedAt), el('a', { href: `#course/${c.id}`, text: 'Edit' })]), 'No courses added yet. Use "+ New course".')),
       card('Ready-made course outlines',
         el('p', { class: 'adm-hint', text: 'Outlines from the paid course plan. "Create paid course" opens a new paid course with the name, description and outline filled in: add the price, check the text and publish. The outline shows on the course page.' }),
         table(['Course', 'Classes', 'On the site', ''], outlines.map((t) => [
@@ -301,7 +301,7 @@ async function coursePage(id) {
   const outlines = await api('GET', '/api/admin/outline-templates').catch(() => []);
   c.listPrice = c.listPrice ?? '';
   c.outlineText = c.outlineText ?? '';
-  setTitle(isNew ? 'New course' : `Edit: ${c.title.en}`, 'Free from a YouTube playlist, or paid with free sample videos');
+  setTitle(isNew ? 'New course' : `Edit: ${c.title.en}`, 'Free from a YouTube playlist, or Premium: one subject, its videos locked except the free demos');
   const host = el('div', { class: 'adm-stack' });
   const preview = el('div');
   const drawPreview = () => {
@@ -310,7 +310,7 @@ async function coursePage(id) {
     const short = (c.title.en || 'New course').split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
     preview.replaceChildren(el('div', { class: 'adm-tile', style: `background:${c.tint}` }, el('span', { text: short })),
       row(el('strong', { text: c.title.en || 'Course name' }), c.access === 'paid' ? chip(`৳ ${c.price || '—'}`, 'gold') : chip('FREE', 'ok')),
-      el('span', { class: 'adm-hint', text: `${num(shown.length)} videos${c.access === 'paid' ? ` · ${num(samples)} free samples` : ''}` }),
+      el('span', { class: 'adm-hint', text: `${num(shown.length)} videos${c.access === 'paid' ? ` · ${num(samples)} free demos` : ''}` }),
       el('div', { class: 'adm-swatches', role: 'group', 'aria-label': 'Tile colour' }, ...TINTS.map((t) => el('button', { type: 'button', class: 'adm-swatch', 'aria-pressed': String(t === c.tint), 'aria-label': `Tile colour ${t}`, style: `background:${t}`, onclick: () => { c.tint = t; drawPreview(); } }))));
   };
   const videoList = el('div', { class: 'adm-stack' });
@@ -319,7 +319,7 @@ async function coursePage(id) {
     const samples = c.videos.filter((v) => v.sample && !v.hidden).length;
     videoList.replaceChildren(
       paid && c.videos.length ? el('div', { class: 'adm-sample-bar' },
-        el('div', {}, el('strong', { text: 'Free sample videos' }), el('p', { class: 'adm-hint', text: 'Anyone can watch these before paying. Pick them below, or set how many from the start.' })),
+        el('div', {}, el('strong', { text: 'Free demo videos' }), el('p', { class: 'adm-hint', text: 'Anyone can watch these before paying; every other video stays locked until the subject is bought. Pick them below, or set how many from the start (3–4 works well).' })),
         el('div', { class: 'adm-stepper' },
           button('−', () => { const n = Math.max(0, samples - 1); c.videos.forEach((v, i) => { v.sample = i < n; }); drawVideos(); drawPreview(); }, 'icon big'),
           el('output', { 'aria-live': 'polite', text: num(samples) }),

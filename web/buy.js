@@ -5,7 +5,7 @@ import { api, getLang, applyI18n, mountNav, el, num, toast, currentUser, showSig
 const T = {
   en: {
     tagline: 'Learn with purpose', title: (c) => `Buy “${c}”`, back: '← Back to the course',
-    videos: (n, h) => `${n} videos · ${h} hours`, samples: (n) => `${n} free sample videos you can watch first`, access: (m) => (m ? `Access for ${m} months` : 'Access for ever'),
+    videos: (n, h) => `${n} videos · ${h} hours`, samples: (n) => `${n} free demo videos you can watch first`, access: (m) => (m ? `Access for ${m} months` : 'Access for ever'),
     regular: 'Regular price', offer: 'Offer price', price: 'Price', coupon: 'Coupon code', apply: 'Apply', discount: (c) => `Coupon ${c}`, total: 'To pay', remove: 'Remove',
     owned: 'You already have this course.', watch: 'Start watching',
     pay: 'How to pay', choose: 'Pay with', personal: 'Personal number: use Send Money', merchant: 'Merchant number: use Payment', agent: 'Agent number: use Cash In',
@@ -22,7 +22,7 @@ const T = {
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', title: (c) => `“${c}” কেনো`, back: '← কোর্সে ফিরে যাও',
-    videos: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা`, samples: (n) => `${n}টি ফ্রি নমুনা ভিডিও আগে দেখে নিতে পারো`, access: (m) => (m ? `${m} মাসের জন্য অ্যাক্সেস` : 'সারাজীবনের অ্যাক্সেস'),
+    videos: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা`, samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও আগে দেখে নিতে পারো`, access: (m) => (m ? `${m} মাসের জন্য অ্যাক্সেস` : 'সারাজীবনের অ্যাক্সেস'),
     regular: 'আগের দাম', offer: 'অফার দাম', price: 'দাম', coupon: 'কুপন কোড', apply: 'লাগাও', discount: (c) => `কুপন ${c}`, total: 'দিতে হবে', remove: 'সরাও',
     owned: 'এই কোর্সটি তোমার কেনা আছে।', watch: 'দেখা শুরু করো',
     pay: 'কীভাবে টাকা পাঠাবে', choose: 'যেভাবে পাঠাবে', personal: 'পার্সোনাল নম্বর: Send Money ব্যবহার করো', merchant: 'মার্চেন্ট নম্বর: Payment ব্যবহার করো', agent: 'এজেন্ট নম্বর: Cash In ব্যবহার করো',

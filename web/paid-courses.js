@@ -1,5 +1,5 @@
 // Premium courses (/paid-courses.html): only courses that are sold, with price,
-// free samples and Buy. A student who already has a course sees "Owned · Continue",
+// free demo videos and Buy. A student who already has a course sees "Owned · Continue",
 // and a payment waiting for the admin shows "Payment under review".
 import { api, getLang, applyI18n, mountNav, el, num, errorBox, currentUser } from './common.js';
 import { courseAccess, paidCourses } from './course-access.js';
@@ -8,19 +8,19 @@ const T = {
   en: {
     tagline: 'Learn with purpose', foot: 'Loop & Logic · answers come only from reviewed notes and approved websites',
     title: 'Premium courses',
-    sub: 'Courses you buy one at a time. Read the outline or watch the free samples first, then pay with bKash or Nagad. An admin checks the payment and unlocks the course, usually within a day.',
+    sub: 'Each Premium course is one subject, bought on its own. Watch its free demo videos first, then buy it to unlock every video. Pay with bKash or Nagad; an admin checks the payment and unlocks it, usually within a day.',
     privacy: 'What we keep about payments',
-    videos: (v, h) => `${v} videos · ${h} h`, samples: (n) => `${n} free sample videos`,
-    watchSamples: 'Watch free samples', buy: 'Buy', enroll: 'Enroll now', off: (n) => `Save ${n}%`, sessions: (n) => `${n} sessions`, outline: 'See the outline', owned: 'Owned · Continue', pending: 'Payment under review',
-    empty: 'Premium courses are coming soon. Meanwhile, all our video courses and tutorials are free.', browse: 'Browse all courses',
+    videos: (v, h) => `${v} videos · ${h} h`, samples: (n) => `${n} free demo videos`,
+    watchSamples: 'Watch free demos', buy: 'Buy', enroll: 'Enroll now', off: (n) => `Save ${n}%`, sessions: (n) => `${n} sessions`, outline: 'See the outline', owned: 'Owned · Continue', pending: 'Payment under review',
+    empty: 'Premium subjects are coming soon. Meanwhile, all our free video courses and tutorials are open to everyone.', browse: 'Browse all courses',
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে',
     title: 'প্রিমিয়াম কোর্স',
-    sub: 'একটা একটা করে কেনা যায় এমন কোর্স। আগে আউটলাইন পড়ো বা ফ্রি নমুনা দেখো, তারপর bKash বা Nagad দিয়ে পেমেন্ট করো। একজন অ্যাডমিন পেমেন্ট দেখে কোর্স খুলে দেন, সাধারণত এক দিনের মধ্যে।',
+    sub: 'প্রতিটি প্রিমিয়াম কোর্স একটা বিষয়, আলাদা করে কেনা যায়। আগে ফ্রি ডেমো ভিডিওগুলো দেখো, তারপর কিনলে সব ভিডিও খুলে যাবে। bKash বা Nagad দিয়ে পেমেন্ট করো; একজন অ্যাডমিন পেমেন্ট দেখে সাধারণত এক দিনের মধ্যে খুলে দেন।',
     privacy: 'পেমেন্টের কোন তথ্য আমরা রাখি',
-    videos: (v, h) => `${v}টি ভিডিও · ${h} ঘণ্টা`, samples: (n) => `${n}টি ফ্রি নমুনা ভিডিও`,
-    watchSamples: 'ফ্রি নমুনা দেখো', buy: 'কিনো', enroll: 'এখনই ভর্তি হও', off: (n) => `${n}% ছাড়`, sessions: (n) => `${n}টি সেশন`, outline: 'আউটলাইন দেখো', owned: 'কেনা আছে · দেখা চালিয়ে যাও', pending: 'পেমেন্ট যাচাই চলছে',
+    videos: (v, h) => `${v}টি ভিডিও · ${h} ঘণ্টা`, samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও`,
+    watchSamples: 'ফ্রি ডেমো দেখো', buy: 'কিনো', enroll: 'এখনই ভর্তি হও', off: (n) => `${n}% ছাড়`, sessions: (n) => `${n}টি সেশন`, outline: 'আউটলাইন দেখো', owned: 'কেনা আছে · দেখা চালিয়ে যাও', pending: 'পেমেন্ট যাচাই চলছে',
     empty: 'প্রিমিয়াম কোর্স শিগগিরই আসছে। এর মধ্যে আমাদের সব ভিডিও কোর্স আর টিউটোরিয়াল ফ্রি।', browse: 'সব কোর্স দেখো',
   },
 };

@@ -19,12 +19,12 @@ const T = {
     complete: (n) => `Complete · ${n} topics`, ofTopics: (a, b) => `${a}/${b} topics`, labsN: (n) => `${n} labs`, noLabs: 'Labs coming soon',
     modules: (n) => `${n} modules`, interactive: (n) => `${n} interactive labs`, ready: (a, b) => `${a} of ${b} topics ready`, readyTag: 'Ready', soonTag: 'Coming soon', more: (n) => `+ ${n} more modules`,
     free: 'FREE', startReading: 'Start reading', seeLabs: 'See the labs',
-    videos: (n, h) => `${n} videos · ${h} h · Bangla`, playlist: 'Playlist', startWatching: 'Start watching', watchSamples: 'Watch the free samples', buy: 'Buy', readTut: (t) => `Read the ${t} tutorial`, samples: (n) => `${n} free sample videos`, locked: 'Locked until you buy', sample: 'Free sample',
+    videos: (n, h) => `${n} videos · ${h} h · Bangla`, playlist: 'Playlist', startWatching: 'Start watching', watchSamples: 'Watch the free demos', buy: 'Buy', readTut: (t) => `Read the ${t} tutorial`, samples: (n) => `${n} free demo videos`, locked: 'Locked until you buy', sample: 'Free demo',
     labsFor: 'Labs for this course', pickLab: 'Lab topics · pick one to preview', openLab: 'Open this lab', readLesson: 'Read the lesson', labsWay: 'Labs for this course are on the way', labsWayP: 'The written tutorial is ready to read now. When its labs are published, they will appear here, grouped by topic.', readTutorial: 'Read the tutorial',
     premiumTag: 'Premium course', outline: 'See the outline', enroll: 'Enroll now', allPremium: 'All Premium courses', noPremium: 'Premium courses are on the way. Everything else here is free.',
     play: 'Play', stepOf: 'Step 1 of many',
     faqH: 'Questions students ask',
-    faq: [['Is everything free?', 'Tutorials, labs, quizzes and all video courses are free. Premium courses are bought one at a time, and each course page lists what it includes: classes, projects and a certificate.'], ['Can I learn in Bangla?', 'Yes. Switch with EN · বাংলা at the top. Videos are in Bangla, and more tutorials get full Bangla text every week.'], ['Do I need an account?', 'No. Sign in with Google only if you want your progress on every device.']],
+    faq: [['Is everything free?', 'Tutorials, labs, quizzes and all free video courses are free. Premium courses are sold one subject at a time: each has a few free demo videos, and buying it unlocks the rest.'], ['Can I learn in Bangla?', 'Yes. Switch with EN · বাংলা at the top. Videos are in Bangla, and more tutorials get full Bangla text every week.'], ['Do I need an account?', 'No. Sign in with Google only if you want your progress on every device.']],
     footP: 'Answers come only from reviewed notes and approved websites.',
     foot: [['/learn.html', 'Tutorials'], ['/courses.html', 'Video courses'], ['/blog.html', 'Blog'], ['/practice.html', 'Practice'], ['/pricing.html', 'Pricing'], ['/instructor.html', 'For instructors'], ['/privacy.html', 'Privacy'], ['/terms.html', 'Terms']],
   },
@@ -41,12 +41,12 @@ const T = {
     complete: (n) => `সম্পূর্ণ · ${n}টি টপিক`, ofTopics: (a, b) => `${a}/${b} টপিক`, labsN: (n) => `${n}টি ল্যাব`, noLabs: 'ল্যাব শিগগিরই আসছে',
     modules: (n) => `${n}টি মডিউল`, interactive: (n) => `${n}টি ইন্টারঅ্যাকটিভ ল্যাব`, ready: (a, b) => `${b}টির মধ্যে ${a}টি টপিক তৈরি`, readyTag: 'তৈরি', soonTag: 'শিগগিরই', more: (n) => `+ আরও ${n}টি মডিউল`,
     free: 'ফ্রি', startReading: 'পড়া শুরু করো', seeLabs: 'ল্যাবগুলো দেখো',
-    videos: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা · বাংলা`, playlist: 'প্লেলিস্ট', startWatching: 'দেখা শুরু করো', watchSamples: 'ফ্রি নমুনা দেখো', buy: 'কিনে নাও', readTut: (t) => `${t} টিউটোরিয়াল পড়ো`, samples: (n) => `${n}টি ফ্রি নমুনা ভিডিও`, locked: 'কিনলে খুলবে', sample: 'ফ্রি নমুনা',
+    videos: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা · বাংলা`, playlist: 'প্লেলিস্ট', startWatching: 'দেখা শুরু করো', watchSamples: 'ফ্রি ডেমো দেখো', buy: 'কিনে নাও', readTut: (t) => `${t} টিউটোরিয়াল পড়ো`, samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও`, locked: 'কিনলে খুলবে', sample: 'ফ্রি ডেমো',
     labsFor: 'এই কোর্সের ল্যাব', pickLab: 'ল্যাবের টপিক · একটি বেছে নিয়ে দেখো', openLab: 'ল্যাবটি খোলো', readLesson: 'পাঠটি পড়ো', labsWay: 'এই কোর্সের ল্যাব আসছে', labsWayP: 'লিখিত টিউটোরিয়াল এখনই পড়া যায়। ল্যাব প্রকাশ হলে টপিক অনুযায়ী এখানে দেখা যাবে।', readTutorial: 'টিউটোরিয়াল পড়ো',
     premiumTag: 'প্রিমিয়াম কোর্স', outline: 'আউটলাইন দেখো', enroll: 'এখনই ভর্তি হও', allPremium: 'সব প্রিমিয়াম কোর্স', noPremium: 'প্রিমিয়াম কোর্স আসছে। এখানকার বাকি সবকিছু ফ্রি।',
     play: 'চালাও', stepOf: 'প্রথম ধাপ',
     faqH: 'শিক্ষার্থীরা যা জানতে চায়',
-    faq: [['সব কি ফ্রি?', 'টিউটোরিয়াল, ল্যাব, কুইজ আর সব ভিডিও কোর্স ফ্রি। প্রিমিয়াম কোর্স আলাদা আলাদা কেনা যায়, আর প্রতিটি কোর্সের পাতায় লেখা থাকে তাতে কী কী আছে: ক্লাস, প্রজেক্ট আর সার্টিফিকেট।'], ['বাংলায় কি শেখা যায়?', 'হ্যাঁ। উপরের EN · বাংলা দিয়ে বদলাও। ভিডিও বাংলায়, আর প্রতি সপ্তাহে আরও টিউটোরিয়াল পুরো বাংলায় আসছে।'], ['অ্যাকাউন্ট কি লাগবে?', 'না। সব ডিভাইসে অগ্রগতি রাখতে চাইলে Google দিয়ে সাইন ইন করো।']],
+    faq: [['সব কি ফ্রি?', 'টিউটোরিয়াল, ল্যাব, কুইজ আর সব ফ্রি ভিডিও কোর্স ফ্রি। প্রিমিয়াম কোর্স বিক্রি হয় বিষয় ধরে, একটা একটা করে: প্রতিটিতে কয়েকটা ফ্রি ডেমো ভিডিও থাকে, কিনলে বাকিগুলো খুলে যায়।'], ['বাংলায় কি শেখা যায়?', 'হ্যাঁ। উপরের EN · বাংলা দিয়ে বদলাও। ভিডিও বাংলায়, আর প্রতি সপ্তাহে আরও টিউটোরিয়াল পুরো বাংলায় আসছে।'], ['অ্যাকাউন্ট কি লাগবে?', 'না। সব ডিভাইসে অগ্রগতি রাখতে চাইলে Google দিয়ে সাইন ইন করো।']],
     footP: 'উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে।',
     foot: [['/learn.html', 'টিউটোরিয়াল'], ['/courses.html', 'ভিডিও কোর্স'], ['/blog.html', 'ব্লগ'], ['/practice.html', 'অনুশীলন'], ['/pricing.html', 'মূল্য'], ['/instructor.html', 'শিক্ষকদের জন্য'], ['/privacy.html', 'গোপনীয়তা'], ['/terms.html', 'শর্তাবলি']],
   },
@@ -208,9 +208,10 @@ async function labsPreview(L, key) {
   ];
 }
 
-function premiumPreview(L, key) {
+async function premiumPreview(L, key) {
   const list = paidCourses(catalog?.courses);
   const c = list.find((x) => x.id === key) ?? list[0];
+  if (c?.videos) return coursePreview(L, c.id); // its playlist: free demos playable, the rest locked
   if (!c) return [el('div', { class: 'hp-empty' }, el('strong', { text: L.noPremium }), btn('/courses.html', L.tabs.courses))];
   const acc = courseAccess(c, getLang());
   const id = encodeURIComponent(c.id);
@@ -239,7 +240,7 @@ async function renderHub() {
   hub.querySelector('.hub-body').replaceChildren(hubList(L, list), panel);
   const seq = ++hubSeq;
   try {
-    const content = state.tab === 'tutorials' ? await tutorialPreview(L, key) : state.tab === 'courses' ? await coursePreview(L, key) : state.tab === 'labs' ? await labsPreview(L, key) : premiumPreview(L, key);
+    const content = state.tab === 'tutorials' ? await tutorialPreview(L, key) : state.tab === 'courses' ? await coursePreview(L, key) : state.tab === 'labs' ? await labsPreview(L, key) : await premiumPreview(L, key);
     if (seq === hubSeq) panel.replaceChildren(...content.filter(Boolean));
   } catch (e) {
     if (seq === hubSeq) panel.replaceChildren(el('p', { class: 'hub-none', text: e.message }));
