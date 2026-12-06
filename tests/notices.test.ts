@@ -34,8 +34,8 @@ test('approved and rejected payments notify only the payer and retries do not re
   const admin = { grantLearner: async () => {}, useCoupon: async () => {}, logAudit: async () => {} };
   const orders = new OrderService(store, admin as any, { notices });
   for (const [i, approve] of [true, false].entries()) {
-    await store.putDoc({ kind: 'order', id: String(i), data: { status: 'pending', learnerId: 'payer', courseId: 'c', courseTitle: 'Course', email: 'p@example.com' }, updatedAt: new Date().toISOString() });
-    await orders.decide('admin@example.com', String(i), approve, 'No matching payment');
+    await store.putDoc({ kind: 'order', id: String(i), data: { status: 'pending', learnerId: 'payer', courseId: 'c', courseTitle: 'Course', email: 'p@example.com', method: 'bkash', trxId: `TRX0000${i}`, total: 500 }, updatedAt: new Date().toISOString() });
+    await orders.decide('admin@example.com', String(i), approve, 'No matching payment', 500);
   }
   const r = await notices.list('payer', 'en'); assert.equal(r.unread, 2); assert.ok(r.notices.some((n) => n.text.includes('not accepted'))); assert.ok(r.notices.some((n) => n.text.includes('approved')));
   await notices.emit('other', 'assignment', 'private', { title: 'Other class' });

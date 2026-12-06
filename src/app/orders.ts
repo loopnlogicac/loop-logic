@@ -157,22 +157,33 @@ export class OrderService {
     for (const o of all) counts[o.status] = (counts[o.status] ?? 0) + 1;
     const dupes = new Map<string, number>();
     for (const o of all) if (o.trxId) dupes.set(`${o.method}:${o.trxId}`, (dupes.get(`${o.method}:${o.trxId}`) ?? 0) + 1);
+    const rejected = new Map<string, number>();
+    for (const o of all) if (o.status === 'rejected') rejected.set(o.learnerId, (rejected.get(o.learnerId) ?? 0) + 1);
     const revenue = all.filter((o) => o.status === 'approved').reduce((n, o) => n + (o.total || 0), 0);
     return {
       counts, revenue,
-      orders: all.filter((o) => !status || status === 'all' || o.status === status).slice(0, 300).map((o) => ({ ...o, duplicate: o.trxId ? (dupes.get(`${o.method}:${o.trxId}`) ?? 0) > 1 : false })),
+      orders: all.filter((o) => !status || status === 'all' || o.status === status).slice(0, 300).map((o) => ({ ...o, duplicate: o.trxId ? (dupes.get(`${o.method}:${o.trxId}`) ?? 0) > 1 : false, rejectedBefore: rejected.get(o.learnerId) ?? 0 })),
     };
   }
-  async decide(actor: string, id: string, approve: boolean, reasonIn: unknown) {
+  /** Approve (after the admin found the payment in the bKash/Nagad statement and typed its amount) or reject. */
+  async decide(actor: string, id: string, approve: boolean, reasonIn: unknown, seenAmountIn?: unknown) {
     const d = await this.store.getDoc('order', id);
     if (!d) throw new AppError('not_found', 404, 'No such order.');
     if (d.data.status !== 'pending') throw bad(`This order is already ${d.data.status}.`);
     const reason = str(reasonIn, 300);
     if (!approve && !reason) throw bad('Tell the student why, e.g. "No payment with this TrxID".');
-    const data = { ...d.data, status: approve ? 'approved' : 'rejected', reason: approve ? null : reason, decidedAt: this.now().toISOString(), decidedBy: actor };
+    let seenAmount: number | null = null;
+    if (approve) {
+      seenAmount = Number(String(seenAmountIn ?? '').replace(/[৳,\s]/g, ''));
+      if (!Number.isFinite(seenAmount) || seenAmount <= 0) throw bad(`Find TrxID ${d.data.trxId} in your ${d.data.method === 'nagad' ? 'Nagad' : 'bKash'} statement and type the amount you see there.`);
+      if (Math.round(seenAmount) !== Math.round(Number(d.data.total))) throw bad(`The amount you typed (৳${seenAmount}) does not match this order (৳${d.data.total}). Check the TrxID again, or reject the order.`);
+      const others = await this.orders((o) => o.trxId === d.data.trxId && o.method === d.data.method && o.status === 'approved');
+      if (others.length) throw bad('Another order with this TrxID is already approved. Reject this one.');
+    }
+    const data = { ...d.data, status: approve ? 'approved' : 'rejected', reason: approve ? null : reason, decidedAt: this.now().toISOString(), decidedBy: actor, ...(approve ? { seenAmount } : {}) };
     await this.put(id, data);
     if (approve) {
-      await this.admin.grantLearner(actor, d.data.courseId, d.data.learnerId, d.data.email, { order: id, trxId: d.data.trxId, total: d.data.total });
+      await this.admin.grantLearner(actor, d.data.courseId, d.data.learnerId, d.data.email, { order: id, trxId: d.data.trxId, total: d.data.total, seenAmount });
       if (d.data.coupon) await this.admin.useCoupon(d.data.coupon);
     } else await this.admin.logAudit(actor, 'order.reject', id, { reason, trxId: d.data.trxId });
     await this.notices.emit(d.data.learnerId, approve ? 'payment_approved' : 'payment_rejected', id, { title: d.data.courseTitle, courseId: d.data.courseId });

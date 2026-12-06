@@ -132,6 +132,10 @@ const server = createApp({
     liveSearch: live.enabled,
     storeKind: store.kind,
     instructorKey: env.INSTRUCTOR_KEY || null,
+    // Rate limits use the visitor's real IP: on Render one proxy adds it to x-forwarded-for.
+    trustedProxyHops: env.TRUSTED_PROXY_HOPS !== undefined && env.TRUSTED_PROXY_HOPS !== '' ? Number(env.TRUSTED_PROXY_HOPS) : (env.RENDER ? 1 : 0),
+    trustCloudflare: env.TRUST_CLOUDFLARE === 'true',
+    adminRequireMfa: env.ADMIN_REQUIRE_MFA === 'true',
     editLocked: !env.INSTRUCTOR_KEY,
     // Fake demo learners only on a local or test server, and only when asked for.
     allowSeed: env.ALLOW_DEMO_SEED === 'true' && !(env.SITE_URL || env.RENDER || env.NODE_ENV === 'production'),

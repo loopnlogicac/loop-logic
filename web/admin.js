@@ -3,7 +3,7 @@ import { downloadFile } from './download.js';
 // Every number shown here is real; nothing is sample data. Pages are chosen by the
 // URL hash: #overview, #content, #topic/<id|new>, #track/new, #course/<id|new>,
 // #posts, #post/<id|new>, #users, #ai, #pro, #coupons, #ads, #ad/<id|new>, #site, #settings, #audit.
-import { getLang, api, el, toast, currentUser, showSignIn, num, ago, getConfig } from './common.js';
+import { getLang, api, el, toast, currentUser, showSignIn, num, ago, getConfig, mfa } from './common.js';
 
 const T = {
   en: { backup: 'Backup', downloadBackup: 'Download backup (JSON)', backupHelp: 'Download stored documents grouped by kind. API keys and credentials are excluded.', revenue: 'Revenue report', revenueHelp: 'Approved orders only, grouped by approval month in Bangladesh time. Fully discounted orders add ৳0.', month: 'Month', course: 'Course', method: 'Method', orders: 'Approved orders', amount: 'Revenue (BDT)', total: 'Total revenue', downloadCsv: 'Download CSV', noRevenue: 'No approved orders yet.', unknown: 'Unknown date', free: 'Fully discounted', other: 'Other' },
@@ -547,9 +547,13 @@ async function ordersPage() {
     el('button', { type: 'button', role: 'tab', 'aria-selected': String(id === orderTab), text: label, onclick: () => { orderTab = id; route(); } })));
   const decide = (o, approve) => async () => {
     let reason = null;
-    if (approve) { if (!confirm(`Approve ৳ ${o.total} from ${o.email}? Check TrxID ${o.trxId} in your ${o.method === 'bkash' ? 'bKash' : 'Nagad'} app first.`)) return; }
+    let seenAmount = null;
+    if (approve) {
+      seenAmount = prompt(`Open your ${o.method === 'bkash' ? 'bKash' : 'Nagad'} statement and find TrxID ${o.trxId} (sent from …${o.senderLast4}).\nType the amount you see there. It must be ৳ ${o.total} to approve.`, '');
+      if (seenAmount === null || !seenAmount.trim()) return;
+    }
     else { reason = prompt('Why is it not accepted? The student sees this.', 'No payment found with this TrxID'); if (!reason) return; }
-    try { await api('POST', `/api/admin/orders/${o.id}/${approve ? 'approve' : 'reject'}`, { reason }); toast(approve ? 'Approved. The course is unlocked.' : 'Marked as not accepted.'); route(); } catch (e) { toast(e.message); }
+    try { await api('POST', `/api/admin/orders/${o.id}/${approve ? 'approve' : 'reject'}`, { reason, seenAmount }); toast(approve ? 'Approved. The course is unlocked.' : 'Marked as not accepted.'); route(); } catch (e) { toast(e.message); }
   };
   const p = structuredClone(pay);
   const methodRow = (key, label) => row(
@@ -572,7 +576,7 @@ async function ordersPage() {
     card('', table(['When', 'Student', 'Course', 'Amount', 'Paid with', 'Reference', ''], d.orders.map((o) => [
       ago(o.createdAt), el('strong', { text: o.email }), o.courseTitle,
       el('span', {}, el('strong', { text: `৳ ${num(o.total)}` }), o.coupon ? el('small', { class: 'adm-hint', text: ` (৳ ${num(o.price)} − ${o.coupon})` }) : null),
-      o.method === 'free' ? chip('Coupon, free', 'ok') : el('span', {}, `${o.method === 'bkash' ? 'bKash' : 'Nagad'} · `, el('code', { text: o.trxId }), el('small', { class: 'adm-hint', text: ` · from …${o.senderLast4}` }), o.duplicate ? chip('TrxID used twice', 'bad') : null),
+      o.method === 'free' ? chip('Coupon, free', 'ok') : el('span', {}, `${o.method === 'bkash' ? 'bKash' : 'Nagad'} · `, el('code', { text: o.trxId }), el('small', { class: 'adm-hint', text: ` · from …${o.senderLast4}` }), o.duplicate ? chip('TrxID used twice', 'bad') : null, o.rejectedBefore ? chip(`${o.rejectedBefore} earlier not accepted`, 'warn') : null),
       el('code', { text: o.reference }),
       o.status === 'pending' ? el('span', {}, button('Approve', decide(o, true), 'primary small'), ' ', button('Not accepted', decide(o, false), 'small danger'))
         : el('span', {}, statusChip(o.status === 'approved' ? 'published' : o.status), o.reason ? el('small', { class: 'adm-hint', text: ` ${o.reason}` }) : null),
@@ -719,6 +723,43 @@ async function sitePage() {
 }
 
 // ── settings, audit ──
+/** Two-step sign-in: set up an authenticator app, or enter its code to raise this sign-in to two-step. */
+function mfaBox(onDone) {
+  const box = el('div', { class: 'adm-mfa' });
+  const codeInput = () => el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '8', placeholder: '123456', 'aria-label': '6-digit code', class: 'adm-input' });
+  const show = async () => {
+    box.replaceChildren(el('p', { class: 'adm-hint', text: 'Checking…' }));
+    let f;
+    try { f = await mfa.factor(); } catch (e) { box.replaceChildren(el('p', { text: e.message })); return; }
+    if (f) {
+      const inp = codeInput();
+      const go = button('Continue', null, 'primary');
+      go.onclick = busy(go, async () => { try { await mfa.verify(f.id, inp.value); toast('Two-step sign-in is on for this browser.'); onDone(); } catch (e) { toast(e.message); } });
+      box.replaceChildren(el('p', { text: 'Open your authenticator app (Google Authenticator, Microsoft Authenticator or similar) and type the 6-digit code for Loop & Logic.' }), row(inp, go));
+      return;
+    }
+    const start = button('Set up an authenticator app', null, 'primary');
+    start.onclick = busy(start, async () => {
+      let e1;
+      try { e1 = await mfa.enroll(); } catch (e) { toast(e.message); return; }
+      const inp = codeInput();
+      const done = button('Check code and turn on', null, 'primary');
+      done.onclick = busy(done, async () => { try { await mfa.verify(e1.id, inp.value); toast('Two-step sign-in is set up.'); onDone(); } catch (e) { toast(e.message); } });
+      box.replaceChildren(
+        el('ol', { class: 'adm-steps' },
+          el('li', { text: 'Install an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar).' }),
+          el('li', { text: 'In the app, add an account and scan this QR code. If you cannot scan it, type the key below.' }),
+          el('li', { text: 'Type the 6-digit code the app shows.' })),
+        e1.qr ? el('img', { src: e1.qr, alt: 'QR code for your authenticator app', width: '180', height: '180', class: 'adm-mfa-qr' }) : null,
+        el('p', {}, el('span', { class: 'adm-hint', text: 'Key: ' }), el('code', { text: e1.secret })),
+        row(inp, done));
+    });
+    box.replaceChildren(el('p', { text: 'Two-step sign-in asks for a code from an app on your phone each time you sign in, so a stolen password or Google account is not enough to open the admin site.' }), start);
+  };
+  show();
+  return box;
+}
+
 async function settingsPage() {
   setTitle('Settings', 'Set on the server, so secrets never pass through this page');
   const [m, cfg] = await Promise.all([api('GET', '/api/admin/me'), getConfig()]);
@@ -730,7 +771,9 @@ async function settingsPage() {
     line('YouTube playlist import', m.config.youtubeKey, m.config.youtubeKey ? 'YOUTUBE_API_KEY is set.' : 'Add YOUTUBE_API_KEY in the server environment (Render, or Hostinger later) to add courses from playlists.'),
     line('Admins from the server', m.config.adminEmails > 0, `${m.config.adminEmails} email(s) in ADMIN_EMAILS. They are always admins and cannot be removed here.`),
     line('Saved data', m.config.store === 'supabase', m.config.store === 'supabase' ? 'Supabase (kept across restarts).' : 'Memory only: everything resets on restart.'),
-    line('Sign-in', cfg.authMode !== 'anonymous', `Mode: ${cfg.authMode}. Google and email links are set in Supabase.`)),
+    line('Sign-in', cfg.authMode !== 'anonymous', `Mode: ${cfg.authMode}. Google and email links are set in Supabase.`),
+    line('Two-step sign-in required for admins', m.config.mfaRequired, m.config.mfaRequired ? 'ADMIN_REQUIRE_MFA is on: every admin page needs a code from an authenticator app.' : 'Set ADMIN_REQUIRE_MFA=true after every admin has set up two-step sign-in below.')),
+  cfg.authMode !== 'anonymous' ? card('Your two-step sign-in', mfa.level() === 'aal2' ? el('p', {}, chip('On', 'ok'), ' This browser is signed in with two-step sign-in.') : mfaBox(() => route())) : null,
   card('How to change these', el('ol', { class: 'adm-steps' },
     el('li', { text: 'Open the server dashboard (Render now; Hostinger after the move) → Environment.' }),
     el('li', { text: 'Add or change the variable, e.g. ADMIN_EMAILS=you@example.com,partner@example.com.' }),
@@ -769,6 +812,7 @@ async function start() {
   try {
     me = await api('GET', '/api/admin/me');
   } catch (e) {
+    if (e.code === 'mfa_required') { content.replaceChildren(card('Two-step sign-in needed', el('p', { text: e.message }), mfaBox(() => start()))); return; }
     content.replaceChildren(card(e.status === 403 ? 'This account is not an admin' : 'Admins only', el('p', { text: e.message }), link('Back to the site', '/', 'line')));
     return;
   }
