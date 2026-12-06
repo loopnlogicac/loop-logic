@@ -1,5 +1,5 @@
 // One course: adaptive lessons (with progress), practice, and the video course (played in the site).
-import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser } from './common.js';
+import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser, toast } from './common.js';
 
 const T = {
   en: {
@@ -57,6 +57,37 @@ function videoCard(c, v, L) {
 }
 
 const enc = encodeURIComponent;
+
+const C = {
+  en: { h: 'Certificate', watchAll: (w, n) => `Watch all ${n} videos to get a certificate (${w} done).`, signIn: 'Sign in to get a certificate when you finish.', ready: 'You finished every video. Get your certificate:', name: 'Name on the certificate', get: 'Get certificate', view: 'View your certificate', manual: 'Certificates for this course are given by the instructors after the final assessment.', nameHelp: 'Type it exactly as it should be printed. It cannot be changed later.' },
+  bn: { h: 'সার্টিফিকেট', watchAll: (w, n) => `সার্টিফিকেট পেতে ${n}টি ভিডিওর সবগুলো দেখো (${w}টি হয়েছে)।`, signIn: 'শেষ করলে সার্টিফিকেট পেতে সাইন ইন করো।', ready: 'তুমি সব ভিডিও শেষ করেছ। সার্টিফিকেট নাও:', name: 'সার্টিফিকেটে নাম', get: 'সার্টিফিকেট নাও', view: 'তোমার সার্টিফিকেট দেখো', manual: 'এই কোর্সের সার্টিফিকেট শেষ মূল্যায়নের পর শিক্ষকেরা দেন।', nameHelp: 'যেভাবে ছাপা হবে ঠিক সেভাবে লেখো। পরে বদলানো যাবে না।' },
+};
+/** The certificate box under the videos: progress, the claim form when finished, or a link to the certificate. */
+function certSlot(courseId, v) {
+  const box = el('div', { class: 'cert-box', 'aria-live': 'polite' });
+  const L = C[getLang()];
+  const show = async () => {
+    let s;
+    try { s = await api('GET', `/api/certificates/status/${enc(courseId)}?lang=${getLang()}`); } catch { return; }
+    if (s.rule === 'off' || !s.total) { box.replaceChildren(); return; }
+    const head = el('h3', { text: `🎓 ${L.h}` });
+    if (s.certificate) { box.replaceChildren(head, el('a', { class: 'btn primary small', href: s.certificate.url, text: L.view })); return; }
+    if (s.rule === 'manual') { box.replaceChildren(head, el('p', { class: 'small muted', text: L.manual })); return; }
+    if (!s.signedIn) { box.replaceChildren(head, el('p', { class: 'small muted', text: L.signIn })); return; }
+    if (!s.eligible) { box.replaceChildren(head, el('p', { class: 'small muted', text: L.watchAll(num(s.watched), num(s.total)) })); return; }
+    const input = el('input', { type: 'text', id: 'cert-name', value: s.suggestedName ?? currentUser()?.name ?? '', maxlength: '80', autocomplete: 'name', 'aria-describedby': 'cert-name-help' });
+    const btn = el('button', { class: 'btn primary small', type: 'submit', text: L.get });
+    const form = el('form', { class: 'cert-claim' }, el('label', { for: 'cert-name', text: L.name }), input, el('small', { id: 'cert-name-help', class: 'muted', text: L.nameHelp }), btn);
+    form.onsubmit = async (e) => {
+      e.preventDefault(); btn.disabled = true;
+      try { const c = await api('POST', '/api/certificates/claim', { courseId, name: input.value, lang: getLang() }); location.href = c.url; }
+      catch (err) { btn.disabled = false; toast(err.message); }
+    };
+    box.replaceChildren(head, el('p', { class: 'small', text: L.ready }), form);
+  };
+  if (v.progress.total) show();
+  return box;
+}
 
 function outlineCard(o, L) {
   if (!o) return null;
@@ -174,6 +205,7 @@ function render(c, v, tut, mine) {
   }
 
   const right = videoCard(c, v, L);
+  right.append(certSlot(c.id, v));
   if (!c.lessonList.length && !c.practice) nodes.push(right);
   else nodes.push(el('div', { class: 'two-col' }, left, right));
   main.replaceChildren(...nodes);

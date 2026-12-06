@@ -19,6 +19,9 @@ import { MemoryStore, type Store } from '../store/store.ts';
 import { SupabaseStore } from '../store/supabase.ts';
 import { gatewayFromEnv } from '../ai/gateway.ts';
 import { AiBudget } from '../ai/budget.ts';
+import { AlertService, msUntilDhaka } from '../app/alerts.ts';
+import { CertificateService } from '../app/certificates.ts';
+import { InterviewService } from '../app/interview.ts';
 import { AiPracticeTutor } from '../ai/tutor.ts';
 import { LiveSearch } from '../library/live.ts';
 import { anonymousAuth, hybridAuth, supabaseAuth } from './auth.ts';
@@ -80,7 +83,11 @@ const tutorials = new TutorialService(store, join(here, '../../content-kit'));
 const admin = new AdminService(store, tutorials, watch, { adminEmails: (env.ADMIN_EMAILS ?? '').split(','), youtubeKey: env.YOUTUBE_API_KEY || null });
 const notices = new NoticeService(store);
 const classes = new ClassService(store, tutorials, extras, { minGroup: Number(env.MIN_GROUP_SIZE ?? 3), notices });
-const orders = new OrderService(store, admin, { notices });
+// Alerts to the team's phone (Telegram and/or a webhook); off until the variables are set.
+const alerts = new AlertService({ telegramToken: env.TELEGRAM_BOT_TOKEN || null, telegramChatId: env.TELEGRAM_CHAT_ID || null, webhookUrl: env.ALERT_WEBHOOK_URL || null, site: env.SITE_NAME || 'Loop & Logic' });
+const orders = new OrderService(store, admin, { notices, onSubmit: (o) => alerts.payment(o) });
+const certificates = new CertificateService({ store, watch, ruleFor: (id) => admin.certificateRule(id) });
+const interview = new InterviewService(store);
 // Code runner (an outside sandbox; student code never runs on this server):
 // - JUDGE0_RAPIDAPI_KEY alone → Judge0 CE on RapidAPI
 // - RUNNER_URL (+ RUNNER_KEY) → a self-hosted Judge0, or Piston with RUNNER_KIND=piston
@@ -110,6 +117,7 @@ const server = createApp({
   classes,
   questionBank: new QuestionBankService(store, tutorials),
   // PROJECT_REVIEWS_DAILY: AI reviews of uploaded projects per learner per day (default 6); checks-only reviews are unlimited.
+  certificates, interview, alerts,
   projectLab: new ProjectLabService(store, { gateway, budget: aiBudget, dailyReviews: Number(env.PROJECT_REVIEWS_DAILY ?? 6) }),
   // AI rewording, Clowd's unscripted answers and rubric judging share each learner's daily AI allowance.
   virtualOffice: new VirtualOfficeService(store, { ai: { gateway, allow: (id, client) => reading.useAi(id, client) } }),
@@ -157,6 +165,33 @@ server.listen(port, host, () => {
   console.log(`  live search: ${live.enabled ? 'on (approved sites only)' : 'off'}`);
   console.log(`  instructor:  ${env.INSTRUCTOR_KEY ? 'key required' : 'open (set INSTRUCTOR_KEY before sharing)'}`);
   console.log(`  admin:       ${(env.ADMIN_EMAILS ?? '').split(',').filter((e) => e.trim()).length} email(s) in ADMIN_EMAILS; YouTube import ${env.YOUTUBE_API_KEY ? 'on' : 'off (set YOUTUBE_API_KEY)'}`);
+  console.log(`  alerts:      ${alerts.enabled ? [alerts.channels.telegram ? 'Telegram' : null, alerts.channels.webhook ? 'webhook' : null].filter(Boolean).join(' + ') : 'off (set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, or ALERT_WEBHOOK_URL)'}`);
+  if (alerts.enabled) void alerts.send(`✅ Server started (${store.kind} data, ${auth.mode} sign-in).`);
   // Build the AI Teacher's search index now, so the first question doesn't wait for it.
   setTimeout(() => { const t = Date.now(); tutorials.searchSections(''); console.log(`  AI search:   tutorial index ready in ${Date.now() - t} ms`); }, 0);
 });
+
+// Every 5 minutes: send grouped error alerts and warn when the site-wide AI allowance runs low.
+setInterval(async () => {
+  alerts.flushErrors();
+  const t = await aiBudget.today().catch(() => null);
+  if (t) alerts.aiUsage(t.calls, t.cap);
+}, 5 * 60_000).unref();
+
+// Daily summary at 21:00 Bangladesh time.
+async function dailySummary() {
+  try {
+    const today = new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10); // Bangladesh date
+    const since = new Date(`${today}T00:00:00+06:00`).toISOString();
+    const [ai, list, issued, users] = await Promise.all([aiBudget.today(), orders.adminList('all'), certificates.issuedSince(since), admin.users().then((u) => u.users).catch(() => [] as { firstSeen: string | null }[])]);
+    const all = list.orders as unknown as { createdAt: string; decidedAt?: string; status: string; total: number }[];
+    await alerts.daily({
+      aiCalls: ai.calls, aiCap: ai.cap, pendingOrders: list.counts.pending ?? 0,
+      newOrders: all.filter((o) => o.createdAt >= since).length,
+      revenueToday: all.filter((o) => o.status === 'approved' && (o.decidedAt ?? '') >= since).reduce((n, o) => n + (o.total || 0), 0),
+      certificates: issued, newMembers: users.filter((u) => u.firstSeen && u.firstSeen >= since).length,
+    });
+  } catch (e) { console.error('daily summary failed', e); }
+  setTimeout(dailySummary, msUntilDhaka(21, 0)).unref();
+}
+if (alerts.enabled) setTimeout(dailySummary, msUntilDhaka(21, 0)).unref();

@@ -72,7 +72,7 @@ test('an admin sees the outlines, starts a paid course from one, and the course 
     assert.equal(list.length, OUTLINE_TEMPLATES.length);
     assert.ok(list.every((t) => t.usedBy === null));
     const t = getOutlineTemplate('ml-foundations')!;
-    const saved = await admin.saveCourse('boss@example.com', { access: 'paid', title: t.title, blurb: t.blurb, subject: t.subject, price: 1500, outlineText: t.text, outlineTemplate: t.id, published: false });
+    const saved: any = await admin.saveCourse('boss@example.com', { access: 'paid', title: t.title, blurb: t.blurb, subject: t.subject, price: 1500, outlineText: t.text, outlineTemplate: t.id, published: false });
     assert.equal(saved.outlineTemplate, 'ml-foundations');
     assert.equal(saved.outline.modules.length, 8);
     const after = admin.outlineTemplates();
@@ -81,7 +81,7 @@ test('an admin sees the outlines, starts a paid course from one, and the course 
     const byHand = await admin.saveCourse('boss@example.com', { access: 'paid', title: { en: 'Data Analyst Track' }, price: 900 });
     assert.equal(admin.outlineTemplates().find((x) => x.id === 'data-analyst-track')!.usedBy!.id, byHand.id);
     // Unknown template ids are ignored; saving again keeps the link.
-    const again = await admin.saveCourse('boss@example.com', { ...admin.getCourse(saved.id), outlineTemplate: 'nope', published: true }, saved.id);
+    const again: any = await admin.saveCourse('boss@example.com', { ...admin.getCourse(saved.id), outlineTemplate: 'nope', published: true }, saved.id);
     assert.equal(again.outlineTemplate, 'ml-foundations');
     const live = allCourses().find((c) => c.id === saved.id)!;
     assert.equal(live.outline!.facts[1]!.value, '20 live classes (10 weeks)');
