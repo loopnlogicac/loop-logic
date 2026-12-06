@@ -87,3 +87,42 @@ export const SYSTEM_RULES = [
   'Reply with JSON only: {"explanation": string, "citations": [passage ids you used], "insufficient_evidence": boolean}.',
   'If the evidence does not answer the request, set insufficient_evidence to true and explanation to "".',
 ].join('\n');
+
+export interface ChatAnswer { explanation: string; citations: string[]; grounded: boolean }
+export type ChatValidation = { ok: true; value: ChatAnswer } | { ok: false; reason: string };
+
+/**
+ * Ask-AI answers. A grounded answer (from the evidence) must cite passages that were sent and use
+ * only numbers found in them, like every other teaching answer. When the evidence does not cover
+ * the question, the model may answer from general knowledge with grounded=false; then citations
+ * and numbers are not checked, but length, language and the no-claims-about-the-learner rule are,
+ * and the page labels it as a general answer to double-check. An answer that claims to be grounded
+ * but cites passages it was not given, or adds numbers, is rejected (not relabelled).
+ */
+export function validateChatAnswer(rawText: string, ctx: ValidationContext): ChatValidation {
+  let o: Record<string, unknown>;
+  try { o = JSON.parse(rawText); } catch { return { ok: false, reason: 'schema_not_json' }; }
+  if (!o || typeof o !== 'object' || typeof o.explanation !== 'string') return { ok: false, reason: 'schema_fields' };
+  const explanation = o.explanation.trim();
+  const raw = (Array.isArray(o.citations) ? o.citations : []).filter((c): c is string => typeof c === 'string');
+  // Only the model can call an answer general (grounded: false). An answer that claims to come from
+  // the evidence must pass every evidence check, or it is rejected: no relabelling of made-up citations.
+  const grounded = o.grounded !== false && o.insufficient_evidence !== true;
+  if (o.insufficient_evidence === true && o.grounded !== false) return { ok: false, reason: 'insufficient_evidence' };
+  if (explanation.length < 15) return { ok: false, reason: 'too_short' };
+  if (explanation.split(/\s+/).length > ctx.maxWords * 1.5) return { ok: false, reason: 'too_long' };
+  if (grounded) {
+    if (!raw.length) return { ok: false, reason: 'no_citation' };
+    if (raw.some((c) => !ctx.allowedCitations.includes(c))) return { ok: false, reason: 'citation_not_in_evidence' };
+    const unknown = extractNumbers(explanation).filter((n) => !numberAllowed(n, ctx.allowedNumbers));
+    if (unknown.length) return { ok: false, reason: `number_not_in_evidence:${unknown.slice(0, 3).join(',')}` };
+  }
+  const citations = grounded ? raw : [];
+  if (CLAIMS_ABOUT_LEARNER.some((re) => re.test(explanation))) return { ok: false, reason: 'claim_about_learner' };
+  const bn = (explanation.match(SCRIPT_BN) ?? []).length;
+  const latin = (explanation.match(SCRIPT_LATIN) ?? []).length;
+  // Bangla answers keep English technical terms and code, so allow plenty of Latin letters.
+  if (ctx.lang === 'bn' && bn < latin * 0.35) return { ok: false, reason: 'wrong_language' };
+  if (ctx.lang === 'en' && bn > latin * 0.2) return { ok: false, reason: 'wrong_language' };
+  return { ok: true, value: { explanation, citations, grounded } };
+}

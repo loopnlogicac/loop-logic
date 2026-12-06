@@ -8,7 +8,7 @@ const T = {
     open: 'Ask AI', title: 'Ask AI', sub: 'Answers come from reviewed notes, instructor materials and approved websites.',
     placeholder: 'Ask anything about this page…', send: 'Send', close: 'Close', thinking: 'Finding a checked answer…',
     selected: 'Selected text', removeSel: 'Remove selected text', askSel: '✨ Ask AI', left: (n) => `${n} AI answers left today`,
-    checked: 'Checked against sources', reviewed: 'From reviewed notes', none: 'No checked answer', sources: 'Sources', web: 'website',
+    checked: 'Checked against sources', general: 'General answer: not from our reviewed notes, please double-check', instant: '', reviewed: 'From reviewed notes', none: 'No answer', sources: 'Sources', web: 'website',
     hello: 'Hi! Ask a question about this page, or select any text and press “Ask AI”.', paused: 'Help is paused during a sealed check.',
     explain: 'Explain this', example: 'Give an example', simpler: 'Say it more simply', clear: 'Clear chat', whereFrom: 'Where answers come from',
     checkIntro: 'Quick check first, so I can pitch the explanation at the right level:', skip: 'Skip', right: '✓ Right. I’ll keep the explanation short and precise.', wrong: '✗ Not quite. I’ll explain it in simpler steps.',
@@ -18,7 +18,7 @@ const T = {
     open: 'এআই-কে জিজ্ঞেস করো', title: 'এআই-কে জিজ্ঞেস করো', sub: 'উত্তর আসে পর্যালোচিত নোট, শিক্ষকের উপকরণ আর অনুমোদিত ওয়েবসাইট থেকে।',
     placeholder: 'এই পেজ নিয়ে যেকোনো প্রশ্ন লেখো…', send: 'পাঠাও', close: 'বন্ধ', thinking: 'যাচাই করা উত্তর খোঁজা হচ্ছে…',
     selected: 'নির্বাচিত অংশ', removeSel: 'নির্বাচিত অংশ সরাও', askSel: '✨ এআই-কে জিজ্ঞেস', left: (n) => `আজ আরও ${n}টি এআই উত্তর বাকি`,
-    checked: 'উৎসের সঙ্গে যাচাই করা', reviewed: 'পর্যালোচিত নোট থেকে', none: 'যাচাই করা উত্তর নেই', sources: 'উৎস', web: 'ওয়েবসাইট',
+    checked: 'উৎসের সঙ্গে যাচাই করা', general: 'সাধারণ উত্তর: আমাদের পর্যালোচিত নোট থেকে নয়, মিলিয়ে নিও', instant: '', reviewed: 'পর্যালোচিত নোট থেকে', none: 'উত্তর নেই', sources: 'উৎস', web: 'ওয়েবসাইট',
     hello: 'হাই! এই পেজ নিয়ে প্রশ্ন করো, অথবা যেকোনো লেখা সিলেক্ট করে “এআই-কে জিজ্ঞেস” চাপো।', paused: 'বন্ধ যাচাই চলার সময় সাহায্য বন্ধ থাকে।',
     explain: 'এটা বুঝিয়ে বলো', example: 'একটা উদাহরণ দাও', simpler: 'আরও সহজ করে বলো', clear: 'চ্যাট মুছো', whereFrom: 'উত্তর কোথা থেকে আসে',
     checkIntro: 'আগে একটা ছোট যাচাই, যাতে ঠিক স্তরে বুঝিয়ে বলতে পারি:', skip: 'বাদ দাও', right: '✓ ঠিক। ব্যাখ্যা ছোট আর নির্ভুল রাখছি।', wrong: '✗ পুরোপুরি না। সহজ ধাপে বুঝিয়ে বলছি।',
@@ -110,11 +110,11 @@ function bubble(m) {
         ...q.options.map((o, k) => el('button', { type: 'button', text: o, disabled: m.busy || null, onclick: () => answerCheck(m, k) })),
         el('button', { type: 'button', class: 'linkish small', text: L.skip, disabled: m.busy || null, onclick: () => answerCheck(m, null) })));
   }
-  const badge = { ai_checked: L.checked, reviewed: L.reviewed, none: L.none }[m.origin] ?? '';
+  const badge = { ai_checked: L.checked, ai_general: L.general, reviewed: L.reviewed, none: L.none }[m.origin] ?? '';
   return el('div', { class: `ask-msg bot ${m.origin ?? ''}` },
     badge ? el('span', { class: `ask-badge ${m.origin}`, text: badge }) : null,
     el('p', { class: 'ask-text', text: m.text }),
-    m.style && m.style !== 'standard' && m.origin === 'ai_checked' ? el('p', { class: 'ask-styled', text: L.styled[m.style] }) : null,
+    m.style && m.style !== 'standard' && (m.origin === 'ai_checked' || m.origin === 'ai_general') ? el('p', { class: 'ask-styled', text: L.styled[m.style] }) : null,
     m.sources?.length ? el('details', { class: 'ask-sources' }, el('summary', { text: `${L.sources} (${m.sources.length})` }),
       el('ul', {}, ...m.sources.map((s) => el('li', {}, s.url ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', text: s.title }) : el('span', { text: s.title }),
         el('span', { class: 'muted', text: ` · ${s.live ? `${s.location} (${L.web})` : s.location}` }))))) : null);
