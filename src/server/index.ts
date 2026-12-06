@@ -80,7 +80,7 @@ const devices = new DeviceGuard(store, { max: Number(env.MAX_DEVICES ?? 2) || 2 
 watch.setDeviceGuard(devices);
 const tutorials = new TutorialService(store, join(here, '../../content-kit'));
 // Admins: everyone in ADMIN_EMAILS, plus people an admin gives the role in the admin site.
-const admin = new AdminService(store, tutorials, watch, { adminEmails: (env.ADMIN_EMAILS ?? '').split(','), youtubeKey: env.YOUTUBE_API_KEY || null });
+const admin = new AdminService(store, tutorials, watch, { adminEmails: (env.ADMIN_EMAILS ?? '').split(','), youtubeKey: env.YOUTUBE_API_KEY || null, seedPlannedCourses: env.SEED_PLANNED_COURSES !== 'false' });
 const notices = new NoticeService(store);
 const classes = new ClassService(store, tutorials, extras, { minGroup: Number(env.MIN_GROUP_SIZE ?? 3), notices });
 // Alerts to the team's phone (Telegram and/or a webhook); off until the variables are set.
