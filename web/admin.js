@@ -151,7 +151,7 @@ async function overview() {
 let contentTab = 'tutorials';
 async function contentPage() {
   setTitle('Content', 'Tutorials, video courses and labs');
-  const [tut, courses] = await Promise.all([api('GET', '/api/admin/tutorials'), api('GET', '/api/admin/courses')]);
+  const [tut, courses, outlines] = await Promise.all([api('GET', '/api/admin/tutorials'), api('GET', '/api/admin/courses'), contentTab === 'courses' ? api('GET', '/api/admin/outline-templates') : []]);
   const tabs = el('div', { class: 'adm-tabs', role: 'tablist' }, ...[['tutorials', 'Tutorials'], ['courses', 'Video courses'], ['labs', 'Labs']].map(([id, label]) =>
     el('button', { type: 'button', role: 'tab', 'aria-selected': String(id === contentTab), text: label, onclick: () => { contentTab = id; route(); } })));
   const actions = row(link('+ New topic', '#topic/new', 'line'), link('+ New track', '#track/new', 'line'), link('+ New course', '#course/new', 'line'));
@@ -174,6 +174,12 @@ async function contentPage() {
       card('Courses added here', table(['Course', 'Type', 'Videos', 'Status', 'Updated', ''], courses.added.map((c) => [
         el('strong', { text: c.title.en }), c.access === 'paid' ? chip(`Paid · ৳ ${num(c.price)}`, 'gold') : chip('Free', 'ok'),
         `${num(c.counts.videos)}${c.access === 'paid' ? ` (${num(c.counts.samples)} samples)` : ''}`, statusChip(c.published ? 'published' : 'draft'), date(c.updatedAt), el('a', { href: `#course/${c.id}`, text: 'Edit' })]), 'No courses added yet. Use "+ New course".')),
+      card('Ready-made course outlines',
+        el('p', { class: 'adm-hint', text: 'Outlines from the paid course plan. "Create paid course" opens a new paid course with the name, description and outline filled in: add the price, check the text and publish. The outline shows on the course page.' }),
+        table(['Course', 'Classes', 'On the site', ''], outlines.map((t) => [
+          el('strong', { text: t.title.en }), num(t.classes),
+          t.usedBy ? row(el('a', { href: `#course/${t.usedBy.id}`, text: t.usedBy.title }), statusChip(t.usedBy.published ? 'published' : 'draft')) : el('span', { class: 'adm-hint', text: 'Not added yet' }),
+          t.usedBy ? link('Edit', `#course/${t.usedBy.id}`, 'line') : button('Create paid course', () => { pendingOutline = t; go('course/new'); }, 'small primary')]), 'No outlines.')),
       card('Built-in courses (from the YouTube channel)', table(['Course', 'Videos', 'Visible'], courses.builtIn.map((c) => [
         el('strong', { text: c.title }), num(c.videos),
         check(c.hidden ? 'Hidden' : 'On', !c.hidden, async (on) => { try { await api('POST', `/api/admin/builtin-courses/${c.id}/visibility`, { hidden: !on }); toast(on ? 'Course is visible.' : 'Course is hidden.'); route(); } catch (e) { toast(e.message); } })]))),
@@ -281,11 +287,17 @@ async function trackPage() {
 }
 
 // ── courses ──
+let pendingOutline = null; // a ready-made outline chosen on the Content page, used by the next new course
 async function coursePage(id) {
   const isNew = id === 'new';
   const tut = await api('GET', '/api/admin/tutorials');
   const c = isNew ? { access: '', title: { en: '', bn: '' }, blurb: { en: '', bn: '' }, code: '', subject: 'cse', instructor: '', linkedTrack: '', tint: TINTS[1], playlist: '', videos: [], nightlySync: true, price: '', accessMonths: 6, includedInPro: true, couponsAllowed: true, published: false } : await api('GET', `/api/admin/courses/${encodeURIComponent(id)}`);
   if (!isNew) c.playlist = c.playlistId ? `https://www.youtube.com/playlist?list=${c.playlistId}` : '';
+  if (isNew && pendingOutline) {
+    const t = pendingOutline; pendingOutline = null;
+    Object.assign(c, { access: 'paid', title: { ...t.title }, blurb: { ...t.blurb }, subject: t.subject, outlineText: t.text, outlineTemplate: t.id });
+  }
+  const outlines = await api('GET', '/api/admin/outline-templates').catch(() => []);
   c.listPrice = c.listPrice ?? '';
   c.outlineText = c.outlineText ?? '';
   setTitle(isNew ? 'New course' : `Edit: ${c.title.en}`, 'Free from a YouTube playlist, or paid with free sample videos');
@@ -357,6 +369,12 @@ async function coursePage(id) {
         check('Also unlocks Project Lab (all premium internship projects)', c.includesOffice === true, (on) => { c.includesOffice = on; })) : null,
       c.access === 'paid' ? card('Step 4 · Course outline (shown on the course page)',
         el('p', { class: 'adm-hint', text: 'Plain text. "Label: value" lines at the top become key facts (e.g. Level, Sessions). A line ending in ":" starts a section (About, Objectives, Outcomes…), with "- " items. "## Module 1: Name | 4 sessions" starts a module, followed by "- " topics, "Assignment: …" and "Project: …". An "Assessment:" section takes "- Name | 25%" lines.' }),
+        outlines.length ? field('Start from a ready-made outline', select(c.outlineTemplate ?? '', [['', 'Choose one…'], ...outlines.map((t) => [t.id, `${t.title.en} (${t.classes} classes)`])], (v) => {
+          const t = outlines.find((x) => x.id === v);
+          if (!t) return;
+          if (c.outlineText.trim() && !confirm('Replace the outline text below with this ready-made outline?')) { draw(); return; }
+          c.outlineText = t.text; c.outlineTemplate = t.id; draw();
+        })) : null,
         area(c.outlineText, (v) => { c.outlineText = v; }, 18, { placeholder: 'Level: Beginner to intermediate\nSessions: 24\n\nAbout:\nWhat the course covers…\n\nObjectives:\n- …\n\n## Module 1: Python basics | 4 sessions\n- Variables and data types\nAssignment: …\nProject: …\n\nAssessment:\n- Module projects | 35%' })) : null,
       playlistBox());
     drawVideos();

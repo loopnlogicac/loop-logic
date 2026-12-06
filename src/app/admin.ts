@@ -5,6 +5,7 @@
 // here so public pages never wait on the database. Every change is audited.
 
 import { parseOutline } from '../content/course-outline.ts';
+import { OUTLINE_TEMPLATES, getOutlineTemplate } from '../content/outline-templates.ts';
 import { randomUUID } from 'node:crypto';
 import { AppError } from './service.ts';
 import { viewerCode } from './devices.ts';
@@ -363,6 +364,15 @@ export class AdminService {
       youtubeKey: Boolean(this.opts.youtubeKey),
     };
   }
+  /** Ready-made outlines from the course plan, with the course each one is already used by. */
+  outlineTemplates() {
+    const courses = this.docs('course');
+    const norm = (s: unknown) => String(s ?? '').trim().toLowerCase();
+    return OUTLINE_TEMPLATES.map((t) => {
+      const d = courses.find((x) => x.data.outlineTemplate === t.id) ?? courses.find((x) => norm(x.data.title?.en) === norm(t.title.en));
+      return { ...t, usedBy: d ? { id: d.id, title: d.data.title?.en ?? d.id, published: d.data.published === true } : null };
+    });
+  }
   private courseOut(d: DocRow) {
     const c = d.data;
     const shown = (c.videos ?? []).filter((v: Json) => !v.hidden);
@@ -429,6 +439,7 @@ export class AdminService {
       includedInPro: access === 'paid' ? body.includedInPro !== false : null, couponsAllowed: access === 'paid' ? body.couponsAllowed !== false : null,
       includesOffice: access === 'paid' && body.includesOffice === true,
       listPrice: listPrice || null, outlineText, outline: outlineText ? parseOutline(outlineText) : null,
+      outlineTemplate: access === 'paid' ? (getOutlineTemplate(str(body.outlineTemplate, 60))?.id ?? prev?.data.outlineTemplate ?? null) : null,
       batch: access === 'paid' ? str(body.batch, 40) : '', batches: access === 'paid' ? batches : [], aliases: access === 'paid' ? aliases : {},
       published: body.published === true, syncedAt: this.now().toISOString(), createdAt: prev?.data.createdAt ?? this.now().toISOString(),
     };

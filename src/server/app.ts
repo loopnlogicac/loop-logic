@@ -419,6 +419,7 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('DELETE', '/api/admin/topics/:id', ({ params, email }) => adm().deleteTopic(email!, params.id!), 'admin'),
     route('GET', '/api/admin/courses', () => adm().adminCourses(), 'admin'),
     route('POST', '/api/admin/youtube/playlist', ({ body }) => adm().importPlaylist(body.url), 'admin'),
+    route('GET', '/api/admin/outline-templates', () => adm().outlineTemplates(), 'admin'),
     route('GET', '/api/admin/courses/:id', ({ params }) => adm().getCourse(params.id!), 'admin'),
     route('POST', '/api/admin/courses', ({ body, email }) => adm().saveCourse(email!, body), 'admin', 256 * 1024),
     route('POST', '/api/admin/courses/:id', ({ params, body, email }) => adm().saveCourse(email!, body, params.id!), 'admin', 256 * 1024),
