@@ -3,7 +3,7 @@
 // list their items A–Z on the left and preview the chosen one on the right.
 // Labs are chosen course by course. The top bar is the shared sticky header.
 import { api, getLang, applyI18n, mountNav, el, num, getSite, fillAdSlots } from './common.js';
-import { courseAccess } from './course-access.js';
+import { courseAccess, paidCourses } from './course-access.js';
 
 const T = {
   en: {
@@ -11,20 +11,20 @@ const T = {
     follow: 'learners follow Loop & Logic on YouTube', vh: (n, h) => `${n} videos · ${h} h`,
     h1: 'One place to learn CSE, one clear step at a time.',
     lead: 'Written tutorials, free Bangla video courses, interactive labs and an AI teacher that answers from checked sources, all in one place.',
-    start: 'Start learning for free', explorePro: 'Explore Pro',
+    start: 'Start learning for free', explorePro: 'See Premium courses',
     sTopics: 'tutorial topics', sLabs: 'interactive labs', sVideos: 'free videos', sCourses: 'video courses',
     overview: 'PLATFORM OVERVIEW', hubH: ['One platform.', 'Everything for your semester.'],
-    tabs: { tutorials: 'Tutorials', courses: 'Video courses', labs: 'Labs', exam: 'Exam prep' },
+    tabs: { tutorials: 'Tutorials', courses: 'Video courses', labs: 'Labs', premium: 'Premium' },
     az: 'A–Z', filter: 'Filter this list', filterPh: 'Filter…', jump: 'Jump to letter', none: 'Nothing matches.',
     complete: (n) => `Complete · ${n} topics`, ofTopics: (a, b) => `${a}/${b} topics`, labsN: (n) => `${n} labs`, noLabs: 'Labs coming soon',
     modules: (n) => `${n} modules`, interactive: (n) => `${n} interactive labs`, ready: (a, b) => `${a} of ${b} topics ready`, readyTag: 'Ready', soonTag: 'Coming soon', more: (n) => `+ ${n} more modules`,
     free: 'FREE', startReading: 'Start reading', seeLabs: 'See the labs',
     videos: (n, h) => `${n} videos · ${h} h · Bangla`, playlist: 'Playlist', startWatching: 'Start watching', watchSamples: 'Watch the free samples', buy: 'Buy', readTut: (t) => `Read the ${t} tutorial`, samples: (n) => `${n} free sample videos`, locked: 'Locked until you buy', sample: 'Free sample',
     labsFor: 'Labs for this course', pickLab: 'Lab topics · pick one to preview', openLab: 'Open this lab', readLesson: 'Read the lesson', labsWay: 'Labs for this course are on the way', labsWayP: 'The written tutorial is ready to read now. When its labs are published, they will appear here, grouped by topic.', readTutorial: 'Read the tutorial',
-    examTag: 'Exam prep · Pro', comingSoon: 'COMING SOON', includes: ['Solved past papers', 'Timed mock tests', 'Class materials', 'Certificate'], price: 'Price announced soon', join: 'Join the waitlist', stayFree: 'Videos and tutorials stay free.',
+    premiumTag: 'Premium course', outline: 'See the outline', enroll: 'Enroll now', allPremium: 'All Premium courses', noPremium: 'Premium courses are on the way. Everything else here is free.',
     play: 'Play', stepOf: 'Step 1 of many',
     faqH: 'Questions students ask',
-    faq: [['Is everything free?', 'Tutorials, labs, quizzes and every free video course are free. Premium courses are bought one by one, and Pro will add exam-prep packs.'], ['Can I learn in Bangla?', 'Yes. Switch with EN · বাংলা at the top. Videos are in Bangla, and more tutorials get full Bangla text every week.'], ['Do I need an account?', 'No. Sign in with Google only if you want your progress on every device.']],
+    faq: [['Is everything free?', 'Tutorials, labs, quizzes and all video courses are free. Premium courses are bought one at a time, and each course page lists what it includes: classes, projects and a certificate.'], ['Can I learn in Bangla?', 'Yes. Switch with EN · বাংলা at the top. Videos are in Bangla, and more tutorials get full Bangla text every week.'], ['Do I need an account?', 'No. Sign in with Google only if you want your progress on every device.']],
     footP: 'Answers come only from reviewed notes and approved websites.',
     foot: [['/learn.html', 'Tutorials'], ['/courses.html', 'Video courses'], ['/blog.html', 'Blog'], ['/practice.html', 'Practice'], ['/pricing.html', 'Pricing'], ['/instructor.html', 'For instructors'], ['/privacy.html', 'Privacy'], ['/terms.html', 'Terms']],
   },
@@ -33,20 +33,20 @@ const T = {
     follow: 'শিক্ষার্থী ইউটিউবে Loop & Logic ফলো করে', vh: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা`,
     h1: 'CSE শেখার এক জায়গা, এক একটি পরিষ্কার ধাপে।',
     lead: 'লিখিত টিউটোরিয়াল, ফ্রি বাংলা ভিডিও কোর্স, ইন্টারঅ্যাকটিভ ল্যাব আর যাচাই করা উৎস থেকে উত্তর দেওয়া এআই শিক্ষক, সব এক জায়গায়।',
-    start: 'ফ্রিতে শেখা শুরু করো', explorePro: 'প্রো দেখো',
+    start: 'ফ্রিতে শেখা শুরু করো', explorePro: 'প্রিমিয়াম কোর্স দেখো',
     sTopics: 'টিউটোরিয়াল টপিক', sLabs: 'ইন্টারঅ্যাকটিভ ল্যাব', sVideos: 'ফ্রি ভিডিও', sCourses: 'ভিডিও কোর্স',
     overview: 'প্ল্যাটফর্ম এক নজরে', hubH: ['একটাই প্ল্যাটফর্ম।', 'সেমিস্টারের সব কিছু।'],
-    tabs: { tutorials: 'টিউটোরিয়াল', courses: 'ভিডিও কোর্স', labs: 'ল্যাব', exam: 'পরীক্ষার প্রস্তুতি' },
+    tabs: { tutorials: 'টিউটোরিয়াল', courses: 'ভিডিও কোর্স', labs: 'ল্যাব', premium: 'প্রিমিয়াম' },
     az: 'A–Z', filter: 'এই তালিকায় খোঁজো', filterPh: 'খোঁজো…', jump: 'অক্ষরে যাও', none: 'কিছু মেলেনি।',
     complete: (n) => `সম্পূর্ণ · ${n}টি টপিক`, ofTopics: (a, b) => `${a}/${b} টপিক`, labsN: (n) => `${n}টি ল্যাব`, noLabs: 'ল্যাব শিগগিরই আসছে',
     modules: (n) => `${n}টি মডিউল`, interactive: (n) => `${n}টি ইন্টারঅ্যাকটিভ ল্যাব`, ready: (a, b) => `${b}টির মধ্যে ${a}টি টপিক তৈরি`, readyTag: 'তৈরি', soonTag: 'শিগগিরই', more: (n) => `+ আরও ${n}টি মডিউল`,
     free: 'ফ্রি', startReading: 'পড়া শুরু করো', seeLabs: 'ল্যাবগুলো দেখো',
     videos: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা · বাংলা`, playlist: 'প্লেলিস্ট', startWatching: 'দেখা শুরু করো', watchSamples: 'ফ্রি নমুনা দেখো', buy: 'কিনে নাও', readTut: (t) => `${t} টিউটোরিয়াল পড়ো`, samples: (n) => `${n}টি ফ্রি নমুনা ভিডিও`, locked: 'কিনলে খুলবে', sample: 'ফ্রি নমুনা',
     labsFor: 'এই কোর্সের ল্যাব', pickLab: 'ল্যাবের টপিক · একটি বেছে নিয়ে দেখো', openLab: 'ল্যাবটি খোলো', readLesson: 'পাঠটি পড়ো', labsWay: 'এই কোর্সের ল্যাব আসছে', labsWayP: 'লিখিত টিউটোরিয়াল এখনই পড়া যায়। ল্যাব প্রকাশ হলে টপিক অনুযায়ী এখানে দেখা যাবে।', readTutorial: 'টিউটোরিয়াল পড়ো',
-    examTag: 'পরীক্ষার প্রস্তুতি · প্রো', comingSoon: 'শিগগিরই', includes: ['পুরোনো প্রশ্নের সমাধান', 'সময় ধরে মক টেস্ট', 'ক্লাসের ম্যাটেরিয়াল', 'সার্টিফিকেট'], price: 'দাম শিগগিরই জানানো হবে', join: 'ওয়েটলিস্টে যোগ দাও', stayFree: 'ভিডিও আর টিউটোরিয়াল ফ্রিই থাকবে।',
+    premiumTag: 'প্রিমিয়াম কোর্স', outline: 'আউটলাইন দেখো', enroll: 'এখনই ভর্তি হও', allPremium: 'সব প্রিমিয়াম কোর্স', noPremium: 'প্রিমিয়াম কোর্স আসছে। এখানকার বাকি সবকিছু ফ্রি।',
     play: 'চালাও', stepOf: 'প্রথম ধাপ',
     faqH: 'শিক্ষার্থীরা যা জানতে চায়',
-    faq: [['সব কি ফ্রি?', 'টিউটোরিয়াল, ল্যাব, কুইজ আর সব ফ্রি ভিডিও কোর্স ফ্রি। প্রিমিয়াম কোর্স আলাদা আলাদা কেনা যায়, আর প্রো-তে আসবে পরীক্ষার প্রস্তুতির প্যাক।'], ['বাংলায় কি শেখা যায়?', 'হ্যাঁ। উপরের EN · বাংলা দিয়ে বদলাও। ভিডিও বাংলায়, আর প্রতি সপ্তাহে আরও টিউটোরিয়াল পুরো বাংলায় আসছে।'], ['অ্যাকাউন্ট কি লাগবে?', 'না। সব ডিভাইসে অগ্রগতি রাখতে চাইলে Google দিয়ে সাইন ইন করো।']],
+    faq: [['সব কি ফ্রি?', 'টিউটোরিয়াল, ল্যাব, কুইজ আর সব ভিডিও কোর্স ফ্রি। প্রিমিয়াম কোর্স আলাদা আলাদা কেনা যায়, আর প্রতিটি কোর্সের পাতায় লেখা থাকে তাতে কী কী আছে: ক্লাস, প্রজেক্ট আর সার্টিফিকেট।'], ['বাংলায় কি শেখা যায়?', 'হ্যাঁ। উপরের EN · বাংলা দিয়ে বদলাও। ভিডিও বাংলায়, আর প্রতি সপ্তাহে আরও টিউটোরিয়াল পুরো বাংলায় আসছে।'], ['অ্যাকাউন্ট কি লাগবে?', 'না। সব ডিভাইসে অগ্রগতি রাখতে চাইলে Google দিয়ে সাইন ইন করো।']],
     footP: 'উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে।',
     foot: [['/learn.html', 'টিউটোরিয়াল'], ['/courses.html', 'ভিডিও কোর্স'], ['/blog.html', 'ব্লগ'], ['/practice.html', 'অনুশীলন'], ['/pricing.html', 'মূল্য'], ['/instructor.html', 'শিক্ষকদের জন্য'], ['/privacy.html', 'গোপনীয়তা'], ['/terms.html', 'শর্তাবলি']],
   },
@@ -55,20 +55,13 @@ const t = () => T[getLang()];
 const TINTS = ['#e6efb5', '#d9ecf2', '#f4e3c8', '#e5e0f4', '#f3dcd6', '#dcefe4'];
 const MARK = { c: 'C', 'data-structures': 'DS', algorithms: 'Al', 'oop-java': 'OOP', python: 'Py', dbms: 'DB', 'compiler-design': 'CD', 'machine-learning': 'ML' };
 const KIND = { array: 'Array', heap: 'Heap', grid: 'Table', 'linked-list': 'Linked list', queue: 'Queue', stack: 'Stack', tree: 'Tree', ml: 'ML plot', graph: 'Graph', 'hash-table': 'Hash table' };
-const EXAM = [
-  { key: 'dld', en: ['Digital Logic Design Exam Pack', 'K-maps, SOP/POS and sequential circuits, with mock tests marked instantly.'], bn: ['ডিজিটাল লজিক ডিজাইন পরীক্ষা প্যাক', 'K-map, SOP/POS আর সিকোয়েন্সিয়াল সার্কিট, সঙ্গে সঙ্গে নম্বর দেওয়া মক টেস্টসহ।'] },
-  { key: 'ds-mid', en: ['Data Structures Midterm Pack', 'Linked lists, stacks and queues: previous questions with full solutions and timed practice.'], bn: ['ডেটা স্ট্রাকচার মিডটার্ম প্যাক', 'লিংকড লিস্ট, স্ট্যাক আর কিউ: পুরোনো প্রশ্নের পূর্ণ সমাধান আর সময় ধরে অনুশীলন।'] },
-  { key: 'mat101', en: ['MAT-101 Final Revision Pack', 'Differentiation and integration, solved past papers, and class notes from the instructor.'], bn: ['MAT-101 ফাইনাল রিভিশন প্যাক', 'ডিফারেনশিয়েশন আর ইন্টিগ্রেশন, পুরোনো প্রশ্নের সমাধান আর শিক্ষকের ক্লাস নোট।'] },
-  { key: 'phy102', en: ['PHY-102 Final Revision Pack', 'Electrostatics to quantum theory: solved past papers and short revision videos.'], bn: ['PHY-102 ফাইনাল রিভিশন প্যাক', 'ইলেকট্রোস্ট্যাটিক্স থেকে কোয়ান্টাম তত্ত্ব: পুরোনো প্রশ্নের সমাধান আর ছোট রিভিশন ভিডিও।'] },
-  { key: 'pps', en: ['PPS & SPL Exam Prep Pack', 'Past midterm and final questions with full solutions, timed mock tests and a certificate.'], bn: ['PPS ও SPL পরীক্ষা প্রস্তুতি প্যাক', 'মিডটার্ম আর ফাইনালের পুরোনো প্রশ্নের পূর্ণ সমাধান, সময় ধরে মক টেস্ট আর সার্টিফিকেট।'] },
-];
 const svg = (cls, html) => { const s = el('span', { class: cls, 'aria-hidden': 'true' }); s.innerHTML = html; return s; };
 const SEARCH = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
 const PLAY = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
 const LOCK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-const CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f2c14e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
 
 let learn = null, catalog = null, site = null;
+const freeCourses = () => (catalog?.courses ?? []).filter((c) => !courseAccess(c).paid);
 const state = { tab: 'tutorials', sel: {}, lab: {}, filter: '' };
 const cache = new Map();
 const once = (key, fn) => { if (!cache.has(key)) cache.set(key, fn().catch((e) => { cache.delete(key); throw e; })); return cache.get(key); };
@@ -83,26 +76,26 @@ function hero(L) {
     el('p', { class: 'hh-lead', text: L.lead }),
     el('div', { class: 'hh-cta' },
       el('a', { class: 'btn primary big', href: '#hub' }, L.start, svg('', '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>')),
-      el('a', { class: 'btn ghost big', href: '/pricing.html', text: L.explorePro })),
-    el('div', { class: 'hh-stats' }, stat(learn.totals.topics, L.sTopics), stat(learn.totals.labs, L.sLabs), stat(catalog?.totals?.videos ?? 0, L.sVideos), stat(catalog?.courses?.length ?? 0, L.sCourses)),
+      el('a', { class: 'btn ghost big', href: '/paid-courses.html', text: L.explorePro })),
+    el('div', { class: 'hh-stats' }, stat(learn.totals.topics, L.sTopics), stat(learn.totals.labs, L.sLabs), stat(catalog?.totals?.videos ?? 0, L.sVideos), stat(freeCourses().length, L.sCourses)),
     el('div', { id: 'ad-inline', class: 'ad-slot' }));
 }
 
 // ── the hub ──
 function items(tab, L) {
-  const bn = getLang() === 'bn';
   if (tab === 'tutorials' || tab === 'labs') {
     return learn.tracks.filter((x) => tab === 'labs' || x.available).map((x) => ({
       key: x.id, label: x.title, mark: MARK[x.id] ?? shortOf(x.title),
       meta: tab === 'labs' ? (x.labs ? L.labsN(num(x.labs)) : L.noLabs) : x.delivered >= x.planned ? L.complete(num(x.delivered)) : `${L.ofTopics(num(x.delivered), num(x.planned))}${x.labs ? ` · ${L.labsN(num(x.labs))}` : ''}`,
     }));
   }
-  if (tab === 'courses') return (catalog?.courses ?? []).map((c, i) => ({ key: c.id, label: c.title, mark: shortOf(c.title), meta: L.vh(num(c.videos), num(c.hours)), pro: courseAccess(c).paid, i }));
-  return EXAM.map((e) => ({ key: e.key, label: (bn ? e.bn : e.en)[0], mark: '★', meta: L.examTag, pro: true }));
+  if (tab === 'courses') return freeCourses().map((c) => ({ key: c.id, label: c.title, mark: shortOf(c.title), meta: L.vh(num(c.videos), num(c.hours)) }));
+  return paidCourses(catalog?.courses).map((c) => ({ key: c.id, label: c.title, mark: shortOf(c.title), meta: [courseAccess(c, getLang()).label, c.sessions].filter(Boolean).join(' · ') }));
 }
 
 function hubTabs(L) {
-  const tabs = (site?.hubTabs ?? ['tutorials', 'courses', 'labs', 'exam']).filter((x) => L.tabs[x]);
+  // 'exam' is the old name of the Premium tab, still saved in some site settings
+  const tabs = [...new Set((site?.hubTabs ?? ['tutorials', 'courses', 'labs', 'premium']).map((x) => (x === 'exam' ? 'premium' : x)))].filter((x) => L.tabs[x]);
   if (!tabs.includes(state.tab)) state.tab = tabs[0];
   return el('div', { class: 'hub-tabs', role: 'tablist', 'aria-label': L.overview },
     ...tabs.map((id) => el('button', { type: 'button', role: 'tab', id: `tab-${id}`, 'aria-selected': String(id === state.tab), 'aria-controls': 'hub-panel', class: 'hub-tab',
@@ -128,8 +121,7 @@ function hubList(L, list) {
       el('div', { class: 'hub-letter', id: `az-${state.tab}-${ch}`, text: ch }),
       ...xs.map((x) => el('button', { type: 'button', class: 'hub-item', 'aria-current': String(x.key === sel), onclick: () => { state.sel[state.tab] = x.key; renderHub(); if (matchMedia('(max-width: 860px)').matches) document.getElementById('hub-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
         el('span', { class: 'hub-mark', text: x.mark }),
-        el('span', { class: 'hub-item-text' }, el('span', { class: 'hub-item-title', text: x.label }), el('span', { class: 'hub-item-meta', text: x.meta })),
-        x.pro ? el('span', { class: 'hub-pro', text: 'PRO' }) : null)),
+        el('span', { class: 'hub-item-text' }, el('span', { class: 'hub-item-title', text: x.label }), el('span', { class: 'hub-item-meta', text: x.meta })))),
     ]) : el('p', { class: 'hub-none', text: L.none })));
 }
 
@@ -216,15 +208,21 @@ async function labsPreview(L, key) {
   ];
 }
 
-function examPreview(L, key) {
-  const bn = getLang() === 'bn';
-  const e = EXAM.find((x) => x.key === key) ?? EXAM[0];
-  const [title, desc] = bn ? e.bn : e.en;
+function premiumPreview(L, key) {
+  const list = paidCourses(catalog?.courses);
+  const c = list.find((x) => x.id === key) ?? list[0];
+  if (!c) return [el('div', { class: 'hp-empty' }, el('strong', { text: L.noPremium }), btn('/courses.html', L.tabs.courses))];
+  const acc = courseAccess(c, getLang());
+  const id = encodeURIComponent(c.id);
   return [
-    el('div', { class: 'hp-head' }, el('div', {}, el('span', { class: 'hp-sub', text: L.examTag }), el('h3', { text: title })), el('span', { class: 'hp-soon', text: L.comingSoon })),
-    el('p', { class: 'hp-blurb', text: desc }),
-    el('div', { class: 'hp-incl' }, ...L.includes.map((x) => el('div', { class: 'hp-incl-item' }, svg('', CHECK), el('span', { text: x })))),
-    el('div', { class: 'hp-actions' }, el('strong', { class: 'hp-price-big', text: L.price }), btn('/pricing.html#waitlist', L.join, 'pro'), el('span', { class: 'hp-sub', text: L.stayFree })),
+    el('div', { class: 'hp-course' },
+      el('div', { class: 'hp-tile', style: `background:${c.tint ?? TINTS[list.indexOf(c) % TINTS.length]}` }, el('span', { text: shortOf(c.title) })),
+      el('div', { class: 'hp-course-text' }, el('span', { class: 'hp-sub', text: c.subjectName ?? L.premiumTag }), el('h3', { text: c.title }),
+        c.sessions || c.videos ? el('span', { class: 'hp-course-meta', text: c.sessions ?? L.videos(num(c.videos), num(c.hours)) }) : null)),
+    c.blurb ? el('p', { class: 'hp-blurb', text: c.blurb }) : null,
+    el('div', { class: 'hp-actions' },
+      el('strong', { class: 'hp-price-big', text: acc.label }), c.listPrice ? el('s', { class: 'hp-was', text: c.listPrice }) : null,
+      btn(`/buy.html?course=${id}`, L.enroll, 'pro'), btn(`/course.html?id=${id}`, L.outline, 'ghost'), btn('/paid-courses.html', L.allPremium, 'ghost')),
   ];
 }
 
@@ -241,7 +239,7 @@ async function renderHub() {
   hub.querySelector('.hub-body').replaceChildren(hubList(L, list), panel);
   const seq = ++hubSeq;
   try {
-    const content = state.tab === 'tutorials' ? await tutorialPreview(L, key) : state.tab === 'courses' ? await coursePreview(L, key) : state.tab === 'labs' ? await labsPreview(L, key) : examPreview(L, key);
+    const content = state.tab === 'tutorials' ? await tutorialPreview(L, key) : state.tab === 'courses' ? await coursePreview(L, key) : state.tab === 'labs' ? await labsPreview(L, key) : premiumPreview(L, key);
     if (seq === hubSeq) panel.replaceChildren(...content.filter(Boolean));
   } catch (e) {
     if (seq === hubSeq) panel.replaceChildren(el('p', { class: 'hub-none', text: e.message }));

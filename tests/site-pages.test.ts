@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { navLinks } from '../web/nav-links.js';
+import { navLinks, activeEntry, PREMIUM } from '../web/nav-links.js';
+import { hubTabList } from '../src/app/admin.ts';
 import { courseAccess, paidCourses } from '../web/course-access.js';
 import { TutorialService } from '../src/app/tutorials.ts';
 import { MemoryStore } from '../src/store/store.ts';
@@ -10,27 +11,62 @@ import { SearchService } from '../src/app/search.ts';
 import { pageMeta, injectHead, sitemapXml } from '../src/server/seo.ts';
 
 const root = join(import.meta.dirname, '..');
-const ids = (o: Parameters<typeof navLinks>[0]) => navLinks(o).map((l) => l.id);
+type NavEntry = { id: string; label: string; href?: string; items?: { id: string; href: string; label: string; desc: string }[] };
+const menu = (o: Parameters<typeof navLinks>[0]) => navLinks(o) as NavEntry[];
+const ids = (o: Parameters<typeof navLinks>[0]) => menu(o).map((l) => l.id);
 
-test('top bar: seven links for everyone, My learning only for signed-in students', () => {
-  const all = ['home', 'learn', 'courses', 'project-lab', 'office', 'paid', 'blog'];
+test('top bar: Learn and Career groups for everyone, My learning only for signed-in students, Premium as the gold button', () => {
+  const all = ['learn-menu', 'career-menu'];
   assert.deepEqual(ids({ signedIn: false, authMode: 'hybrid' }), all);
   assert.deepEqual(ids({ signedIn: true, authMode: 'hybrid' }), [...all, 'dashboard']);
   assert.deepEqual(ids({ signedIn: true, authMode: 'supabase' }), [...all, 'dashboard']);
   assert.deepEqual(ids({ signedIn: true, authMode: 'anonymous' }), all, 'no sign-in on the site: no personal links');
   assert.deepEqual(ids({ signedIn: true }), [...all, 'dashboard'], 'before the config arrives');
-  assert.deepEqual(navLinks({ signedIn: true, authMode: 'hybrid' }).map((l) => l.label), ['Home', 'Tutorials', 'Courses', 'Project Lab', 'Virtual Office', 'Premium', 'Blog', 'My learning']);
-  const bn = navLinks({ signedIn: true, authMode: 'hybrid', lang: 'bn' });
-  assert.ok(bn.every((l) => /[ঀ-৿]/.test(l.label)), 'every label has Bangla');
-  assert.deepEqual(navLinks({ signedIn: false, authMode: 'hybrid' }).map((l) => l.href), ['/', '/learn.html', '/courses.html', '/project-lab.html', '/virtual-office.html', '/paid-courses.html', '/blog.html']);
+  const en = menu({ signedIn: true, authMode: 'hybrid' });
+  assert.deepEqual(en.map((l) => l.label), ['Learn', 'Career', 'My learning']);
+  assert.deepEqual(en[0]!.items!.map((x) => [x.label, x.href]), [['Tutorials', '/learn.html'], ['Video courses', '/courses.html'], ['Blog', '/blog.html']]);
+  assert.deepEqual(en[1]!.items!.map((x) => [x.label, x.href]), [['Project Lab', '/project-lab.html'], ['Virtual Office', '/virtual-office.html'], ['Interview prep', '/interview.html'], ['Verify a certificate', '/certificate.html']]);
+  assert.ok(en.flatMap((e) => e.items ?? []).every((x) => x.desc.length > 10), 'every menu link has a one-line description');
+  assert.ok(!en.some((e) => e.id === 'home'), 'no Home link: the logo goes home');
+  assert.ok(!en.flatMap((e) => [e.href, ...(e.items ?? []).map((x) => x.href)]).includes('/paid-courses.html'), 'Premium is the gold button, not a menu link');
+  const bn = menu({ signedIn: true, authMode: 'hybrid', lang: 'bn' });
+  assert.ok(bn.flatMap((e) => [e.label, ...(e.items ?? []).flatMap((x) => [x.label, x.desc])]).every((t: string) => /[ঀ-৿]/.test(t)), 'every label and description has Bangla');
+  assert.deepEqual([PREMIUM.href, PREMIUM.en, PREMIUM.bn], ['/paid-courses.html', 'Premium courses', 'প্রিমিয়াম কোর্স']);
 });
 
-test('one paid-course rule: Free, the price, or PRO when a paid course has no price', () => {
+test('top bar: the group holding the open page is marked', () => {
+  const e = menu({ signedIn: true, authMode: 'hybrid' });
+  assert.equal(activeEntry(e, 'learn'), 'learn-menu');
+  assert.equal(activeEntry(e, 'blog'), 'learn-menu');
+  assert.equal(activeEntry(e, 'office'), 'career-menu');
+  assert.equal(activeEntry(e, 'interview'), 'career-menu');
+  assert.equal(activeEntry(e, 'dashboard'), 'dashboard');
+  assert.equal(activeEntry(e, 'paid'), '', 'Premium pages light up the gold button instead');
+  assert.equal(activeEntry(e, ''), '');
+});
+
+test('homepage hub tabs: the old Exam prep tab id becomes Premium', () => {
+  assert.deepEqual(hubTabList(['tutorials', 'exam', 'courses']), ['tutorials', 'premium', 'courses']);
+  assert.deepEqual(hubTabList(['exam', 'premium', 'nope', 'labs']), ['premium', 'labs'], 'no repeats, unknown ids dropped');
+  assert.equal(hubTabList(undefined), null);
+});
+
+test('one name for paid: no page a student sees still sells "Pro" or a waitlist for it', () => {
+  for (const f of ['home.js', 'pricing.js', 'common.js', 'paid-courses.js', 'terms.html', 'privacy.html']) {
+    const src = readFileSync(join(root, 'web', f), 'utf8');
+    assert.doesNotMatch(src, /\bGo Pro\b|\bPro\b|প্রো নাও|প্রো দেখো/, f);
+  }
+  const home = readFileSync(join(root, 'web', 'home.js'), 'utf8');
+  assert.match(home, /href: '\/paid-courses\.html', text: L\.explorePro/, 'the hero\'s second button opens the Premium courses');
+});
+
+test('one paid-course rule: Free, the price, or Premium when a paid course has no price', () => {
   assert.deepEqual(courseAccess({ access: 'free' }), { paid: false, price: null, label: 'Free' });
   assert.equal(courseAccess({ access: 'free' }, 'bn').label, 'ফ্রি');
   assert.deepEqual(courseAccess({ access: 'paid', price: '৳ 499' }), { paid: true, price: '৳ 499', label: '৳ 499' });
-  assert.deepEqual(courseAccess({ access: 'paid', price: null }), { paid: true, price: null, label: 'PRO' });
-  assert.deepEqual(courseAccess({ access: 'paid', price: '  ' }), { paid: true, price: null, label: 'PRO' });
+  assert.deepEqual(courseAccess({ access: 'paid', price: null }), { paid: true, price: null, label: 'Premium' });
+  assert.equal(courseAccess({ access: 'paid', price: null }, 'bn').label, 'প্রিমিয়াম');
+  assert.deepEqual(courseAccess({ access: 'paid', price: '  ' }), { paid: true, price: null, label: 'Premium' });
   assert.deepEqual(courseAccess({}), { paid: false, price: null, label: 'Free' });
   assert.deepEqual(courseAccess(undefined), { paid: false, price: null, label: 'Free' });
   assert.deepEqual(paidCourses([{ id: 'a', access: 'free' }, { id: 'b', access: 'paid' }, { id: 'c' }]).map((c: any) => c.id), ['b']);

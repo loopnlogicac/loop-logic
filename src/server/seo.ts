@@ -28,7 +28,7 @@ const STATIC: Record<string, { title: string; description: string }> = {
   '/virtual-office.html': { title: `Virtual Office · ${SITE}`, description: 'A simulated first day at a software company: team chat, mail, a code editor with an AI assistant that is sometimes wrong, and a real ticket on an existing codebase. Colleagues get busy, go on leave and disagree.' },
   '/project-lab.html': { title: `Project Lab · ${SITE}`, description: 'Guided internship projects in a simulated software company: role-based messages, incomplete and conflicting instructions, and an AI assistant that is sometimes wrong. Learn to ask the right questions and check the work.' },
   '/sources.html': { title: `Trusted sources · ${SITE}`, description: 'Everything the Loop & Logic AI Teacher may answer from: reviewed tutorials, reviewed notes and a short list of approved websites, and how every answer is checked.' },
-  '/pricing.html': { title: `Pricing · ${SITE}`, description: 'What is free on Loop & Logic and what the paid plans add.' },
+  '/pricing.html': { title: `Free and Premium · ${SITE}`, description: 'What stays free on Loop & Logic, and what a Premium course adds: classes, projects and a certificate.' },
   '/blog.html': { title: `Blog · ${SITE}`, description: 'News, study guides and announcements from Loop & Logic.' },
   '/privacy.html': { title: `Privacy policy · ${SITE}`, description: 'What Loop & Logic collects, why, and the choices you have.' },
   '/interview.html': { title: `ML interview and exam practice · ${SITE}`, description: '150 machine learning interview and exam questions in English and Bangla: instant-feedback practice by topic, a timed mock exam and model answers for explain-it questions.' },

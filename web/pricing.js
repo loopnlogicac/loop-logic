@@ -1,38 +1,46 @@
-// Free vs Pro (design: Pricing artboard). The waitlist form stores the email on the server.
+// Free and Premium: what stays free, and what a Premium course adds (bought one at a time).
+// The email form stores the address on the server, for news of new Premium batches.
 import { api, getLang, applyI18n, mountNav, el, num, getConfig } from './common.js';
+import { courseAccess, paidCourses } from './course-access.js';
 
 const T = {
   en: {
     tagline: 'Learn with purpose', foot: 'Loop & Logic · every video and tutorial stays free',
-    h1: 'Learn free. Go Pro for exam prep.', lead: 'Every video, tutorial, lab and quiz stays free. Pro adds exam practice, certificates and more AI help.',
+    title: 'Free and Premium',
+    h1: 'Learn free. Pay only for the course you need.', lead: 'Every video, tutorial, lab and quiz stays free. Premium courses go deeper: you buy one at a time, and each comes with its own classes, projects and certificate.',
     free: 'Free', freeP: 'For every student, always.', start: 'Start learning',
-    freeList: (v, c, t, l, ai) => [`All ${v} videos from ${c} courses, in order`, `${t} written tutorial topics with runnable examples`, `${l} interactive labs and topic quizzes`, `Ask AI: ${ai} answers a day`, 'Bangla and English'],
-    pro: 'Pro', proP: 'For exam season and serious practice.', soon: 'COMING SOON', price: 'Price announced soon', plus: 'Everything in Free, plus:',
-    proList: ['PPS & SPL Exam Prep Pack: solved past papers', 'Timed mock tests with detailed feedback', 'Certificate of completion', 'More Ask AI answers every day', 'Live doubt-solving sessions', 'Class materials from instructors for each lesson'],
-    wlLabel: 'Get an email when Pro opens', wlPh: 'you@example.com', wlBtn: 'Join the waitlist', wlOk: 'You are on the list. We will email you when Pro opens.', wlAgain: 'You were already on the list. We will email you when Pro opens.',
-    wlPrivacy: 'We use your email only to tell you about Pro. No spam.', preview: 'Preview the Pro library →',
-    compare: 'Compare plans', feature: 'Feature', inc: 'Included', no: '—',
-    rows: (c, ai) => [[`Video courses (${c})`, 1, 1], ['Written tutorials and labs', 1, 1], ['Topic quizzes', 1, 1], ['Ask AI answers per day', `${ai}`, 'More'], ['Solved past papers', 0, 1], ['Timed mock tests', 0, 1], ['Certificate', 0, 1], ['Live doubt sessions', 0, 1]],
+    freeList: (v, c, t, l, ai) => [`All ${v} videos from ${c} video courses, in order`, `${t} written tutorial topics with runnable examples`, `${l} interactive labs and topic quizzes`, `Ask AI: ${ai} answers a day`, 'Bangla and English'],
+    premium: 'Premium', premiumP: 'One course at a time, when you want to go deeper.', from: (p) => `From ${p}`, perCourse: 'per course, paid once', noPrice: 'Prices on each course',
+    plus: 'Everything in Free, plus in each course:',
+    premiumList: ['Classes and assignments, set out week by week in the outline', 'Projects you can show in a CV or portfolio', 'A certificate with a verification link when you finish', 'Some courses also unlock Project Lab and the full ML interview bank', 'Pay with bKash or Nagad; an admin unlocks the course, usually within a day'],
+    see: 'See Premium courses',
+    wlLabel: 'Get an email when a new Premium batch opens', wlPh: 'you@example.com', wlBtn: 'Notify me', wlOk: 'Done. We will email you when a new batch opens.', wlAgain: 'You were already on the list. We will email you when a new batch opens.',
+    wlPrivacy: 'We use your email only for batch news. No spam.',
+    compare: 'Compare', feature: 'What you get', premiumCol: 'Premium course', inc: 'Included', no: '—',
+    rows: (c) => [[`Video courses (${c})`, 1, 1], ['Written tutorials, labs and quizzes', 1, 1], ['Classes and assignments', 0, 1], ['Course projects', 0, 1], ['Certificate', 0, 1], ['Project Lab', 'Free samples', 'All projects, with selected courses'], ['ML interview bank', 'Sample questions', 'All questions, with selected courses']],
     faqH: 'Questions',
     faq: [['Will the videos stay free?', 'Yes. Every playlist on the Loop & Logic YouTube channel is free, here and on YouTube. So are the written tutorials and labs.'],
-      ['How will I pay?', 'With bKash, Nagad or a card through a Bangladeshi payment gateway, once payments open.'],
-      ['Do I need an account?', 'You can learn without signing in. To keep your progress and purchases on every device, you will sign in with Google.']],
+      ['How do I pay for a Premium course?', 'With bKash or Nagad. Send the course fee, enter the transaction ID, and an admin unlocks the course, usually within a day.'],
+      ['Do I need an account?', 'You can learn without signing in. To buy a course and keep your progress on every device, sign in first.']],
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · সব ভিডিও আর টিউটোরিয়াল ফ্রিই থাকবে',
-    h1: 'ফ্রিতে শেখো। পরীক্ষার প্রস্তুতিতে প্রো নাও।', lead: 'প্রতিটি ভিডিও, টিউটোরিয়াল, ল্যাব আর কুইজ ফ্রি থাকবে। প্রো যোগ করে পরীক্ষার অনুশীলন, সার্টিফিকেট আর আরও বেশি এআই সাহায্য।',
+    title: 'ফ্রি আর প্রিমিয়াম',
+    h1: 'ফ্রিতে শেখো। টাকা দাও শুধু যে কোর্স দরকার তার জন্য।', lead: 'প্রতিটি ভিডিও, টিউটোরিয়াল, ল্যাব আর কুইজ ফ্রি থাকবে। প্রিমিয়াম কোর্সে আরও গভীরে যাওয়া যায়: একটা একটা করে কেনা যায়, আর প্রতিটিতে থাকে নিজস্ব ক্লাস, প্রজেক্ট আর সার্টিফিকেট।',
     free: 'ফ্রি', freeP: 'সব শিক্ষার্থীর জন্য, সবসময়।', start: 'শেখা শুরু করো',
-    freeList: (v, c, t, l, ai) => [`${c}টি কোর্সের ${v}টি ভিডিও, ক্রমানুসারে`, `চালানো যায় এমন উদাহরণসহ ${t}টি লিখিত টিউটোরিয়াল টপিক`, `${l}টি ইন্টারঅ্যাকটিভ ল্যাব আর টপিক কুইজ`, `এআই-কে জিজ্ঞেস করো: দিনে ${ai}টি উত্তর`, 'বাংলা ও ইংরেজি'],
-    pro: 'প্রো', proP: 'পরীক্ষার মৌসুম আর গভীর অনুশীলনের জন্য।', soon: 'শিগগিরই আসছে', price: 'দাম শিগগিরই জানানো হবে', plus: 'ফ্রি-র সবকিছু, সঙ্গে:',
-    proList: ['PPS ও SPL পরীক্ষা প্রস্তুতি প্যাক: পুরোনো প্রশ্নের সমাধান', 'বিস্তারিত ফিডব্যাকসহ সময় ধরে মক টেস্ট', 'কোর্স শেষের সার্টিফিকেট', 'প্রতিদিন আরও বেশি এআই উত্তর', 'লাইভ প্রশ্নোত্তর সেশন', 'প্রতিটি পাঠে শিক্ষকের ক্লাস ম্যাটেরিয়াল'],
-    wlLabel: 'প্রো চালু হলে ইমেইল পেতে চাও?', wlPh: 'you@example.com', wlBtn: 'ওয়েটলিস্টে যোগ দাও', wlOk: 'তুমি তালিকায় আছ। প্রো চালু হলে ইমেইল করব।', wlAgain: 'তুমি আগেই তালিকায় ছিলে। প্রো চালু হলে ইমেইল করব।',
-    wlPrivacy: 'তোমার ইমেইল শুধু প্রো-র খবর দিতে ব্যবহার করব। কোনো স্প্যাম নয়।', preview: 'প্রো লাইব্রেরির প্রিভিউ দেখো →',
-    compare: 'প্ল্যান মিলিয়ে দেখো', feature: 'সুবিধা', inc: 'আছে', no: '—',
-    rows: (c, ai) => [[`ভিডিও কোর্স (${c})`, 1, 1], ['লিখিত টিউটোরিয়াল ও ল্যাব', 1, 1], ['টপিক কুইজ', 1, 1], ['দিনে এআই উত্তর', `${ai}`, 'আরও বেশি'], ['পুরোনো প্রশ্নের সমাধান', 0, 1], ['সময় ধরে মক টেস্ট', 0, 1], ['সার্টিফিকেট', 0, 1], ['লাইভ প্রশ্নোত্তর', 0, 1]],
+    freeList: (v, c, t, l, ai) => [`${c}টি ভিডিও কোর্সের ${v}টি ভিডিও, ক্রমানুসারে`, `চালানো যায় এমন উদাহরণসহ ${t}টি লিখিত টিউটোরিয়াল টপিক`, `${l}টি ইন্টারঅ্যাকটিভ ল্যাব আর টপিক কুইজ`, `এআই-কে জিজ্ঞেস করো: দিনে ${ai}টি উত্তর`, 'বাংলা ও ইংরেজি'],
+    premium: 'প্রিমিয়াম', premiumP: 'একবারে একটা কোর্স, যখন আরও গভীরে শিখতে চাও।', from: (p) => `${p} থেকে শুরু`, perCourse: 'প্রতি কোর্স, একবারই পেমেন্ট', noPrice: 'দাম প্রতিটি কোর্সের পাতায়',
+    plus: 'ফ্রি-র সবকিছু, সঙ্গে প্রতিটি কোর্সে:',
+    premiumList: ['আউটলাইনে সপ্তাহ ধরে সাজানো ক্লাস আর অ্যাসাইনমেন্ট', 'সিভি বা পোর্টফোলিওতে দেখানোর মতো প্রজেক্ট', 'কোর্স শেষে যাচাই-লিংকসহ সার্টিফিকেট', 'কিছু কোর্সে প্রজেক্ট ল্যাব আর পুরো এমএল ইন্টারভিউ প্রশ্নব্যাংকও খুলে যায়', 'বিকাশ বা নগদে পেমেন্ট; সাধারণত এক দিনের মধ্যে অ্যাডমিন কোর্স খুলে দেন'],
+    see: 'প্রিমিয়াম কোর্স দেখো',
+    wlLabel: 'নতুন প্রিমিয়াম ব্যাচ খুললে ইমেইল পেতে চাও?', wlPh: 'you@example.com', wlBtn: 'জানিয়ো', wlOk: 'হয়ে গেছে। নতুন ব্যাচ খুললে ইমেইল করব।', wlAgain: 'তুমি আগেই তালিকায় ছিলে। নতুন ব্যাচ খুললে ইমেইল করব।',
+    wlPrivacy: 'তোমার ইমেইল শুধু ব্যাচের খবর দিতে ব্যবহার করব। কোনো স্প্যাম নয়।',
+    compare: 'মিলিয়ে দেখো', feature: 'যা পাবে', premiumCol: 'প্রিমিয়াম কোর্স', inc: 'আছে', no: '—',
+    rows: (c) => [[`ভিডিও কোর্স (${c})`, 1, 1], ['লিখিত টিউটোরিয়াল, ল্যাব আর কুইজ', 1, 1], ['ক্লাস আর অ্যাসাইনমেন্ট', 0, 1], ['কোর্সের প্রজেক্ট', 0, 1], ['সার্টিফিকেট', 0, 1], ['প্রজেক্ট ল্যাব', 'ফ্রি নমুনা', 'সব প্রজেক্ট, নির্দিষ্ট কোর্সের সঙ্গে'], ['এমএল ইন্টারভিউ প্রশ্নব্যাংক', 'নমুনা প্রশ্ন', 'সব প্রশ্ন, নির্দিষ্ট কোর্সের সঙ্গে']],
     faqH: 'প্রশ্ন',
     faq: [['ভিডিওগুলো কি ফ্রি থাকবে?', 'হ্যাঁ। লুপ অ্যান্ড লজিক ইউটিউব চ্যানেলের প্রতিটি প্লেলিস্ট এখানে আর ইউটিউবে ফ্রি। লিখিত টিউটোরিয়াল আর ল্যাবও ফ্রি।'],
-      ['কীভাবে পেমেন্ট করব?', 'পেমেন্ট চালু হলে বাংলাদেশি পেমেন্ট গেটওয়ের মাধ্যমে বিকাশ, নগদ বা কার্ডে।'],
-      ['অ্যাকাউন্ট লাগবে?', 'সাইন ইন ছাড়াই শিখতে পারো। সব ডিভাইসে অগ্রগতি আর কেনাকাটা রাখতে গুগল দিয়ে সাইন ইন করবে।']],
+      ['প্রিমিয়াম কোর্সের পেমেন্ট কীভাবে দেব?', 'বিকাশ বা নগদে। কোর্স ফি পাঠাও, ট্রানজেকশন আইডি দাও, সাধারণত এক দিনের মধ্যে অ্যাডমিন কোর্স খুলে দেবেন।'],
+      ['অ্যাকাউন্ট লাগবে?', 'সাইন ইন ছাড়াই শিখতে পারো। কোর্স কিনতে আর সব ডিভাইসে অগ্রগতি রাখতে আগে সাইন ইন করো।']],
   },
 };
 const t = () => T[getLang()];
@@ -42,11 +50,14 @@ const tick = (color) => { const s = el('span', { class: 'tick', 'aria-hidden': '
 async function render() {
   const L = t();
   applyI18n(L);
-  document.title = `${L.free} · ${L.pro} · Loop & Logic`;
+  document.title = `${L.title} · Loop & Logic`;
   const lang = getLang();
   const [cfg, catalog, learn] = await Promise.all([getConfig().catch(() => ({})), fetch(`/api/courses?lang=${lang}`).then((r) => r.json()).catch(() => null), fetch(`/api/learn?lang=${lang}`).then((r) => r.json()).catch(() => null)]);
   const ai = num(cfg.freeDailyAi ?? 10);
-  const nC = num(catalog?.courses.length ?? 22);
+  const all = catalog?.courses ?? [];
+  const nC = num(all.filter((c) => !courseAccess(c).paid).length || 22);
+  const priced = paidCourses(all).map((c) => courseAccess(c).price).filter(Boolean).map((p) => ({ p, n: Number(p.replace(/[^0-9]/g, '')) })).filter((x) => x.n > 0);
+  const cheapest = priced.sort((a, b) => a.n - b.n)[0]?.p ?? null;
   const msg = el('p', { class: 'wl-msg', role: 'status' });
   const email = el('input', { id: 'waitlist-email', type: 'email', required: true, autocomplete: 'email', placeholder: L.wlPh });
   const btn = el('button', { type: 'submit', class: 'btn-pro', text: L.wlBtn });
@@ -67,17 +78,16 @@ async function render() {
         el('strong', { class: 'pr-price', text: '৳0' }),
         el('ul', {}, ...L.freeList(num(catalog?.totals.videos ?? 302), nC, num(learn?.totals.topics ?? 0), num(learn?.totals.labs ?? 0), ai).map((x) => el('li', {}, tick('#116b58'), el('span', { text: x })))),
         el('a', { class: 'btn ghost big', href: '/learn.html', text: L.start })),
-      el('section', { class: 'pr-plan pro', 'aria-labelledby': 'pro-plan' },
-        el('span', { class: 'pr-soon', text: L.soon }),
-        el('div', {}, el('h2', { id: 'pro-plan', text: L.pro }), el('p', { text: L.proP })),
-        el('strong', { class: 'pr-price small', text: L.price }),
-        el('ul', {}, el('li', { class: 'plus', text: L.plus }), ...L.proList.map((x) => el('li', {}, tick('#f2c14e'), el('span', { text: x })))),
-        form,
-        el('a', { class: 'pr-preview', href: '/library.html', text: L.preview }))),
+      el('section', { class: 'pr-plan pro', 'aria-labelledby': 'premium-plan' },
+        el('div', {}, el('h2', { id: 'premium-plan', text: L.premium }), el('p', { text: L.premiumP })),
+        cheapest ? el('div', { class: 'pr-from' }, el('strong', { class: 'pr-price', text: L.from(cheapest) }), el('span', { text: L.perCourse })) : el('strong', { class: 'pr-price small', text: L.noPrice }),
+        el('ul', {}, el('li', { class: 'plus', text: L.plus }), ...L.premiumList.map((x) => el('li', {}, tick('#f2c14e'), el('span', { text: x })))),
+        el('a', { class: 'btn-pro big', href: '/paid-courses.html', text: L.see }),
+        form)),
     el('section', { class: 'pr-sec', 'aria-labelledby': 'compare-title' }, el('h2', { id: 'compare-title', text: L.compare }),
       el('div', { class: 'pr-table' }, el('table', {},
-        el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: L.feature }), el('th', { scope: 'col', text: L.free }), el('th', { scope: 'col', text: L.pro }))),
-        el('tbody', {}, ...L.rows(nC, ai).map(([f, a, b]) => el('tr', {}, el('th', { scope: 'row', text: f }), el('td', { text: a === 1 ? L.inc : a === 0 ? L.no : a }), el('td', { class: 'strong', text: b === 1 ? L.inc : b === 0 ? L.no : b }))))))),
+        el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: L.feature }), el('th', { scope: 'col', text: L.free }), el('th', { scope: 'col', text: L.premiumCol }))),
+        el('tbody', {}, ...L.rows(nC).map(([f, a, b]) => el('tr', {}, el('th', { scope: 'row', text: f }), el('td', { text: a === 1 ? L.inc : a === 0 ? L.no : a }), el('td', { class: 'strong', text: b === 1 ? L.inc : b === 0 ? L.no : b }))))))),
     el('section', { class: 'pr-sec pr-faq', 'aria-labelledby': 'faq-title' }, el('h2', { id: 'faq-title', text: L.faqH }),
       ...L.faq.map(([q, a]) => el('div', { class: 'pr-q' }, el('strong', { text: q }), el('p', { text: a })))));
   if (location.hash === '#waitlist') { form.scrollIntoView({ block: 'center' }); email.focus(); }

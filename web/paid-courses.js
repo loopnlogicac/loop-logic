@@ -8,7 +8,7 @@ const T = {
   en: {
     tagline: 'Learn with purpose', foot: 'Loop & Logic · answers come only from reviewed notes and approved websites',
     title: 'Premium courses',
-    sub: 'Full video courses you buy once. Watch the free sample videos first, then pay with bKash or Nagad. An admin checks the payment and unlocks the course, usually within a day.',
+    sub: 'Courses you buy one at a time. Read the outline or watch the free samples first, then pay with bKash or Nagad. An admin checks the payment and unlocks the course, usually within a day.',
     privacy: 'What we keep about payments',
     videos: (v, h) => `${v} videos · ${h} h`, samples: (n) => `${n} free sample videos`,
     watchSamples: 'Watch free samples', buy: 'Buy', enroll: 'Enroll now', off: (n) => `Save ${n}%`, sessions: (n) => `${n} sessions`, outline: 'See the outline', owned: 'Owned · Continue', pending: 'Payment under review',
@@ -17,7 +17,7 @@ const T = {
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে',
     title: 'প্রিমিয়াম কোর্স',
-    sub: 'একবার কিনলেই পুরো ভিডিও কোর্স। আগে ফ্রি নমুনা ভিডিওগুলো দেখো, তারপর bKash বা Nagad দিয়ে পেমেন্ট করো। একজন অ্যাডমিন পেমেন্ট মিলিয়ে কোর্সটা খুলে দেন, সাধারণত এক দিনের মধ্যে।',
+    sub: 'একটা একটা করে কেনা যায় এমন কোর্স। আগে আউটলাইন পড়ো বা ফ্রি নমুনা দেখো, তারপর bKash বা Nagad দিয়ে পেমেন্ট করো। একজন অ্যাডমিন পেমেন্ট দেখে কোর্স খুলে দেন, সাধারণত এক দিনের মধ্যে।',
     privacy: 'পেমেন্টের কোন তথ্য আমরা রাখি',
     videos: (v, h) => `${v}টি ভিডিও · ${h} ঘণ্টা`, samples: (n) => `${n}টি ফ্রি নমুনা ভিডিও`,
     watchSamples: 'ফ্রি নমুনা দেখো', buy: 'কিনো', enroll: 'এখনই ভর্তি হও', off: (n) => `${n}% ছাড়`, sessions: (n) => `${n}টি সেশন`, outline: 'আউটলাইন দেখো', owned: 'কেনা আছে · দেখা চালিয়ে যাও', pending: 'পেমেন্ট যাচাই চলছে',

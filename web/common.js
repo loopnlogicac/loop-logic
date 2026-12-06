@@ -1,5 +1,5 @@
 // Shared page helpers: config, sign-in (Supabase mode), API calls, language.
-import { navLinks } from './nav-links.js';
+import { navLinks, activeEntry, PREMIUM } from './nav-links.js';
 
 const store = {
   get(k, area = 'local') { try { return (area === 'session' ? sessionStorage : localStorage).getItem(k); } catch { return null; } },
@@ -265,10 +265,35 @@ function drawNavLinks() {
   if (!nav) return;
   const bn = getLang() === 'bn';
   nav.setAttribute('aria-label', bn ? 'প্রধান মেনু' : 'Main');
-  nav.replaceChildren(...navLinks({ signedIn: Boolean(currentUser()), authMode: navAuthMode, lang: bn ? 'bn' : 'en' }).map(({ id, href, label }) =>
-    el('a', { href, class: id === navActive ? 'active' : '', 'aria-current': id === navActive ? 'page' : null, text: label })));
+  const entries = navLinks({ signedIn: Boolean(currentUser()), authMode: navAuthMode, lang: bn ? 'bn' : 'en' });
+  const on = activeEntry(entries, navActive);
+  nav.replaceChildren(...entries.map((e) => (e.items ? navGroup(e, on === e.id)
+    : el('a', { href: e.href, class: e.id === on ? 'active' : '', 'aria-current': e.id === on ? 'page' : null, text: e.label }))));
   const toggle = document.querySelector('.top .nav-toggle');
   if (toggle) toggle.setAttribute('aria-label', bn ? 'মেনু' : 'Menu');
+}
+/** A menu group: a button that opens its links on wide screens; on phones the links sit open under a small heading. */
+function navGroup(g, active) {
+  const id = `nav-${g.id}`;
+  const btn = el('button', { type: 'button', class: `nav-group-btn${active ? ' active' : ''}`, 'aria-expanded': 'false', 'aria-controls': id },
+    g.label, el('span', { class: 'caret', 'aria-hidden': 'true' }));
+  const box = el('div', { class: 'nav-group' }, btn,
+    el('div', { class: 'nav-menu', id, role: 'group', 'aria-label': g.label },
+      el('span', { class: 'nav-menu-label', 'aria-hidden': 'true', text: g.label }),
+      ...g.items.map((x) => el('a', { href: x.href, class: x.id === navActive ? 'active' : '', 'aria-current': x.id === navActive ? 'page' : null },
+        el('strong', { text: x.label }), el('small', { text: x.desc })))));
+  btn.onclick = () => { const open = !box.classList.contains('open'); closeNavGroups(); if (open) { box.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); } };
+  box.addEventListener('focusout', (e) => { if (e.relatedTarget && !box.contains(e.relatedTarget)) closeNavGroups(); });
+  return box;
+}
+function closeNavGroups() {
+  for (const g of document.querySelectorAll('.nav-group.open')) { g.classList.remove('open'); g.querySelector('.nav-group-btn')?.setAttribute('aria-expanded', 'false'); }
+}
+/** The gold button: Premium courses, the one way into everything that is paid. */
+function premiumButton(active, bn) {
+  const on = active === PREMIUM.id;
+  return el('a', { class: `btn-pro${on ? ' active' : ''}`, href: PREMIUM.href, 'aria-current': on ? 'page' : null },
+    el('span', { class: 'pro-full', text: bn ? PREMIUM.bn : PREMIUM.en }), el('span', { class: 'pro-short', text: bn ? PREMIUM.bnShort : PREMIUM.enShort }));
 }
 function wireNavMenu(nav) {
   const top = nav.closest('.top');
@@ -276,8 +301,14 @@ function wireNavMenu(nav) {
   const toggle = el('button', { type: 'button', class: 'nav-toggle', 'aria-controls': 'nav', 'aria-expanded': 'false', 'aria-label': 'Menu', text: '☰' });
   const setOpen = (open) => { top.classList.toggle('nav-open', open); toggle.setAttribute('aria-expanded', String(open)); };
   toggle.onclick = () => setOpen(!top.classList.contains('nav-open'));
-  nav.addEventListener('click', (e) => { if (e.target.closest('a')) setOpen(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && top.classList.contains('nav-open')) { setOpen(false); toggle.focus(); } });
+  nav.addEventListener('click', (e) => { if (e.target.closest('a')) { setOpen(false); closeNavGroups(); } });
+  document.addEventListener('click', (e) => { if (!e.target.closest?.('.nav-group')) closeNavGroups(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const group = document.querySelector('.nav-group.open');
+    if (group) { closeNavGroups(); group.querySelector('.nav-group-btn')?.focus(); return; }
+    if (top.classList.contains('nav-open')) { setOpen(false); toggle.focus(); }
+  });
   nav.before(toggle);
 }
 export function mountNav(active, onLang) {
@@ -308,12 +339,11 @@ export function mountNav(active, onLang) {
   const actions = document.querySelector('.top .top-actions');
   if (actions && !actions.querySelector('.top-search')) {
     actions.prepend(searchBox(bn));
-    if (active !== 'pricing') actions.append(el('a', { class: 'btn-pro', href: '/pricing.html', text: bn ? 'প্রো নাও' : 'Go Pro' }));
+    actions.append(premiumButton(active, bn));
   } else if (actions) {
     const input = actions.querySelector('.top-search input');
     if (input) { input.placeholder = searchHint(bn); input.setAttribute('aria-label', bn ? 'পুরো সাইটে খোঁজো' : 'Search the whole site'); }
-    const pro = actions.querySelector('.btn-pro');
-    if (pro) pro.textContent = bn ? 'প্রো নাও' : 'Go Pro';
+    actions.querySelector('.btn-pro')?.replaceWith(premiumButton(active, bn));
   }
   if (actions) mountAccount(actions, bn);
   mountAnnouncement(active);

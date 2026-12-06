@@ -54,7 +54,7 @@ Pages (all in English and Bangla, desktop and mobile):
 | `/watch.html?course=…&v=…` | The in-site video player with progress, materials and quizzes |
 | `/interview.html` | ML interview and exam practice: 150 questions (120 multiple-choice, 30 explain-it) in English and Bangla; practise by topic, a 20-minute mock exam, model answers. 36 free; the full bank comes with a premium course that includes it |
 | `/certificate.html?code=…` | A certificate of completion, and the public page to check one by its code |
-| `/pricing.html` · `/blog.html` · `/library.html` · `/search.html` · `/sources.html` | Plans, blog, saved items, site search, and the list of sources the AI may answer from |
+| `/pricing.html` · `/blog.html` · `/library.html` · `/search.html` · `/sources.html` | Free and Premium (what a Premium course adds), blog, the old library sample page (not linked any more), site search, and the list of sources the AI may answer from |
 | `/privacy.html` · `/terms.html` | Privacy policy and terms |
 | `/avada-kedavra` | The admin site (not linked publicly; every admin request is checked on the server) |
 | `/profile.html` | Settings, everything the platform learned (with reasons), data download and reset |

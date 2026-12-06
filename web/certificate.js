@@ -73,6 +73,6 @@ async function load() {
   }
 }
 
-mountNav('', load);
+mountNav('certificates', load);
 applyI18n(t());
 load();

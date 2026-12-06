@@ -17,7 +17,7 @@ const NAV = [
   ['posts', 'Posts', 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z'],
   ['users', 'Users and roles', 'M16 21v-2a4 4 0 0 0-8 0v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
   ['ai', 'AI Teacher', 'M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z'],
-  ['pro', 'Pro and waitlist', 'M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5L5.5 21l2-7.5L2 9h7z'],
+  ['pro', 'Premium and waitlist', 'M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5L5.5 21l2-7.5L2 9h7z'],
   ['orders', 'Orders', 'M3 6h18M3 12h18M3 18h12M19 16l2 2 4-4'],
   ['coupons', 'Coupons', 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01'],
   ['certificates', 'Certificates', 'M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.2 13.9L7 22l5-3 5 3-1.2-8.1'],
@@ -137,7 +137,7 @@ async function overview() {
   return [
     el('div', { class: 'adm-kpis' },
       kpi('Active learners today', num(k.activeToday), `${num(k.activeWeek)} this week`), kpi('Signed-in accounts', num(k.members), `+${num(k.newMembersWeek)} this week`),
-      kpi('AI answers today', num(k.aiToday)), kpi('On the Pro waitlist', num(k.waitlist)), kpi('Topics live', num(k.topics), `${num(k.labs)} labs`), kpi('Courses', num(k.courses))),
+      kpi('AI answers today', num(k.aiToday)), kpi('On the waitlist', num(k.waitlist)), kpi('Topics live', num(k.topics), `${num(k.labs)} labs`), kpi('Courses', num(k.courses))),
     row(
       card('Active learners, last 14 days', el('div', { class: 'adm-bars', role: 'img', 'aria-label': d.activeByDay.map((x) => `${x.day}: ${x.learners}`).join(', ') },
         ...d.activeByDay.map((x, i) => el('div', { class: 'adm-bar' }, el('span', { text: num(x.learners) }), el('i', { class: i === d.activeByDay.length - 1 ? 'now' : '', style: `height:${Math.round((x.learners / max) * 140) + 2}px` }), el('small', { text: x.day.slice(8) }))))),
@@ -520,7 +520,7 @@ async function aiPage() {
 
 // ── Pro, waitlist ──
 async function proPage() {
-  setTitle('Pro and waitlist', 'Paid courses and the people waiting for Pro');
+  setTitle('Premium and waitlist', 'Paid courses and the people waiting for news of a new batch');
   const [w, courses] = await Promise.all([api('GET', '/api/admin/waitlist'), api('GET', '/api/admin/courses')]);
   const exp = button('Export the full list (CSV)', null, 'line');
   exp.onclick = busy(exp, async () => {
@@ -599,14 +599,14 @@ async function ordersPage() {
 
 // ── coupons ──
 async function couponsPage() {
-  setTitle('Coupons', 'Discount codes for paid courses and Pro');
+  setTitle('Coupons', 'Discount codes for Premium courses');
   const [{ coupons }, courses] = await Promise.all([api('GET', '/api/admin/coupons'), api('GET', '/api/admin/courses')]);
   const c = { code: '', kind: 'percent', value: 20, appliesTo: 'all', maxUses: 100, perPerson: 1, start: '', end: '', waitlistOnly: false, eduOnly: false, firstOnly: false };
   const codeInput = input('', (v) => { c.code = v.toUpperCase(); }, { class: 'mono', placeholder: 'MIDTERM25' });
   const make = button('Make one up', () => { codeInput.value = c.code = Math.random().toString(36).slice(2, 10).toUpperCase(); }, 'line small');
   const create = button('Create code', null, 'primary');
   create.onclick = busy(create, async () => { await api('POST', '/api/admin/coupons', c); toast('Code created.'); route(); });
-  const targets = [['all', 'Anything (all of Pro)'], ...courses.added.filter((x) => x.access === 'paid').map((x) => [`course:${x.id}`, `Course: ${x.title.en}`])];
+  const targets = [['all', 'Any Premium course'], ...courses.added.filter((x) => x.access === 'paid').map((x) => [`course:${x.id}`, `Course: ${x.title.en}`])];
   return [row(
     el('div', { class: 'adm-col wide' }, card('Codes', table(['Code', 'Discount', 'For', 'Used', 'Valid', 'Status', ''], coupons.map((k) => [
       el('code', { text: k.code }), k.kind === 'percent' ? `${k.value}%` : `৳ ${num(k.value)}`, targets.find((x) => x[0] === k.appliesTo)?.[1] ?? k.appliesTo,
@@ -641,7 +641,7 @@ async function adsPage() {
 async function adPage(id) {
   const isNew = id === 'new';
   const [{ ads }, tut, courses] = await Promise.all([api('GET', '/api/admin/ads'), api('GET', '/api/admin/tutorials'), api('GET', '/api/admin/courses')]);
-  const a = isNew ? { name: '', head: { en: '', bn: '' }, cta: { en: '', bn: '' }, href: '/pricing.html', theme: 'ink', placement: 'top', pages: [], audience: 'everyone', start: '', end: '', priority: 'turns', reshowDays: 3, status: 'draft' } : ads.find((x) => x.id === id);
+  const a = isNew ? { name: '', head: { en: '', bn: '' }, cta: { en: '', bn: '' }, href: '/paid-courses.html', theme: 'ink', placement: 'top', pages: [], audience: 'everyone', start: '', end: '', priority: 'turns', reshowDays: 3, status: 'draft' } : ads.find((x) => x.id === id);
   if (!a) throw new Error('No such ad.');
   setTitle(isNew ? 'New ad banner' : `Edit: ${a.name}`, 'Change the words and the pages; the spots are built in');
   const pages = new Set(a.pages);
@@ -709,7 +709,7 @@ async function sitePage() {
   const save = button('Publish', null, 'primary');
   save.onclick = busy(save, async () => { await api('POST', '/api/admin/announcement', { ...a, resetClosed }); toast('Announcement saved.'); route(); });
   let tabs = [...site.hubTabs];
-  const ALL = [['tutorials', 'Tutorials'], ['courses', 'Video courses'], ['labs', 'Labs'], ['exam', 'Exam prep (Pro)']];
+  const ALL = [['tutorials', 'Tutorials'], ['courses', 'Video courses'], ['labs', 'Labs'], ['premium', 'Premium courses']];
   const tabList = el('div', { class: 'adm-stack' });
   const drawTabs = () => tabList.replaceChildren(...[...tabs, ...ALL.map(([k]) => k).filter((k) => !tabs.includes(k))].map((k) => {
     const on = tabs.includes(k);
