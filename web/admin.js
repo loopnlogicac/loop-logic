@@ -20,6 +20,7 @@ const NAV = [
   ['pro', 'Pro and waitlist', 'M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5L5.5 21l2-7.5L2 9h7z'],
   ['orders', 'Orders', 'M3 6h18M3 12h18M3 18h12M19 16l2 2 4-4'],
   ['coupons', 'Coupons', 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01'],
+  ['certificates', 'Certificates', 'M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.2 13.9L7 22l5-3 5 3-1.2-8.1'],
   ['ads', 'Ad banners', 'M3 5h18v10H3zM7 19h10M12 15v4'],
   ['site', 'Site and announcements', 'M3 11l15-6v14L3 13zM7 13v5a2 2 0 0 0 4 0v-3'],
   ['settings', 'Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4'],
@@ -366,7 +367,11 @@ async function coursePage(id) {
         row(field('Price students pay (৳)', input(c.price, (v) => { c.price = v; drawPreview(); }, { type: 'number', min: '1' })), field('Regular price, shown crossed out (৳, optional)', input(c.listPrice, (v) => { c.listPrice = v; }, { type: 'number', min: '1', placeholder: 'e.g. 2500' })), field('Access lasts', select(String(c.accessMonths ?? 6), [['6', 'One semester (6 months)'], ['12', 'One year'], ['0', 'For ever']], (v) => { c.accessMonths = Number(v); }))),
         check('Included for Pro members at no extra cost', c.includedInPro !== false, (on) => { c.includedInPro = on; }),
         check('Coupon codes can be used', c.couponsAllowed !== false, (on) => { c.couponsAllowed = on; }),
-        check('Also unlocks Project Lab (all premium internship projects)', c.includesOffice === true, (on) => { c.includesOffice = on; })) : null,
+        check('Also unlocks Project Lab (all premium internship projects)', c.includesOffice === true, (on) => { c.includesOffice = on; }),
+        check('Also unlocks the full ML interview practice bank (150 questions and mock exams)', c.includesInterview === true, (on) => { c.includesInterview = on; })) : null,
+      card('Certificates',
+        field('How students get a certificate', select(c.certificate ?? 'watch', [['watch', 'Automatically, after watching every video'], ['manual', 'Issued by an admin (e.g. after projects and a final exam)'], ['off', 'No certificate']], (v) => { c.certificate = v; })),
+        el('p', { class: 'adm-hint', text: 'Every certificate has a code anyone can check at /certificate.html. Issue or revoke them in Admin → Certificates.' })),
       c.access === 'paid' ? card('Step 4 · Course outline (shown on the course page)',
         el('p', { class: 'adm-hint', text: 'Plain text. "Label: value" lines at the top become key facts (e.g. Level, Sessions). A line ending in ":" starts a section (About, Objectives, Outcomes…), with "- " items. "## Module 1: Name | 4 sessions" starts a module, followed by "- " topics, "Assignment: …" and "Project: …". An "Assessment:" section takes "- Name | 25%" lines.' }),
         outlines.length ? field('Start from a ready-made outline', select(c.outlineTemplate ?? '', [['', 'Choose one…'], ...outlines.map((t) => [t.id, `${t.title.en} (${t.classes} classes)`])], (v) => {
@@ -760,6 +765,21 @@ function mfaBox(onDone) {
   return box;
 }
 
+function alertsCard() {
+  const box = card('Alerts to your phone', el('p', { class: 'adm-hint', text: 'Checking…' }));
+  api('GET', '/api/admin/alerts').then((a) => {
+    const test = button('Send a test alert', null, 'line');
+    test.onclick = busy(test, async () => { try { await api('POST', '/api/admin/alerts/test'); toast('Sent. Check Telegram or your channel.'); } catch (e) { toast(e.message); } });
+    const on = (ok, label, text) => el('div', { class: 'adm-list-row' }, chip(ok ? 'On' : 'Off', ok ? 'ok' : 'warn'), el('strong', { text: label }), el('span', { class: 'adm-hint', text }));
+    box.replaceChildren(el('h2', { text: 'Alerts to your phone' }),
+      el('p', { class: 'adm-hint', text: 'Server errors, each new payment to check, the AI allowance at 80% and 100%, a message when the server restarts, and a daily summary at 9 pm.' }),
+      on(a.channels.telegram, 'Telegram', 'Set TELEGRAM_BOT_TOKEN (from @BotFather) and TELEGRAM_CHAT_ID on the server.'),
+      on(a.channels.webhook, 'Webhook', 'Or set ALERT_WEBHOOK_URL for Slack, Google Chat or any tool that accepts {"text": "…"}.'),
+      el('p', { class: 'adm-hint', text: `Server errors in the last 24 hours: ${num(a.errors24h)}. Uptime monitors can check /api/health.` }),
+      a.enabled ? test : null);
+  }).catch(() => {});
+  return box;
+}
 async function settingsPage() {
   setTitle('Settings', 'Set on the server, so secrets never pass through this page');
   const [m, cfg] = await Promise.all([api('GET', '/api/admin/me'), getConfig()]);
@@ -774,10 +794,37 @@ async function settingsPage() {
     line('Sign-in', cfg.authMode !== 'anonymous', `Mode: ${cfg.authMode}. Google and email links are set in Supabase.`),
     line('Two-step sign-in required for admins', m.config.mfaRequired, m.config.mfaRequired ? 'ADMIN_REQUIRE_MFA is on: every admin page needs a code from an authenticator app.' : 'Set ADMIN_REQUIRE_MFA=true after every admin has set up two-step sign-in below.')),
   cfg.authMode !== 'anonymous' ? card('Your two-step sign-in', mfa.level() === 'aal2' ? el('p', {}, chip('On', 'ok'), ' This browser is signed in with two-step sign-in.') : mfaBox(() => route())) : null,
+  alertsCard(),
   card('How to change these', el('ol', { class: 'adm-steps' },
     el('li', { text: 'Open the server dashboard (Render now; Hostinger after the move) → Environment.' }),
     el('li', { text: 'Add or change the variable, e.g. ADMIN_EMAILS=you@example.com,partner@example.com.' }),
     el('li', { text: 'Save and redeploy. Keys and secrets are typed there only, never in this admin site or in GitHub.' })))];
+}
+async function certificatesPage() {
+  setTitle('Certificates', 'Issued automatically when a student finishes a course, or by you after a final assessment');
+  const [{ certificates }, courses] = await Promise.all([api('GET', '/api/admin/certificates'), api('GET', '/api/admin/courses')]);
+  const f = { courseId: '', email: '', name: '', note: '' };
+  const list = [...(courses.added ?? []).map((c) => ({ id: c.id, title: `${c.title?.en ?? c.id}${c.published ? '' : ' (draft)'}` })), ...(courses.builtIn ?? []).map((c) => ({ id: c.id, title: c.title }))];
+  const issue = button('Issue certificate', null, 'primary');
+  issue.onclick = busy(issue, async () => {
+    try { const c = await api('POST', '/api/admin/certificates', f); toast(`Issued ${c.code}.`); route(); } catch (e) { toast(e.message); }
+  });
+  const revoke = (c) => async () => {
+    const reason = prompt(`Revoke ${c.code} (${c.name}, ${c.course})? Say why. This is kept in the audit log; the public page only shows "revoked".`, '');
+    if (!reason) return;
+    try { await api('POST', `/api/admin/certificates/${encodeURIComponent(c.code)}/revoke`, { reason }); toast('Revoked.'); route(); } catch (e) { toast(e.message); }
+  };
+  return [
+    card('Issue a certificate',
+      el('p', { class: 'adm-hint', text: 'For courses graded on projects or exams. The student sees it on their profile once they sign in with this email.' }),
+      row(field('Course', select('', [['', 'Choose a course…'], ...list.map((c) => [c.id, c.title])], (v) => { f.courseId = v; })), field('Student email', input('', (v) => { f.email = v; }, { type: 'email', placeholder: 'student@example.com' }))),
+      row(field('Name on the certificate', input('', (v) => { f.name = v; }, { placeholder: 'As it should be printed' })), field('Note (optional, printed)', input('', (v) => { f.note = v; }, { placeholder: 'e.g. Grade A · Batch 3' }))),
+      issue),
+    card(`Issued · ${num(certificates.length)}`, table(['Code', 'Name', 'Course', 'Email', 'Issued', 'How', ''], certificates.map((c) => [
+      el('a', { href: c.url, target: '_blank', rel: 'noopener', text: c.code }), c.name, c.course, c.email, date(c.issuedAt),
+      c.status === 'revoked' ? statusChip('revoked') : c.issuedBy === 'auto' ? 'Finished all videos' : `By ${c.issuedBy}`,
+      c.status === 'revoked' ? el('span', { class: 'adm-hint', text: c.revokedReason ?? '' }) : button('Revoke', revoke(c), 'small line')]), 'No certificates yet.')),
+  ];
 }
 async function auditPage() {
   setTitle('Audit log', 'Every admin change, newest first');
@@ -786,7 +833,7 @@ async function auditPage() {
 }
 
 // ── router ──
-const PAGES = { overview, content: contentPage, orders: ordersPage, posts: postsPage, users: usersPage, ai: aiPage, pro: proPage, coupons: couponsPage, ads: adsPage, site: sitePage, settings: settingsPage, audit: auditPage };
+const PAGES = { overview, content: contentPage, orders: ordersPage, certificates: certificatesPage, posts: postsPage, users: usersPage, ai: aiPage, pro: proPage, coupons: couponsPage, ads: adsPage, site: sitePage, settings: settingsPage, audit: auditPage };
 const DETAIL = { topic: topicPage, track: trackPage, course: coursePage, post: postPage, ad: adPage };
 let seq = 0;
 async function route() {

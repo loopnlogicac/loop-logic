@@ -245,6 +245,12 @@ export class AdminService {
   /** A paid or free course added in the admin site (for checkout). */
   courseDoc(id: string) { return this.doc('course', id)?.data; }
   /** Published premium courses that also unlock Project Lab (set in Admin → Courses; the field keeps its old name, includesOffice). */
+  /** Published premium courses that also unlock the full ML interview practice bank. */
+  interviewCourses() { return this.docs('course').filter((d) => d.data.access === 'paid' && d.data.published && d.data.includesInterview).map((d) => ({ id: d.id, price: Number(d.data.price) || null })); }
+  /** The certificate rule an admin chose for one of their courses (built-in courses: undefined). */
+  certificateRule(id: string): 'watch' | 'manual' | 'off' | undefined { const r = this.doc('course', id)?.data.certificate; return r === 'watch' || r === 'manual' || r === 'off' ? r : this.doc('course', id) ? 'watch' : undefined; }
+  /** The learner id of a signed-in member with this email, if they have signed in before. */
+  async learnerIdForEmail(email: string) { return (await this.store.listDocs('member').catch(() => [])).find((m) => m.data.email === email.toLowerCase())?.id ?? null; }
   projectLabCourses() { return this.docs('course').filter((d) => d.data.access === 'paid' && d.data.published && d.data.includesOffice).map((d) => ({ id: d.id, price: Number(d.data.price) || null })); }
   couponDoc(code: string) { return this.doc('coupon', code.toUpperCase())?.data; }
   async useCoupon(code: string) {
@@ -438,6 +444,8 @@ export class AdminService {
       videos, nightlySync: body.nightlySync !== false, price: access === 'paid' ? price : null, accessMonths: access === 'paid' ? int(body.accessMonths, 0, 120, 6) : null,
       includedInPro: access === 'paid' ? body.includedInPro !== false : null, couponsAllowed: access === 'paid' ? body.couponsAllowed !== false : null,
       includesOffice: access === 'paid' && body.includesOffice === true,
+      includesInterview: access === 'paid' && body.includesInterview === true,
+      certificate: ['watch', 'manual', 'off'].includes(body.certificate) ? body.certificate : (prev?.data.certificate ?? 'watch'),
       listPrice: listPrice || null, outlineText, outline: outlineText ? parseOutline(outlineText) : null,
       outlineTemplate: access === 'paid' ? (getOutlineTemplate(str(body.outlineTemplate, 60))?.id ?? prev?.data.outlineTemplate ?? null) : null,
       batch: access === 'paid' ? str(body.batch, 40) : '', batches: access === 'paid' ? batches : [], aliases: access === 'paid' ? aliases : {},

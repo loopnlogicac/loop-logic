@@ -68,6 +68,7 @@ function confirmButton(label, question, action) {
   return box;
 }
 
+let certList = [];
 function render(p) {
   const L = t();
   applyI18n(L);
@@ -110,7 +111,13 @@ function render(p) {
       confirmButton(L.resetReading, L.confirmReading, () => reset('reading', L.doneReading)),
       confirmButton(L.resetPractice, L.confirmPractice, () => reset('practice', L.donePractice))));
 
-  main.replaceChildren(el('div', { class: 'page-head' }, el('h1', { text: L.title }), el('p', { text: L.sub })), account, prefs, learned, data);
+  const bn = getLang() === 'bn';
+  const certs = el('section', { class: 'card' }, el('div', { class: 'card-head' }, el('h2', { text: bn ? 'আমার সার্টিফিকেট' : 'My certificates' })),
+    certList.length
+      ? el('ul', { class: 'cert-list' }, ...certList.map((c) => el('li', {}, el('a', { href: c.url, text: c.course }), el('span', { class: 'muted small', text: ` · ${new Date(c.issuedAt).toLocaleDateString(bn ? 'bn-BD' : 'en-GB')} · ${c.code}${c.status === 'revoked' ? (bn ? ' · বাতিল' : ' · revoked') : ''}` }))))
+      : el('p', { class: 'muted small', style: 'margin:0', text: bn ? 'এখনো কোনো সার্টিফিকেট নেই। একটি কোর্সের সব ভিডিও শেষ করলে কোর্স পেজ থেকে সার্টিফিকেট নিতে পারবে।' : 'No certificates yet. Finish every video of a course, then get your certificate from the course page.' }),
+    el('p', { class: 'small', style: 'margin:10px 0 0' }, el('a', { href: '/interview.html', text: bn ? 'এমএল ইন্টারভিউ প্র্যাকটিস →' : 'ML interview practice →' })));
+  main.replaceChildren(el('div', { class: 'page-head' }, el('h1', { text: L.title }), el('p', { text: L.sub })), account, certs, prefs, learned, data);
 }
 
 async function download() {
@@ -131,6 +138,7 @@ async function load() {
   if (await signInGate(main, getLang() === 'bn' ? 'তোমার প্রোফাইল দেখতে সাইন ইন করো' : 'Sign in to see your profile')) return;
   try {
     [cfg, me] = await Promise.all([getConfig(), api('GET', '/api/me')]);
+    certList = (await api('GET', `/api/certificates/mine?lang=${getLang()}`).catch(() => ({ certificates: [] }))).certificates;
     render(await api('GET', `/api/profile?lang=${getLang()}`));
   } catch (e) { errorBox(main, e.message, load); }
 }

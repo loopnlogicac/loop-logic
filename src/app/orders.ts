@@ -25,8 +25,10 @@ export class OrderService {
   private readonly now: () => Date;
   private readonly notices: NoticeService;
 
-  constructor(store: Store, admin: AdminService, opts: { now?: () => Date; notices?: NoticeService } = {}) {
+  private readonly onSubmit: (o: { total: number; courseTitle: string; method: string; email: string }) => void;
+  constructor(store: Store, admin: AdminService, opts: { now?: () => Date; notices?: NoticeService; onSubmit?: (o: { total: number; courseTitle: string; method: string; email: string }) => void } = {}) {
     this.store = store;
+    this.onSubmit = opts.onSubmit ?? (() => {});
     this.notices = opts.notices ?? new NoticeService(store);
     this.admin = admin;
     this.now = opts.now ?? (() => new Date());
@@ -43,7 +45,7 @@ export class OrderService {
     return c;
   }
   private async orders(filter: (o: Json) => boolean = () => true) {
-    return (await this.store.listDocs('order')).map((d) => ({ id: d.id, ...d.data })).filter(filter).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return (await this.store.listDocs('order')).map((d): Json => ({ id: d.id, ...d.data })).filter(filter).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
 
   /** Price after a coupon, with the reason when the coupon does not apply. */
@@ -129,6 +131,7 @@ export class OrderService {
     const order = { ...base, method, trxId, senderLast4, status: 'pending' };
     await this.put(id, order);
     await this.admin.logAudit(base.email, 'order.submit', id, { courseId, method, total: q.total, coupon: order.coupon });
+    try { this.onSubmit({ total: q.total, courseTitle: c.title.en, method, email: base.email }); } catch { /* alerts never block a payment */ }
     return this.publicOrder({ id, ...order });
   }
 

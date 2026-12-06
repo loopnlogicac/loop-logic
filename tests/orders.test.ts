@@ -157,3 +157,28 @@ test('Project Lab unlocks for staff and for students who bought a course that in
     assert.equal((await get('/api/office/cgpa-portal')).status, 404);
   } finally { app.close(); }
 });
+
+test('HTTP: an admin approves and rejects payments through the API (amount from the statement)', async () => {
+  const { store, admin, orders, course } = await setup();
+  await admin.savePaymentSettings('boss@example.com', { bkash: { on: true, number: '01712345678' } });
+  const { createApp } = await import('../src/server/app.ts');
+  const people: Record<string, string> = { boss: 'boss@example.com', stu: 'rafi@gmail.com' };
+  const auth = { mode: 'hybrid', async identify(req: any) { const w = String(req.headers.authorization ?? '').slice(7); return people[w] ? { learnerId: `id-${w}`, email: people[w], signedIn: true } : { learnerId: 'anon', email: null, signedIn: false }; } };
+  const app = createApp({ store, admin, orders, auth, publicDir: join(import.meta.dirname, '..', 'web'), config: {} } as any);
+  await new Promise<void>((r) => app.listen(0, '127.0.0.1', () => r()));
+  const base = `http://127.0.0.1:${(app.address() as { port: number }).port}`;
+  const post = (path: string, who: string, body: unknown) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${who}` }, body: JSON.stringify(body) });
+  try {
+    const o = await orders.submit('id-stu', 'rafi@gmail.com', true, course.id, { method: 'bkash', trxId: 'HTTPAPPR01', senderLast4: '4321' });
+    assert.equal((await post(`/api/admin/orders/${o.id}/approve`, 'stu', { seenAmount: 500 })).status, 403, 'students cannot approve');
+    const wrong = await post(`/api/admin/orders/${o.id}/approve`, 'boss', { seenAmount: 450 });
+    assert.equal(wrong.status, 400);
+    assert.match((await wrong.json()).error.message, /does not match/);
+    const ok = await post(`/api/admin/orders/${o.id}/approve`, 'boss', { seenAmount: '500' });
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.json()).status, 'approved');
+    const o2 = await orders.submit('id-x', 'x@gmail.com', true, course.id, { method: 'bkash', trxId: 'HTTPREJ001', senderLast4: '1111' });
+    const rej = await post(`/api/admin/orders/${o2.id}/reject`, 'boss', { reason: 'No payment with this TrxID' });
+    assert.equal(rej.status, 200);
+  } finally { app.close(); }
+});

@@ -47,7 +47,16 @@ Pages (all in English and Bangla, desktop and mobile):
 | `/lesson.html?id=…` | Adaptive reader with select-to-ask sidebar; ends with the lab and the matching channel videos |
 | `/lab.html?id=…` | Hands-on lab for a lesson: tools, setup checklist, starter, tasks, expected result, checked questions |
 | `/practice.html` | Judge the AI coworker → sealed check → receipt |
-| `/project-lab.html` | Project Lab (formerly the Virtual Office): 6 guided internship projects on existing systems (SQL revenue report, student drop-out model, library fines in Java, campus map on a canvas, courier routing, SMS spam filter) with role-based messages and planted traps; the SQL project is free; `/office.html` forwards here. Also 30 course projects (3 per subject: Core, Intermediate, Advanced; one free per subject) with exact briefs, starter files and rubrics. Learners upload files or a .zip (`POST /api/project-lab/:id/submit`, sign-in required) and get automatic checks plus an AI review with score caps and fixes for both result and UI. Each simulation also gets an upload deliverable once finished. Daily AI reviews per learner: `PROJECT_REVIEWS_DAILY` (default 6) |
+| `/project-lab.html` | Project Lab: 6 guided internship projects (scripted simulations with role-based messages and planted traps; the SQL project is free; `/office.html` forwards here) and 30 course projects (3 per subject: Core, Intermediate, Advanced; one free per subject). Learners upload files or a .zip and get automatic checks plus an AI review with fixes for both result and UI (`PROJECT_REVIEWS_DAILY`, default 6 a day) |
+| `/virtual-office.html` | Virtual Office: a simulated first day at a software company (team chat, mail, a code editor with an AI assistant that is sometimes wrong, a real ticket). Different from Project Lab: open-ended and conversational, not a guided project |
+| `/learn.html` · `/learn.html?track=…&topic=…` | Written tutorials (C, Data Structures, Algorithms, OOP Java, Python, DBMS, Compiler Design, Machine Learning) with runnable examples, quizzes and labs |
+| `/paid-courses.html` · `/buy.html?course=…` | Premium courses with an outline and free samples; checkout with bKash or Nagad (an admin checks each payment) |
+| `/watch.html?course=…&v=…` | The in-site video player with progress, materials and quizzes |
+| `/interview.html` | ML interview and exam practice: 150 questions (120 multiple-choice, 30 explain-it) in English and Bangla; practise by topic, a 20-minute mock exam, model answers. 36 free; the full bank comes with a premium course that includes it |
+| `/certificate.html?code=…` | A certificate of completion, and the public page to check one by its code |
+| `/pricing.html` · `/blog.html` · `/library.html` · `/search.html` · `/sources.html` | Plans, blog, saved items, site search, and the list of sources the AI may answer from |
+| `/privacy.html` · `/terms.html` | Privacy policy and terms |
+| `/avada-kedavra` | The admin site (not linked publicly; every admin request is checked on the server) |
 | `/profile.html` | Settings, everything the platform learned (with reasons), data download and reset |
 | `/instructor.html` | Class view (press **Add labelled demo learners** for data) |
 
@@ -110,6 +119,12 @@ Copy `.env.example` to `.env`. Never commit it or paste keys in chat.
 | `AI_DAILY_CAP` | Model calls per day across the whole site (default 3000); past it, learners get reviewed text | — |
 | `MAX_DEVICES` | Devices per account for premium videos (default 2) | — |
 | `ALLOW_DEMO_SEED=true` | Shows the demo-data button (admins only, and never on a live site with `SITE_URL` set) | Off |
+| `ADMIN_EMAILS` | These emails are always admins | Roles only from the admin site |
+| `ADMIN_REQUIRE_MFA=true` | Admin pages need a two-step sign-in (set it up first in Admin → Settings) | Off |
+| `TRUSTED_PROXY_HOPS` · `TRUST_CLOUDFLARE` | How the real visitor IP is found for rate limits (Render: 1 hop, set automatically; Cloudflare only if all traffic goes through it) | Socket address |
+| `PROJECT_REVIEWS_DAILY` | AI reviews of uploaded Project Lab work per learner per day (default 6) | — |
+| `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` · `ALERT_WEBHOOK_URL` | Alerts: server errors, new payments, AI allowance at 80%/100%, restarts, a daily summary at 9 pm | No alerts |
+| `YOUTUBE_API_KEY` | Admins add courses from a playlist link | Manual video entry |
 
 ### Supabase setup (once)
 
@@ -145,7 +160,8 @@ tested with fake servers; they have **not** yet been run against the live servic
 | Stores: memory and Supabase (REST + `ll_commit` RPC) | `src/store/` |
 | HTTP server, routes, sign-in, CSP | `src/server/` |
 | Pages (vanilla JS, no build step) | `web/` (served by the Node server, not as a static folder, so every deploy shows at once) |
-| Database schema with row-level security | `db/migrations/001_core.sql`, `002_video_extras.sql` |
+| Database schema with row-level security | `db/migrations/` (001–004) |
+| Content-writing briefs for new tutorial subjects | `docs/content-briefs/` |
 
 ## API
 
@@ -182,12 +198,23 @@ Learner routes identify the learner by cookie (anonymous mode) or
 - Assisted answers never count towards readiness. No answer key appears in any response.
 - Class statistics hide groups smaller than `MIN_GROUP_SIZE`; synthetic learners are labelled.
 
-## Optional: type checking
+## Type checking
 
 ```sh
-npm i -D typescript @types/node
+npm install        # installs TypeScript and the Node types (dev only; the site has no runtime packages)
 npm run typecheck
 ```
+
+Some older files still have type errors; new code should not add any.
+
+## Health check and alerts
+
+- `GET /api/health` answers 200 while the server and its data store respond (503 otherwise). Point an uptime monitor (UptimeRobot, Better Stack) at it.
+- With `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (or `ALERT_WEBHOOK_URL`) set, the server sends alerts for server errors (grouped, at most one message per 10 minutes), each new payment to check, the AI allowance at 80% and 100%, restarts, and a daily summary at 9 pm Bangladesh time. Admin → Settings shows the status and sends a test alert.
+
+## Certificates
+
+Courses give a certificate automatically when a signed-in student has watched every video (built-in courses, and admin courses set to "watch"), or an admin issues them (courses set to "manual", e.g. after projects and a final exam). Each certificate has a random code; `/certificate.html?code=…` shows the name, course, date and whether it is valid or revoked, never the email. Admin → Certificates issues and revokes them.
 
 ## Known limits
 

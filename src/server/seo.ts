@@ -18,7 +18,7 @@ const DEFAULT_DESC = 'Free C, Data Structures, Algorithms, Java, Python, DBMS, C
 /** The admin site's address. Not linked anywhere public and not listed in robots.txt; only /api/me tells admins. */
 export const ADMIN_PATH = '/avada-kedavra';
 const HIDDEN = new Set([ADMIN_PATH, `${ADMIN_PATH}.html`]);
-const PRIVATE = new Set([...HIDDEN, '/instructor.html', '/dashboard.html', '/profile.html', '/buy.html', '/library.html', '/search.html']);
+const PRIVATE = new Set([...HIDDEN, '/certificate.html', '/instructor.html', '/dashboard.html', '/profile.html', '/buy.html', '/library.html', '/search.html']);
 
 const STATIC: Record<string, { title: string; description: string }> = {
   '/': { title: `${SITE} · Programming and CSE tutorials in Bangla and English`, description: DEFAULT_DESC },
@@ -31,6 +31,8 @@ const STATIC: Record<string, { title: string; description: string }> = {
   '/pricing.html': { title: `Pricing · ${SITE}`, description: 'What is free on Loop & Logic and what the paid plans add.' },
   '/blog.html': { title: `Blog · ${SITE}`, description: 'News, study guides and announcements from Loop & Logic.' },
   '/privacy.html': { title: `Privacy policy · ${SITE}`, description: 'What Loop & Logic collects, why, and the choices you have.' },
+  '/interview.html': { title: `ML interview and exam practice · ${SITE}`, description: '150 machine learning interview and exam questions in English and Bangla: instant-feedback practice by topic, a timed mock exam and model answers for explain-it questions.' },
+  '/certificate.html': { title: `Check a certificate · ${SITE}`, description: 'Check that a Loop & Logic certificate of completion is real by typing its code.' },
   '/terms.html': { title: `Terms of use · ${SITE}`, description: 'The terms for using Loop & Logic.' },
 };
 

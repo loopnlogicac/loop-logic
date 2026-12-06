@@ -1,6 +1,9 @@
 // HTTP layer: routing, JSON, identity, errors and static files. node:http only.
 
 import { Download } from './download.ts';
+import type { CertificateService } from '../app/certificates.ts';
+import type { InterviewService, InterviewAccess } from '../app/interview.ts';
+import type { AlertService } from '../app/alerts.ts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import type { RunnerService } from '../app/runner.ts';
@@ -70,6 +73,9 @@ export interface AppDeps {
   questionBank?: QuestionBankService;
   projectLab?: ProjectLabService;
   virtualOffice?: VirtualOfficeService;
+  certificates?: CertificateService;
+  interview?: InterviewService;
+  alerts?: AlertService;
   tutorialStyle?: TutorialStyleService;
   devices?: DeviceGuard;
   orders?: OrderService;
@@ -185,6 +191,9 @@ const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/(ask|selection-help)$|\/simpler$/, 60, 10 * 60_000],
   [/^\/api\/project-lab\/[^/]+\/submit$/, 12, 10 * 60_000],
   [/^\/api\/office\/[^/]+\/(messages|clowd)$/, 90, 10 * 60_000],
+  [/^\/api\/certificates\/claim$/, 10, 10 * 60_000],
+  [/^\/api\/interview\/(check|mock)$/, 150, 10 * 60_000],
+  [/^\/api\/admin\/alerts\/test$/, 5, 10 * 60_000],
 ];
 
 function route(method: string, path: string, handler: Handler, auth: Route['auth'] = 'learner', maxBody?: number): Route {
@@ -244,6 +253,18 @@ export function buildRoutes(d: AppDeps): Route[] {
     if (!unlocked && isIn && d.admin) for (const c of courses) if (await d.admin.hasAccess(ctx.learnerId, c.id)) { unlocked = true; break; }
     return { unlocked, course: courses[0] ?? null };
   };
+  const certs = () => { if (!d.certificates) throw new AppError('unavailable', 503, 'Certificates are unavailable.'); return d.certificates; };
+  const interview = () => { if (!d.interview) throw new AppError('unavailable', 503, 'Interview practice is unavailable.'); return d.interview; };
+  /** The full interview bank: staff, and students who own a premium course that includes it. */
+  const interviewAccess = async (ctx: Ctx): Promise<InterviewAccess> => {
+    const isIn = Boolean(ctx.signedIn) || d.auth.mode === 'supabase';
+    const courses = d.admin?.interviewCourses() ?? [];
+    const role = isIn && d.admin ? d.admin.roleOf(ctx.email) : 'learner';
+    let full = role === 'admin' || role === 'instructor';
+    if (!full && isIn && d.admin) for (const c of courses) if (await d.admin.hasAccess(ctx.learnerId, c.id)) { full = true; break; }
+    return { full, unlock: courses[0] ?? null };
+  };
+  const startedAt = Date.now();
   const search = d.search ?? (d.search = new SearchService(tutorials, d.admin));
   const mastery = () => {
     if (!d.mastery) throw new AppError('unavailable', 503, 'Mastery checks are unavailable.');
@@ -289,6 +310,50 @@ export function buildRoutes(d: AppDeps): Route[] {
       runner: d.runner ? d.runner.status() : { enabled: false, languages: [] },
       lessons: LESSONS.map((l) => ({ id: l.id, subject: l.subject, title: l.title, summary: l.summary })),
     }), 'none'),
+    // health check for uptime monitors (UptimeRobot, Better Stack): 200 when the server and its store answer
+    route('GET', '/api/health', async () => {
+      if (d.store) {
+        const ok = await Promise.race([d.store.getDoc('site', 'settings').then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 4000).unref?.())]);
+        if (!ok) throw new AppError('unhealthy', 503, 'The data store is not answering.');
+      }
+      return { ok: true, uptimeSeconds: Math.round((Date.now() - startedAt) / 1000), store: d.config.storeKind ?? 'memory', time: new Date().toISOString() };
+    }, 'none'),
+
+    // certificates
+    route('GET', '/api/certificates/mine', ({ learnerId, email, signedIn, query }) => certs().mine(learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase', lang(query.get('lang')))),
+    route('GET', '/api/certificates/status/:course', ({ params, learnerId, email, signedIn, query }) => certs().status(learnerId, Boolean(signedIn) || d.auth.mode === 'supabase', params.course!, lang(query.get('lang')), email)),
+    route('POST', '/api/certificates/claim', async ({ body, learnerId, email, signedIn }) => {
+      const c = await certs().claim(learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase', String(body.courseId ?? ''), body.name, lang(body.lang));
+      return c;
+    }),
+    route('GET', '/api/certificates/verify/:code', ({ params, query }) => certs().verify(params.code, lang(query.get('lang'))), 'none'),
+    route('GET', '/api/admin/certificates', () => certs().adminList(), 'admin'),
+    route('POST', '/api/admin/certificates', async ({ body, email }) => {
+      const c = await certs().issue(email!, body, (e) => adm().learnerIdForEmail(e));
+      await adm().logAudit(email!, 'certificate.issue', c.code, { courseId: c.courseId, to: c.email });
+      return c;
+    }, 'admin'),
+    route('POST', '/api/admin/certificates/:code/revoke', async ({ params, body, email }) => {
+      const c = await certs().revoke(email!, params.code!, body.reason);
+      await adm().logAudit(email!, 'certificate.revoke', c.code, { reason: (c as { revokedReason?: string }).revokedReason ?? null });
+      return c;
+    }, 'admin'),
+
+    // ML interview and exam practice
+    route('GET', '/api/interview', async (ctx) => interview().list(ctx.learnerId, lang(ctx.query.get('lang')), await interviewAccess(ctx))),
+    route('POST', '/api/interview/check', async (ctx) => interview().check(ctx.learnerId, ctx.body.id, ctx.body.choice, lang(ctx.body.lang), await interviewAccess(ctx))),
+    route('POST', '/api/interview/mock', async (ctx) => interview().mock(ctx.learnerId, ctx.body, lang(ctx.body.lang), await interviewAccess(ctx))),
+    route('GET', '/api/interview/answer/:id', async (ctx) => interview().answer(ctx.learnerId, ctx.params.id!, lang(ctx.query.get('lang')), await interviewAccess(ctx))),
+
+    // alerts (admin)
+    route('GET', '/api/admin/alerts', () => ({ channels: d.alerts?.channels ?? { telegram: false, webhook: false }, enabled: d.alerts?.enabled ?? false, errors24h: d.alerts?.errorsLast24h() ?? 0 }), 'admin'),
+    route('POST', '/api/admin/alerts/test', async ({ email }) => {
+      if (!d.alerts?.enabled) throw new AppError('alerts_off', 400, 'Alerts are off. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (or ALERT_WEBHOOK_URL) on the server first.');
+      const ok = await d.alerts.send(`✅ Test alert sent by ${email}. Alerts are working.`);
+      if (!ok) throw new AppError('alert_failed', 502, 'The alert could not be delivered. Check the bot token, chat id or webhook address.');
+      return { ok: true };
+    }, 'admin'),
+
     route('GET', '/api/me', async ({ learnerId, email, signedIn }) => {
       const isIn = Boolean(signedIn) || d.auth.mode === 'supabase';
       if (isIn && d.admin) await d.admin.touchMember(learnerId, email);
@@ -513,7 +578,7 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('GET', '/api/my-course-access', ({ learnerId, signedIn }) => ord().myAccess(learnerId, Boolean(signedIn) || d.auth.mode === 'supabase', allCourses().filter((c) => c.access === 'paid').map((c) => c.id))),
     route('POST', '/api/orders/:id/cancel', ({ params, learnerId }) => ord().cancel(learnerId, params.id!)),
     route('GET', '/api/admin/orders', ({ query }) => ord().adminList(String(query.get('status') ?? 'pending')), 'admin'),
-    route('POST', '/api/admin/orders/:id/approve', ({ params, email }) => ord().decide(email!, params.id!, true, null, body.seenAmount), 'admin'),
+    route('POST', '/api/admin/orders/:id/approve', ({ params, body, email }) => ord().decide(email!, params.id!, true, null, body.seenAmount), 'admin'),
     route('POST', '/api/admin/orders/:id/reject', ({ params, body, email }) => ord().decide(email!, params.id!, false, body.reason), 'admin'),
     route('GET', '/api/admin/payments', () => adm().paymentSettings(), 'admin'),
     route('POST', '/api/admin/payments', ({ body, email }) => adm().savePaymentSettings(email!, body), 'admin'),
@@ -730,6 +795,7 @@ export function createApp(d: AppDeps) {
       if (err instanceof AuthError) return send(res, 401, { error: { code: err.code, message: err.message } }, headers);
       if (err instanceof StaleStateError) return send(res, 409, { error: { code: err.code, message: err.message } }, headers);
       console.error(err);
+      d.alerts?.error(`${req.method} ${url.pathname}`, err);
       send(res, 500, { error: { code: 'internal', message: 'Something went wrong. Nothing was saved.' } }, headers);
     }
   });
