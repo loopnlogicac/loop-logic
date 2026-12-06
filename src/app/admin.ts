@@ -6,6 +6,7 @@
 
 import { parseOutline } from '../content/course-outline.ts';
 import { OUTLINE_TEMPLATES, getOutlineTemplate } from '../content/outline-templates.ts';
+import { PLANNED_COURSES } from '../content/planned-courses.ts';
 import { randomUUID } from 'node:crypto';
 import { AppError } from './service.ts';
 import { viewerCode } from './devices.ts';
@@ -34,6 +35,8 @@ export interface AdminOptions {
   now?: () => Date;
   /** Background work (nightly sync, counter flushing). Off in tests. */
   timers?: boolean;
+  /** Put the course plan's premium courses on the Premium page once (see planned-courses.ts). */
+  seedPlannedCourses?: boolean;
 }
 
 // ── input helpers ──
@@ -115,6 +118,7 @@ export class AdminService {
 
   async init() {
     for (const k of AdminService.KINDS) this.cache.set(k, await this.store.listDocs(k).catch(() => []));
+    if (this.opts.seedPlannedCourses) await this.seedPlannedCourses().catch((e) => console.error('planned courses:', e));
     this.apply();
     if (this.opts.timers !== false) {
       setInterval(() => void this.flushCounters(), 60_000).unref();
@@ -145,7 +149,12 @@ export class AdminService {
     const playlists: ChannelPlaylist[] = [];
     const videos: ChannelVideo[] = [];
     const courses: Course[] = [];
-    for (const d of this.docs('course')) {
+    // Order: courses an admin added by hand, newest first; then the course plan's courses in plan order.
+    const ranked = [...this.docs('course')].sort((a, b) => {
+      const ra = typeof a.data.planRank === 'number' ? a.data.planRank : -1, rb = typeof b.data.planRank === 'number' ? b.data.planRank : -1;
+      return ra !== rb ? ra - rb : String(b.data.createdAt ?? '').localeCompare(String(a.data.createdAt ?? ''));
+    });
+    for (const d of ranked) {
       const c = d.data;
       if (!c.published) continue;
       const shown = (c.videos ?? []).filter((v: Json) => !v.hidden);
@@ -370,6 +379,38 @@ export class AdminService {
       youtubeKey: Boolean(this.opts.youtubeKey),
     };
   }
+  /**
+   * Puts the course plan's premium courses on the Premium page, once: published, with their outline and
+   * launch price, ready for videos later. Courses that already exist (same outline or name) are left alone,
+   * and a course an admin deletes is never created again.
+   */
+  async seedPlannedCourses(actor = 'system (course plan)') {
+    const done = new Set<string>((this.doc('site', 'planned-courses')?.data.seeded ?? []) as string[]);
+    const norm = (s: unknown) => String(s ?? '').trim().toLowerCase();
+    const added: string[] = [];
+    for (const p of PLANNED_COURSES) {
+      const t = getOutlineTemplate(p.template);
+      if (!t || done.has(p.template)) continue;
+      const exists = this.docs('course').some((d) => d.data.outlineTemplate === t.id || norm(d.data.title?.en) === norm(t.title.en));
+      if (!exists) {
+        await this.saveCourse(actor, {
+          access: 'paid', title: t.title, blurb: t.blurb, subject: t.subject, price: p.price, listPrice: p.listPrice, accessMonths: p.accessMonths,
+          includesInterview: p.includesInterview === true, includesOffice: p.includesOffice === true, certificate: p.certificate, tint: p.tint,
+          outlineText: t.text, outlineTemplate: t.id, published: true,
+        });
+        const row = this.docs('course').find((d) => d.data.outlineTemplate === t.id);
+        if (row) await this.put('course', row.id, { ...row.data, planRank: PLANNED_COURSES.indexOf(p) });
+        added.push(t.id);
+      }
+      done.add(p.template);
+    }
+    if (added.length || done.size !== ((this.doc('site', 'planned-courses')?.data.seeded ?? []) as string[]).length) {
+      await this.put('site', 'planned-courses', { seeded: [...done], at: this.now().toISOString() });
+    }
+    if (added.length) { await this.audit(actor, 'course.seed_plan', 'premium', { added }); this.apply(); }
+    return { added };
+  }
+
   /** Ready-made outlines from the course plan, with the course each one is already used by. */
   outlineTemplates() {
     const courses = this.docs('course');
@@ -450,6 +491,7 @@ export class AdminService {
       outlineTemplate: access === 'paid' ? (getOutlineTemplate(str(body.outlineTemplate, 60))?.id ?? prev?.data.outlineTemplate ?? null) : null,
       batch: access === 'paid' ? str(body.batch, 40) : '', batches: access === 'paid' ? batches : [], aliases: access === 'paid' ? aliases : {},
       published: body.published === true, syncedAt: this.now().toISOString(), createdAt: prev?.data.createdAt ?? this.now().toISOString(),
+      ...(typeof prev?.data.planRank === 'number' ? { planRank: prev.data.planRank } : {}),
     };
     await this.put('course', id, data);
     this.apply();
