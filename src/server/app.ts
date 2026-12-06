@@ -557,7 +557,7 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('POST', '/api/admin/roles', ({ body, email }) => adm().setRole(email!, body.email, body.role), 'admin'),
     route('GET', '/api/admin/waitlist', async () => ({ waitlist: await adm().waitlist(), count: await d.store!.waitlistCount() }), 'admin'),
     route('POST', '/api/admin/waitlist/export', async ({ email }) => ({ csv: await adm().waitlistCsv(email!) }), 'admin'),
-    route('GET', '/api/admin/ai', async () => ({ ...(await adm().ai()), budget: await reading.aiBudget.today() }), 'admin'),
+    route('GET', '/api/admin/ai', async () => ({ ...(await adm().ai()), budget: await reading.aiBudget.today(), chat: reading.chatStats() }), 'admin'),
     route('GET', '/api/admin/audit', () => adm().auditLog(), 'admin'),
 
     route('GET', '/api/my-notices', ({ learnerId, signedIn, query }) => {

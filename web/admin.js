@@ -509,6 +509,9 @@ async function aiPage() {
   setTitle('AI Teacher', 'Use, cost drivers and what learners say about answers');
   const [d, cfg] = await Promise.all([api('GET', '/api/admin/ai'), getConfig()]);
   return [el('div', { class: 'adm-kpis' }, kpi('AI calls, last 30 days', num(d.month.calls)), kpi('Input tokens', num(d.month.inputTokens)), kpi('Output tokens', num(d.month.outputTokens)), kpi('Served from cache', num(d.month.cached)), kpi('Failed or fell back', num(d.month.failed)), kpi('Free answers a day', num(cfg.freeDailyAi ?? 10), 'FREE_DAILY_AI_CALLS')),
+    d.chat ? card('Ask AI today (since the last restart)',
+      el('div', { class: 'adm-kpis' }, kpi('Questions', num(d.chat.total)), kpi('Answered with no AI call', `${num(d.chat.noModelCall)} (${num(d.chat.savedPercent)}%)`, 'instant + shared cache'), kpi('From reviewed notes', num(d.chat.grounded)), kpi('General answers', num(d.chat.general), 'labelled for the learner'), kpi('Not answered', num(d.chat.none + d.chat.reviewed)), kpi('Daily allowance used up', num(d.chat.overBudget))),
+      el('p', { class: 'adm-hint', text: `Site-wide model calls today: ${num(d.budget.calls)} of ${num(d.budget.cap)}. Token saving: greetings and site questions are answered instantly, repeated questions come from a shared cache for 14 days, and at most 4 short source passages are sent per question.` })) : null,
     row(card('What the AI was used for', table(['Purpose', 'Calls'], d.byPurpose.map((x) => [x.purpose, num(x.n)]), 'No AI calls yet.')),
       card('Latest learner feedback on explanations', table(['When', 'Where', 'Said'], d.feedback.map((f) => [ago(f.at), f.where, String(f.value ?? '')]), 'No feedback yet.'))),
     card('Latest questions to the AI', table(['When', 'Page', 'Question'], d.asks.map((a) => [ago(a.at), a.where, a.question]), 'No questions recorded yet.')),
