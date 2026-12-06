@@ -38,7 +38,7 @@ test('payment numbers must be real mobile numbers', async () => {
 });
 
 test('a student pays by bKash, the admin approves, the course unlocks', async () => {
-  const { admin, watch, orders, course } = await setup();
+  const { store, admin, watch, orders, course } = await setup();
   await admin.savePaymentSettings('boss@example.com', { bkash: { on: true, number: '01712345678' } });
   const page = await orders.page('s-1', 'rafi@gmail.com', true, course.id, 'en');
   assert.equal(page.course.price, 500);
@@ -55,10 +55,14 @@ test('a student pays by bKash, the admin approves, the course unlocks', async ()
   assert.equal((await watch.view(course.id, 's-1', 'en')).course.owned, false);
   assert.equal((await admin.overview()).attention[0]!.tag, 'Payments');
   await assert.rejects(orders.decide('boss@example.com', o.id, false, ''), /Tell the student why/);
-  await orders.decide('boss@example.com', o.id, true, null);
+  // Approving needs the amount the admin found in the bKash/Nagad statement, and it must match.
+  await assert.rejects(orders.decide('boss@example.com', o.id, true, null), /type the amount you see/);
+  await assert.rejects(orders.decide('boss@example.com', o.id, true, null, '450'), /does not match this order \(৳500\)/);
+  await orders.decide('boss@example.com', o.id, true, null, '৳ 500');
+  assert.equal((await store.getDoc('order', o.id))!.data.seenAmount, 500);
   assert.equal((await watch.view(course.id, 's-1', 'en')).course.owned, true);
   assert.equal((await orders.mine('s-1')).orders[0]!.status, 'approved');
-  await assert.rejects(orders.decide('boss@example.com', o.id, true, null), /already approved/);
+  await assert.rejects(orders.decide('boss@example.com', o.id, true, null, 500), /already approved/);
 });
 
 test('a rejected payment frees its transaction ID and tells the student why', async () => {
@@ -85,7 +89,7 @@ test('coupons: discount, per-person limit, and a full discount unlocks at once',
   assert.equal((await orders.quote('s-1', 'a@uiu.edu.bd', course.id, 'EDU')).total, 400);
   const o = await orders.submit('s-1', 'a@x.com', true, course.id, { coupon: 'MID20', method: 'bkash', trxId: 'AAAA1111BB', senderLast4: '1234' });
   assert.equal(o.total, 400);
-  await orders.decide('boss@example.com', o.id, true, null);
+  await orders.decide('boss@example.com', o.id, true, null, 400);
   assert.equal(admin.couponDoc('MID20')!.used, 1);
   assert.equal((await orders.quote('s-1', 'a@x.com', course.id, 'MID20')).coupon?.reason, 'You have already used this code.');
   const free = await orders.submit('s-2', 'b@x.com', true, course.id, { coupon: 'FREE' });
@@ -101,7 +105,7 @@ test('the Paid courses page sees only the signed-in student’s own access: owne
   const o = await orders.submit('s-1', 'rafi@gmail.com', true, course.id, { method: 'bkash', trxId: 'PAIDPAGE01', senderLast4: '4321' });
   assert.deepEqual(await orders.myAccess('s-1', true, ids), { owned: [], pending: [course.id] });
   assert.deepEqual(await orders.myAccess('s-2', true, ids), { owned: [], pending: [] }, 'another student sees none of it');
-  await orders.decide('boss@example.com', o.id, true, null);
+  await orders.decide('boss@example.com', o.id, true, null, o.total);
   assert.deepEqual(await orders.myAccess('s-1', true, ids), { owned: [course.id], pending: [] });
 });
 
@@ -126,7 +130,7 @@ test('Project Lab unlocks for staff and for students who bought a course that in
     assert.equal(lobby.unlock.id, pack.id);
     assert.equal((await get('/api/project-lab/dropout-model', 'teach')).status, 200, 'instructors can open every project');
     const o = await orders.submit('s-1', 'rafi@gmail.com', true, pack.id, { method: 'bkash', trxId: 'OFFICE0001', senderLast4: '4321' });
-    await orders.decide('boss@example.com', o.id, true, null);
+    await orders.decide('boss@example.com', o.id, true, null, o.total);
     assert.equal((await get('/api/project-lab/dropout-model', 'stu')).status, 200, 'buying the pack unlocks the premium projects');
     // Renamed from the Virtual Office: the old page forwards, and the old API path is left free for the planned office.
     const old = await fetch(`${base}/office.html?p=sales-report`, { redirect: 'manual' });

@@ -92,6 +92,12 @@ export interface AppDeps {
     liveSearch: boolean;
     storeKind: string;
     instructorKey: string | null;
+    /** Proxies in front of the server that add to x-forwarded-for (Render: 1). Default 1. */
+    trustedProxyHops?: number;
+    /** True only when every request comes through Cloudflare. */
+    trustCloudflare?: boolean;
+    /** Admin requests need a two-step (MFA) sign-in. */
+    adminRequireMfa?: boolean;
     /** No instructor key on a public deploy: editing course content is refused. */
     editLocked: boolean;
     allowSeed: boolean;
@@ -115,34 +121,62 @@ interface Route {
 }
 
 /** The visitor's IP: Cloudflare's header first, then the first X-Forwarded-For hop, then the socket. */
-export function clientIp(req: IncomingMessage): string {
-  const cf = String(req.headers['cf-connecting-ip'] ?? '').trim();
-  if (cf) return cf.slice(0, 64);
-  const xff = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim();
-  if (xff) return xff.slice(0, 64);
+/**
+ * The visitor's IP, for rate limits and the guest AI allowance.
+ * Headers a visitor sends can be faked, so only addresses added by our own proxies count:
+ * - behind Cloudflare (trustCloudflare), Cloudflare's cf-connecting-ip;
+ * - otherwise the x-forwarded-for entry added by the nearest trusted proxy (`hops` from the right;
+ *   Render's proxy appends the real address, so anything a visitor puts before it is ignored);
+ * - with no trusted proxy (hops 0), the socket address.
+ */
+export function clientIp(req: IncomingMessage, opts: { hops?: number; trustCloudflare?: boolean } = {}): string {
+  const hops = Math.max(0, Math.floor(opts.hops ?? 1));
+  if (opts.trustCloudflare) {
+    const cf = String(req.headers['cf-connecting-ip'] ?? '').trim();
+    if (cf) return cf.slice(0, 64);
+  }
+  if (hops > 0) {
+    const list = String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    const ip = list[list.length - hops];
+    if (ip) return ip.slice(0, 64);
+  }
   return (req.socket?.remoteAddress ?? 'unknown').slice(0, 64);
 }
 
 /** Fixed-window request limits per IP, in memory (enough for one server). */
 export class RateLimiter {
-  private hits = new Map<string, { start: number; n: number }>();
+  private hits = new Map<string, { start: number; n: number; until: number }>();
   private readonly now: () => number;
   constructor(now: () => number = Date.now) { this.now = now; }
   /** True when this request is allowed. */
   take(key: string, limit: number, windowMs: number): boolean {
     const t = this.now();
     const h = this.hits.get(key);
-    if (!h || t - h.start >= windowMs) {
-      if (this.hits.size > 50_000) this.hits.clear(); // memory guard
-      this.hits.set(key, { start: t, n: 1 });
+    if (!h || t >= h.until) {
+      if (this.hits.size > 50_000) this.prune(t);
+      this.hits.set(key, { start: t, n: 1, until: t + windowMs });
       return true;
     }
     h.n += 1;
     return h.n <= limit;
   }
+  /** True when `key` has already used up `limit` in its current window (does not count as a request). */
+  blocked(key: string, limit: number): boolean {
+    const h = this.hits.get(key);
+    return Boolean(h && this.now() < h.until && h.n >= limit);
+  }
+  /** Memory guard: drop finished windows first; only if that is not enough, start over. */
+  private prune(t: number) {
+    for (const [k, h] of this.hits) if (t >= h.until) this.hits.delete(k);
+    if (this.hits.size > 50_000) this.hits.clear();
+  }
+  get size() { return this.hits.size; }
 }
 
 /** Stricter limits for endpoints that guess codes, take payments, send AI requests or collect emails. */
+/** Wrong instructor keys allowed per IP in 15 minutes. */
+const KEY_ATTEMPTS = 10;
+
 const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/coupons\/check$/, 20, 10 * 60_000],
   [/^\/api\/buy\//, 20, 10 * 60_000],
@@ -407,7 +441,7 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('GET', '/api/admin/export', async () => new Download(JSON.stringify(await reports().backup(), null, 2), 'application/json; charset=utf-8', 'loop-logic-backup.json'), 'admin'),
     route('GET', '/api/admin/revenue', ({ query }) => reports().revenue(lang(query.get('lang'))), 'admin'),
     route('GET', '/api/admin/revenue.csv', async ({ query }) => new Download(await reports().revenueCsv(lang(query.get('lang'))), 'text/csv; charset=utf-8', 'revenue.csv'), 'admin'),
-    route('GET', '/api/admin/me', ({ email }) => ({ email, role: adm().roleOf(email), config: adm().config() }), 'admin'),
+    route('GET', '/api/admin/me', ({ email }) => ({ email, role: adm().roleOf(email), config: { ...adm().config(), mfaRequired: Boolean(d.config.adminRequireMfa) } }), 'admin'),
     route('GET', '/api/admin/overview', () => adm().overview(), 'admin'),
     route('GET', '/api/admin/tutorials', () => adm().tutorialsAdmin(), 'admin'),
     route('POST', '/api/admin/tracks/:id/visibility', ({ params, body, email }) => adm().setBuiltInHidden(email!, 'track', params.id!, body.hidden === true), 'admin'),
@@ -479,7 +513,7 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('GET', '/api/my-course-access', ({ learnerId, signedIn }) => ord().myAccess(learnerId, Boolean(signedIn) || d.auth.mode === 'supabase', allCourses().filter((c) => c.access === 'paid').map((c) => c.id))),
     route('POST', '/api/orders/:id/cancel', ({ params, learnerId }) => ord().cancel(learnerId, params.id!)),
     route('GET', '/api/admin/orders', ({ query }) => ord().adminList(String(query.get('status') ?? 'pending')), 'admin'),
-    route('POST', '/api/admin/orders/:id/approve', ({ params, email }) => ord().decide(email!, params.id!, true, null), 'admin'),
+    route('POST', '/api/admin/orders/:id/approve', ({ params, email }) => ord().decide(email!, params.id!, true, null, body.seenAmount), 'admin'),
     route('POST', '/api/admin/orders/:id/reject', ({ params, body, email }) => ord().decide(email!, params.id!, false, body.reason), 'admin'),
     route('GET', '/api/admin/payments', () => adm().paymentSettings(), 'admin'),
     route('POST', '/api/admin/payments', ({ body, email }) => adm().savePaymentSettings(email!, body), 'admin'),
@@ -625,7 +659,7 @@ export function createApp(d: AppDeps) {
         .map((r) => ({ r, m: r.pattern.exec(url.pathname) }))
         .find((x) => x.m);
       if (!match) return send(res, 404, { error: { code: 'not_found', message: 'No such endpoint' } });
-      const ip = clientIp(req);
+      const ip = clientIp(req, { hops: d.config.trustedProxyHops, trustCloudflare: d.config.trustCloudflare });
       // Request limits per IP: a general one for every API call, and stricter ones for sensitive endpoints.
       if (!limiter.take(`all:${ip}`, 600, 5 * 60_000)) return send(res, 429, { error: { code: 'rate_limited', message: 'Too many requests. Wait a few minutes and try again.', bn: 'অনেক বেশি অনুরোধ। কয়েক মিনিট পরে আবার চেষ্টা করো।' } }, { 'retry-after': '120' });
       if (req.method !== 'GET') {
@@ -661,12 +695,18 @@ export function createApp(d: AppDeps) {
           if (!isIn || !id.email) throw new AuthError(match.r.auth === 'admin' ? 'Sign in with your admin account.' : 'Sign in with your instructor account.');
           staff = staffFor(id);
           if (match.r.auth === 'admin' && staff?.role !== 'admin') throw new AppError('forbidden', 403, 'This account is not an admin. Ask an admin to give you the role.');
+          if (match.r.auth === 'admin' && d.config.adminRequireMfa && id.aal !== 'aal2') throw new AppError('mfa_required', 403, 'Admin pages need two-step sign-in. Enter the code from your authenticator app to continue.');
           if (match.r.auth === 'staff' && !staff) throw new AppError('forbidden', 403, 'This account is not an instructor yet. Ask an admin to give you the instructor role.');
         }
       } else if (match.r.auth === 'instructor' || match.r.auth === 'editor') {
         // Never open to anonymous visitors: a signed-in instructor or admin (handled above), or the server's instructor key.
         const given = String(req.headers['x-instructor-key'] ?? '');
+        // Wrong keys are limited per IP so the key cannot be guessed by trying many values.
+        if (given && limiter.blocked(`instructor-key:${ip}`, KEY_ATTEMPTS)) {
+          return send(res, 429, { error: { code: 'rate_limited', message: 'Too many wrong instructor keys. Wait 15 minutes and try again.', bn: 'অনেকবার ভুল শিক্ষক-কী দেওয়া হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করো।' } }, { 'retry-after': '900' });
+        }
         if (!d.config.instructorKey || !given || !sameSecret(given, d.config.instructorKey)) {
+          if (given) limiter.take(`instructor-key:${ip}`, KEY_ATTEMPTS, 15 * 60_000);
           throw new AppError('forbidden', 403, 'Sign in with an instructor or admin account.', undefined, 'শিক্ষক বা অ্যাডমিন অ্যাকাউন্ট দিয়ে সাইন ইন করো।');
         }
       }

@@ -103,14 +103,29 @@ test('Supabase sign-in: verifies the token with Supabase, caches it, rejects mis
     assert.equal(url, 'https://proj.supabase.co/auth/v1/user');
     assert.equal(init.headers.apikey, 'anon-key');
     const good = init.headers.authorization === 'Bearer good-token';
-    return { ok: good, status: good ? 200 : 401, json: async () => (good ? { id: 'user-123', email: 'a@b.c' } : { msg: 'bad' }) };
+    return { ok: good, status: good ? 200 : 401, json: async () => (good ? { id: 'user-123', email: 'a@b.c', email_confirmed_at: '2026-01-01T00:00:00Z' } : { msg: 'bad' }) };
   });
   const id = await auth.identify(req({ authorization: 'Bearer good-token' }));
-  assert.deepEqual(id, { learnerId: 'user-123', email: 'a@b.c' });
+  assert.deepEqual(id, { learnerId: 'user-123', email: 'a@b.c', aal: 'aal1' });
   await auth.identify(req({ authorization: 'Bearer good-token' }));
   assert.equal(calls, 1, 'second call served from cache');
   await assert.rejects(auth.identify(req({})), AuthError);
   await assert.rejects(auth.identify(req({ authorization: 'Bearer bad' })), AuthError);
+});
+
+test('Supabase sign-in: an unconfirmed email is not trusted, and a two-step token reports aal2', async () => {
+  const jwt = (claims: object) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`;
+  const users: Record<string, object> = {
+    [jwt({ aal: 'aal1', n: 1 })]: { id: 'u-1', email: 'boss@example.com' }, // never confirmed
+    [jwt({ aal: 'aal2', n: 2 })]: { id: 'u-2', email: 'boss@example.com', email_confirmed_at: '2026-01-01T00:00:00Z' },
+  };
+  const auth = supabaseAuth('https://proj.supabase.co', 'anon-key', async (_url, init) => {
+    const u = users[init.headers.authorization.slice(7)];
+    return { ok: Boolean(u), status: u ? 200 : 401, json: async () => u };
+  });
+  const [unconfirmed, twoStep] = Object.keys(users);
+  assert.deepEqual(await auth.identify(req({ authorization: `Bearer ${unconfirmed}` })), { learnerId: 'u-1', email: null, aal: 'aal1' }, 'no email, so no admin role or university coupon');
+  assert.deepEqual(await auth.identify(req({ authorization: `Bearer ${twoStep}` })), { learnerId: 'u-2', email: 'boss@example.com', aal: 'aal2' });
 });
 
 test('anonymous mode issues an HttpOnly cookie and reuses a valid one', async () => {

@@ -80,6 +80,38 @@ export async function signOut() {
   if (/\/(dashboard|profile|instructor|admin|buy|custom-quiz)\.html$/.test(location.pathname)) location.reload();
 }
 
+// ── two-step sign-in (Supabase MFA with an authenticator app) ──
+async function authCall(method, path, body) {
+  const cfg = await getConfig();
+  const token = await accessToken();
+  if (!cfg.supabaseUrl || !token) throw new Error('Sign in first.');
+  const r = await fetch(`${cfg.supabaseUrl}/auth/v1/${path}`, { method, headers: { 'content-type': 'application/json', apikey: cfg.supabaseAnonKey, authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.msg || d.message || d.error_description || 'Two-step sign-in failed. Try again.');
+  return d;
+}
+export const mfa = {
+  /** 'aal2' when this sign-in already used a two-step code. */
+  level() { const a = readAuth(); return a?.access_token ? (jwtClaims(a.access_token).aal ?? 'aal1') : null; },
+  /** The verified authenticator-app factor, if the account has one. */
+  async factor() { const u = await authCall('GET', 'user'); return (u.factors ?? []).find((f) => f.factor_type === 'totp' && f.status === 'verified') ?? null; },
+  /** Starts setting up an authenticator app: returns { id, qr, secret }. Unfinished set-ups are removed first. */
+  async enroll() {
+    const u = await authCall('GET', 'user');
+    for (const f of (u.factors ?? []).filter((x) => x.status !== 'verified')) await authCall('DELETE', `factors/${f.id}`).catch(() => {});
+    const d = await authCall('POST', 'factors', { factor_type: 'totp', friendly_name: `Loop & Logic admin ${new Date().toISOString().slice(0, 16)}` });
+    return { id: d.id, qr: d.totp?.qr_code ?? '', secret: d.totp?.secret ?? '' };
+  },
+  /** Checks a 6-digit code; on success this browser's sign-in becomes two-step (aal2). */
+  async verify(factorId, code) {
+    const ch = await authCall('POST', `factors/${factorId}/challenge`);
+    const d = await authCall('POST', `factors/${factorId}/verify`, { challenge_id: ch.id, code: String(code).replace(/\s+/g, '') });
+    if (!d.access_token) throw new Error('That code did not work. Try the newest code.');
+    writeAuth({ access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Date.now() + Number(d.expires_in ?? 3600) * 1000 });
+    return true;
+  },
+};
+
 export class ApiError extends Error {
   constructor(code, message, status) { super(message); this.code = code; this.status = status; }
 }

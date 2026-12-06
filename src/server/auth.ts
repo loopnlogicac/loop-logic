@@ -21,6 +21,8 @@ export interface Identity {
   anonId?: string;
   /** hybrid mode: true when the request is signed in */
   signedIn?: boolean;
+  /** Supabase assurance level of the sign-in: 'aal2' after a two-step (MFA) code, otherwise 'aal1' */
+  aal?: string;
 }
 
 export class AuthError extends Error {
@@ -36,6 +38,14 @@ function readCookie(req: IncomingMessage, name: string): string | undefined {
     if (k === name) return decodeURIComponent(v.join('='));
   }
   return undefined;
+}
+
+/** The aal claim of a Supabase access token (read only after Supabase has accepted the token). */
+function tokenAal(token: string): string {
+  try {
+    const claims = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'));
+    return claims?.aal === 'aal2' ? 'aal2' : 'aal1';
+  } catch { return 'aal1'; }
 }
 
 export interface Authenticator {
@@ -92,7 +102,9 @@ export function supabaseAuth(url: string, anonKey: string, fetchImpl: AuthFetch 
       if (!res.ok) throw new AuthError('Your sign-in has expired. Please sign in again.');
       const user = await res.json();
       if (!user?.id) throw new AuthError('Sign in to continue.');
-      const identity: Identity = { learnerId: String(user.id), email: user.email ?? null };
+      // An email counts (for admin roles, university coupons and orders) only once Supabase has confirmed it.
+      const confirmed = Boolean(user.email_confirmed_at || user.confirmed_at);
+      const identity: Identity = { learnerId: String(user.id), email: confirmed && user.email ? String(user.email) : null, aal: tokenAal(token) };
       cache.set(token, { identity, until: Date.now() + ttlMs });
       if (cache.size > 5000) cache.clear();
       return identity;

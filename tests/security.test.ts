@@ -26,10 +26,10 @@ async function server(config: Record<string, unknown> = {}) {
   const admin = new AdminService(store, tutorials, watch, { adminEmails: ['boss@example.com'], youtubeKey: null, timers: false });
   await admin.init();
   await admin.setRole('boss@example.com', 'teacher@uni.edu.bd', 'instructor');
-  const people: Record<string, string> = { boss: 'boss@example.com', teach: 'teacher@uni.edu.bd', stu: 'rafi@gmail.com' };
+  const people: Record<string, string> = { boss: 'boss@example.com', boss2: 'boss@example.com', teach: 'teacher@uni.edu.bd', stu: 'rafi@gmail.com' };
   const auth = { mode: 'hybrid', async identify(req: any) {
     const who = String(req.headers.authorization ?? '').slice(7);
-    return people[who] ? { learnerId: `id-${who}`, email: people[who], signedIn: true } : { learnerId: 'anon', email: null, signedIn: false };
+    return people[who] ? { learnerId: `id-${who}`, email: people[who], signedIn: true, aal: who === 'boss2' ? 'aal2' : 'aal1' } : { learnerId: 'anon', email: null, signedIn: false };
   } };
   const app = createApp({ store, tutorials, watch, admin, extras: new VideoExtrasService(store), auth, publicDir: join(root, 'web'),
     config: { supabaseUrl: null, supabaseAnonKey: null, aiDescription: 'off', liveSearch: false, storeKind: 'memory', instructorKey: null, editLocked: true, allowSeed: true, siteUrl: 'https://loopnlogic.com', ...config } } as any);
@@ -68,9 +68,9 @@ test('request limits: coupon guessing is cut off per IP, and security headers ar
   const { app, call } = await server();
   try {
     const statuses: number[] = [];
-    for (let i = 0; i < 22; i++) statuses.push((await call('POST', '/api/coupons/check', undefined, { code: `GUESS${i}` }, { 'cf-connecting-ip': '203.0.113.7' })).status);
+    for (let i = 0; i < 22; i++) statuses.push((await call('POST', '/api/coupons/check', undefined, { code: `GUESS${i}` }, { 'x-forwarded-for': `spoof-${i}, 203.0.113.7` })).status);
     assert.equal(statuses.filter((s) => s === 429).length, 2, 'the 21st and 22nd attempts are refused');
-    assert.notEqual((await call('POST', '/api/coupons/check', undefined, { code: 'X' }, { 'cf-connecting-ip': '203.0.113.8' })).status, 429, 'another IP is not affected');
+    assert.notEqual((await call('POST', '/api/coupons/check', undefined, { code: 'X' }, { 'x-forwarded-for': '203.0.113.8' })).status, 429, 'another IP is not affected');
     const page = await call('GET', '/privacy.html');
     assert.equal(page.headers.get('x-frame-options'), 'DENY');
     assert.match(page.headers.get('strict-transport-security') ?? '', /max-age=/);
@@ -80,7 +80,14 @@ test('request limits: coupon guessing is cut off per IP, and security headers ar
   const rl = new RateLimiter(() => 0);
   assert.equal(rl.take('k', 1, 1000), true);
   assert.equal(rl.take('k', 1, 1000), false);
-  assert.equal(clientIp({ headers: { 'x-forwarded-for': '198.51.100.4, 10.0.0.1' }, socket: {} } as any), '198.51.100.4');
+  // Only the address added by our own proxy counts: a visitor can put anything before it.
+  const req = (headers: Record<string, string>) => ({ headers, socket: { remoteAddress: '10.0.0.9' } }) as any;
+  assert.equal(clientIp(req({ 'x-forwarded-for': 'fake-1, 198.51.100.4' })), '198.51.100.4', 'Render: rightmost entry');
+  assert.equal(clientIp(req({ 'x-forwarded-for': 'fake-1, 203.0.113.7, 10.0.0.1' }), { hops: 2 }), '203.0.113.7', 'two proxies');
+  assert.equal(clientIp(req({ 'x-forwarded-for': 'fake-1, 198.51.100.4' }), { hops: 0 }), '10.0.0.9', 'no proxy: socket address');
+  assert.equal(clientIp(req({ 'cf-connecting-ip': '1.2.3.4', 'x-forwarded-for': '198.51.100.4' })), '198.51.100.4', 'cf-connecting-ip is ignored unless Cloudflare is trusted');
+  assert.equal(clientIp(req({ 'cf-connecting-ip': '1.2.3.4', 'x-forwarded-for': '198.51.100.4' }), { trustCloudflare: true }), '1.2.3.4');
+  assert.equal(clientIp(req({})), '10.0.0.9');
 });
 
 test('AI allowance survives a restart, and guests clearing cookies still share one allowance per network', async () => {
@@ -132,4 +139,46 @@ test('a simplified section is written again when the lesson text changes', async
   assert.equal(after.cached, false, 'the old version is not served for the edited lesson');
   assert.match(after.text!, /two/);
   assert.equal(calls, 2);
+});
+
+test('rate limits use the real visitor IP: a faked x-forwarded-for does not get a fresh allowance', async () => {
+  const { app, call } = await server();
+  try {
+    const codes: number[] = [];
+    for (let i = 0; i < 22; i++) codes.push((await call('POST', '/api/coupons/check', undefined, { code: 'GUESS' + i }, { 'x-forwarded-for': `198.51.100.${i}, 203.0.113.50` })).status);
+    assert.ok(codes.slice(0, 20).every((c) => c !== 429), 'the first 20 guesses are allowed');
+    assert.equal(codes[21], 429, 'changing the faked IP each time does not reset the limit');
+  } finally { app.close(); }
+  const rl = new RateLimiter(() => 0);
+  for (let i = 0; i < 3; i++) rl.take('bad', 3, 1000);
+  assert.equal(rl.blocked('bad', 3), true);
+  assert.equal(rl.blocked('other', 3), false);
+});
+
+test('wrong instructor keys are limited, and the right key is refused while locked out', async () => {
+  const { app, call } = await server({ instructorKey: 'correct-horse-battery-staple', editLocked: false });
+  try {
+    assert.equal((await call('GET', '/api/instructor/video-extras', undefined, undefined, { 'x-instructor-key': 'correct-horse-battery-staple' })).status, 200);
+    for (let i = 0; i < 10; i++) assert.equal((await call('GET', '/api/instructor/video-extras', undefined, undefined, { 'x-instructor-key': `guess-${i}` })).status, 403);
+    const locked = await call('GET', '/api/instructor/video-extras', undefined, undefined, { 'x-instructor-key': 'correct-horse-battery-staple' });
+    assert.equal(locked.status, 429);
+    assert.equal(locked.headers.get('retry-after'), '900');
+    assert.equal((await call('GET', '/api/instructor/video-extras', 'teach')).status, 200, 'signed-in instructors are not affected');
+  } finally { app.close(); }
+});
+
+test('ADMIN_REQUIRE_MFA: admin pages need a two-step sign-in; other pages do not', async () => {
+  const off = await server();
+  try { assert.equal((await off.call('GET', '/api/admin/me', 'boss')).status, 200, 'off by default'); } finally { off.app.close(); }
+  const { app, call } = await server({ adminRequireMfa: true });
+  try {
+    const r = await call('GET', '/api/admin/me', 'boss');
+    assert.equal(r.status, 403);
+    assert.equal((await r.json()).error.code, 'mfa_required');
+    const ok = await call('GET', '/api/admin/me', 'boss2');
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.json()).config.mfaRequired, true);
+    assert.equal((await call('GET', '/api/instructor/video-extras', 'teach')).status, 200, 'instructor pages are unchanged');
+    assert.equal((await call('GET', '/api/me', 'boss')).status, 200, 'learner pages are unchanged');
+  } finally { app.close(); }
 });
