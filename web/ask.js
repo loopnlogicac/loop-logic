@@ -54,11 +54,24 @@ const chips = el('div', { class: 'ask-chips' });
 const selBtn = el('button', { class: 'ask-sel', type: 'button', hidden: true });
 document.body.append(fab, panel, selBtn);
 
+// Phones: the button tucks away while you scroll down (it would cover prices and buttons) and comes back
+// as soon as you scroll up or reach the end of the page.
+let lastY = scrollY;
+addEventListener('scroll', () => {
+  const y = scrollY;
+  const phone = matchMedia('(max-width: 760px)').matches;
+  const atEnd = innerHeight + y >= document.documentElement.scrollHeight - 40;
+  if (!phone || y < 120 || atEnd || y < lastY - 6) fab.classList.remove('tucked');
+  else if (y > lastY + 6) fab.classList.add('tucked');
+  if (Math.abs(y - lastY) > 6) lastY = y;
+}, { passive: true });
+
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
 
 function chrome() {
   const L = t();
-  fab.textContent = `✨ ${L.open}`;
+  fab.replaceChildren(el('span', { class: 'ask-ico', 'aria-hidden': 'true', text: '✨' }), el('span', { class: 'ask-lbl', text: L.open }));
+  fab.setAttribute('aria-label', L.open);
   selBtn.textContent = L.askSel;
   input.placeholder = L.placeholder;
   input.setAttribute('aria-label', L.placeholder);
