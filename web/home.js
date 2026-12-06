@@ -26,7 +26,7 @@ const T = {
     faqH: 'Questions students ask',
     faq: [['Is everything free?', 'Tutorials, labs, quizzes and all free video courses are free. Premium courses are sold one subject at a time: each has a few free demo videos, and buying it unlocks the rest.'], ['Can I learn in Bangla?', 'Yes. Switch with EN · বাংলা at the top. Videos are in Bangla, and more tutorials get full Bangla text every week.'], ['Do I need an account?', 'No. Sign in with Google only if you want your progress on every device.']],
     footP: 'Answers come only from reviewed notes and approved websites.',
-    foot: [['/learn.html', 'Tutorials'], ['/courses.html', 'Video courses'], ['/blog.html', 'Blog'], ['/practice.html', 'Practice'], ['/pricing.html', 'Pricing'], ['/instructor.html', 'For instructors'], ['/privacy.html', 'Privacy'], ['/terms.html', 'Terms']],
+    foot: [['/learn.html', 'Tutorials'], ['/courses.html', 'Video courses'], ['/blog.html', 'Blog'], ['/practice.html', 'Practice'], ['/paid-courses.html', 'Premium courses'], ['/instructor.html', 'For instructors'], ['/privacy.html', 'Privacy'], ['/terms.html', 'Terms']],
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা',
@@ -48,7 +48,7 @@ const T = {
     faqH: 'শিক্ষার্থীরা যা জানতে চায়',
     faq: [['সব কি ফ্রি?', 'টিউটোরিয়াল, ল্যাব, কুইজ আর সব ফ্রি ভিডিও কোর্স ফ্রি। প্রিমিয়াম কোর্স বিক্রি হয় বিষয় ধরে, একটা একটা করে: প্রতিটিতে কয়েকটা ফ্রি ডেমো ভিডিও থাকে, কিনলে বাকিগুলো খুলে যায়।'], ['বাংলায় কি শেখা যায়?', 'হ্যাঁ। উপরের EN · বাংলা দিয়ে বদলাও। ভিডিও বাংলায়, আর প্রতি সপ্তাহে আরও টিউটোরিয়াল পুরো বাংলায় আসছে।'], ['অ্যাকাউন্ট কি লাগবে?', 'না। সব ডিভাইসে অগ্রগতি রাখতে চাইলে Google দিয়ে সাইন ইন করো।']],
     footP: 'উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে।',
-    foot: [['/learn.html', 'টিউটোরিয়াল'], ['/courses.html', 'ভিডিও কোর্স'], ['/blog.html', 'ব্লগ'], ['/practice.html', 'অনুশীলন'], ['/pricing.html', 'মূল্য'], ['/instructor.html', 'শিক্ষকদের জন্য'], ['/privacy.html', 'গোপনীয়তা'], ['/terms.html', 'শর্তাবলি']],
+    foot: [['/learn.html', 'টিউটোরিয়াল'], ['/courses.html', 'ভিডিও কোর্স'], ['/blog.html', 'ব্লগ'], ['/practice.html', 'অনুশীলন'], ['/paid-courses.html', 'প্রিমিয়াম কোর্স'], ['/instructor.html', 'শিক্ষকদের জন্য'], ['/privacy.html', 'গোপনীয়তা'], ['/terms.html', 'শর্তাবলি']],
   },
 };
 const t = () => T[getLang()];

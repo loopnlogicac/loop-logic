@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { navLinks, activeEntry, PREMIUM } from '../web/nav-links.js';
 import { hubTabList } from '../src/app/admin.ts';
@@ -52,15 +52,17 @@ test('homepage hub tabs: the old Exam prep tab id becomes Premium', () => {
 });
 
 test('one name for paid: no page a student sees still sells "Pro" or a waitlist for it', () => {
-  for (const f of ['home.js', 'pricing.js', 'common.js', 'paid-courses.js', 'terms.html', 'privacy.html']) {
+  for (const f of ['home.js', 'common.js', 'paid-courses.js', 'terms.html', 'privacy.html']) {
     const src = readFileSync(join(root, 'web', f), 'utf8');
     assert.doesNotMatch(src, /\bGo Pro\b|\bPro\b|প্রো নাও|প্রো দেখো/, f);
   }
   const home = readFileSync(join(root, 'web', 'home.js'), 'utf8');
   assert.match(home, /href: '\/paid-courses\.html', text: L\.explorePro/, 'the hero\'s second button opens the Premium courses');
-  const pricing = readFileSync(join(root, 'web', 'pricing.js'), 'utf8');
-  assert.match(pricing, /per subject, paid once/, 'Premium is bought one subject at a time');
-  assert.match(pricing, /'Videos of a Premium subject', 'Free demo videos', 'All videos'/, 'free demo videos before buying, every video after');
+  assert.ok(!existsSync(join(root, 'web', 'pricing.html')), 'no plan page: each Premium subject has its own price');
+  const premium = readFileSync(join(root, 'web', 'paid-courses.js'), 'utf8');
+  assert.match(premium, /Each Premium course is one subject, bought on its own/);
+  assert.match(premium, /Can I try a subject first\?/, 'the questions from the old pricing page live on the Premium page');
+  assert.match(premium, /id: 'waitlist'/, 'and so does the email form that old #waitlist links point to');
 });
 
 test('one paid-course rule: Free, the price, or Premium when a paid course has no price', () => {

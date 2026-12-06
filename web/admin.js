@@ -646,7 +646,7 @@ async function adPage(id) {
   setTitle(isNew ? 'New ad banner' : `Edit: ${a.name}`, 'Change the words and the pages; the spots are built in');
   const pages = new Set(a.pages);
   const groups = [
-    ['Main pages', [['*', 'Every page'], ['home', 'Homepage'], ['pricing', 'Pricing'], ['dashboard', 'Dashboard'], ['blog', 'Blog']]],
+    ['Main pages', [['*', 'Every page'], ['home', 'Homepage'], ['paid-courses', 'Premium courses'], ['dashboard', 'Dashboard'], ['blog', 'Blog']]],
     ['Tutorials', [['learn', 'All tutorials'], ...tut.tracks.filter((x) => x.delivered).map((x) => [`learn/${x.id}`, x.title])]],
     ['Video courses', [['course', 'All video courses'], ...[...courses.builtIn.map((c) => [c.id, c.title]), ...courses.added.map((c) => [c.id, c.title.en])].map(([cid, title]) => [`course/${cid}`, title])]],
     ['Labs', [['labs', 'All lab pages']]],

@@ -87,7 +87,7 @@ function render() {
     go.onclick = async () => { go.disabled = true; try { await api('POST', `/api/buy/${encodeURIComponent(c.id)}`, { coupon: state.quote.coupon.code }); await load(); } catch (e) { toast(e.message); go.disabled = false; } };
     right = el('div', { class: 'buy-card' }, el('p', { class: 'buy-ok', text: L.freeNote }), go);
   } else if (!d.methods.length) {
-    right = el('div', { class: 'buy-card' }, el('p', { class: 'buy-note', text: L.noMethods }), el('a', { class: 'btn primary', href: `/pricing.html#waitlist`, text: L.waitlist }));
+    right = el('div', { class: 'buy-card' }, el('p', { class: 'buy-note', text: L.noMethods }), el('a', { class: 'btn primary', href: '/paid-courses.html#waitlist', text: L.waitlist }));
   } else {
     state.method ??= d.methods[0].id;
     const m = d.methods.find((x) => x.id === state.method) ?? d.methods[0];

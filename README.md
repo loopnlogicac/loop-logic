@@ -50,11 +50,11 @@ Pages (all in English and Bangla, desktop and mobile):
 | `/project-lab.html` | Project Lab: 6 guided internship projects (scripted simulations with role-based messages and planted traps; the SQL project is free; `/office.html` forwards here) and 30 course projects (3 per subject: Core, Intermediate, Advanced; one free per subject). Learners upload files or a .zip and get automatic checks plus an AI review with fixes for both result and UI (`PROJECT_REVIEWS_DAILY`, default 6 a day) |
 | `/virtual-office.html` | Virtual Office: a simulated first day at a software company (team chat, mail, a code editor with an AI assistant that is sometimes wrong, a real ticket). Different from Project Lab: open-ended and conversational, not a guided project |
 | `/learn.html` · `/learn.html?track=…&topic=…` | Written tutorials (C, Data Structures, Algorithms, OOP Java, Python, DBMS, Compiler Design, Machine Learning) with runnable examples, quizzes and labs |
-| `/paid-courses.html` · `/buy.html?course=…` | Premium courses with an outline and free samples; checkout with bKash or Nagad (an admin checks each payment) |
+| `/paid-courses.html` · `/buy.html?course=…` | Premium courses, one subject each with its own price, outline and free demo videos (every other video stays locked until bought); questions before buying and an email form for new subjects; checkout with bKash or Nagad (an admin checks each payment) |
 | `/watch.html?course=…&v=…` | The in-site video player with progress, materials and quizzes |
 | `/interview.html` | ML interview and exam practice: 150 questions (120 multiple-choice, 30 explain-it) in English and Bangla; practise by topic, a 20-minute mock exam, model answers. 36 free; the full bank comes with a premium course that includes it |
 | `/certificate.html?code=…` | A certificate of completion, and the public page to check one by its code |
-| `/pricing.html` · `/blog.html` · `/library.html` · `/search.html` · `/sources.html` | Free and Premium (what a Premium course adds), blog, the old library sample page (not linked any more), site search, and the list of sources the AI may answer from |
+| `/blog.html` · `/library.html` · `/search.html` · `/sources.html` | Blog, the old library sample page (not linked any more), site search, and the list of sources the AI may answer from. `/pricing.html` now redirects to `/paid-courses.html` (each Premium subject has its own price) |
 | `/privacy.html` · `/terms.html` | Privacy policy and terms |
 | `/avada-kedavra` | The admin site (not linked publicly; every admin request is checked on the server) |
 | `/profile.html` | Settings, everything the platform learned (with reasons), data download and reset |

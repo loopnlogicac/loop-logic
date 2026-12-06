@@ -454,7 +454,7 @@ export function errorBox(target, message, retry) {
 
 // ── announcement bar, page key and ad spots (all set from the admin site) ──
 
-/** Which page this is, for page-specific ads: "home", "learn/<track>/<topic>", "course/<id>", "pricing"… */
+/** Which page this is, for page-specific ads: "home", "learn/<track>/<topic>", "course/<id>", "paid-courses"… */
 export function pageKey() {
   const p = location.pathname.replace(/\/+$/, '') || '/';
   const q = new URLSearchParams(location.search);
