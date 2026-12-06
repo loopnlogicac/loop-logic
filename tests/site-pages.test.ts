@@ -65,6 +65,18 @@ test('one name for paid: no page a student sees still sells "Pro" or a waitlist 
   assert.match(premium, /id: 'waitlist'/, 'and so does the email form that old #waitlist links point to');
 });
 
+test('phones: one header row, Premium and language in the menu, Ask AI as a round button that tucks away', () => {
+  const css = readFileSync(join(root, 'web', 'styles.css'), 'utf8');
+  assert.match(css, /\.top \.top-actions > #lang, \.top \.top-actions > \.btn-pro \{ display: none; \}/, 'language chip and gold button leave the phone header row');
+  assert.match(css, /\.nav \.nav-extra \{ display: none; \}/, 'their menu copies stay hidden on wide screens');
+  const common = readFileSync(join(root, 'web', 'common.js'), 'utf8');
+  assert.match(common, /class: `btn-pro nav-extra nav-premium/);
+  assert.match(common, /class: 'nav-extra nav-lang'/);
+  const ask = readFileSync(join(root, 'web', 'ask.js'), 'utf8');
+  assert.match(ask, /classList\.add\('tucked'\)/);
+  assert.match(readFileSync(join(root, 'web', 'ask.css'), 'utf8'), /\.ask-fab \.ask-lbl \{ position: absolute; width: 1px;/, 'the label stays for screen readers');
+});
+
 test('one paid-course rule: Free, the price, or Premium when a paid course has no price', () => {
   assert.deepEqual(courseAccess({ access: 'free' }), { paid: false, price: null, label: 'Free' });
   assert.equal(courseAccess({ access: 'free' }, 'bn').label, 'ফ্রি');

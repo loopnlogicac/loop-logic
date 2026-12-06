@@ -267,8 +267,13 @@ function drawNavLinks() {
   nav.setAttribute('aria-label', bn ? 'প্রধান মেনু' : 'Main');
   const entries = navLinks({ signedIn: Boolean(currentUser()), authMode: navAuthMode, lang: bn ? 'bn' : 'en' });
   const on = activeEntry(entries, navActive);
-  nav.replaceChildren(...entries.map((e) => (e.items ? navGroup(e, on === e.id)
-    : el('a', { href: e.href, class: e.id === on ? 'active' : '', 'aria-current': e.id === on ? 'page' : null, text: e.label }))));
+  // Phones: the header keeps one row (logo, search, account, ☰), so Premium and the language switch live in the menu.
+  const lang = document.getElementById('lang');
+  nav.replaceChildren(
+    el('a', { class: `btn-pro nav-extra nav-premium${navActive === PREMIUM.id ? ' active' : ''}`, href: PREMIUM.href, 'aria-current': navActive === PREMIUM.id ? 'page' : null, text: bn ? PREMIUM.bn : PREMIUM.en }),
+    ...entries.map((e) => (e.items ? navGroup(e, on === e.id)
+      : el('a', { href: e.href, class: e.id === on ? 'active' : '', 'aria-current': e.id === on ? 'page' : null, text: e.label }))),
+    lang ? el('button', { type: 'button', class: 'nav-extra nav-lang', lang: bn ? 'en' : 'bn', text: bn ? 'Switch to English' : 'বাংলায় দেখো', onclick: () => lang.click() }) : null);
   const toggle = document.querySelector('.top .nav-toggle');
   if (toggle) toggle.setAttribute('aria-label', bn ? 'মেনু' : 'Menu');
 }
@@ -494,7 +499,7 @@ async function mountAnnouncement(active) {
   const close = el('button', { type: 'button', class: 'promo-x', 'aria-label': bn ? 'ঘোষণা বন্ধ করো' : 'Close announcement', onclick: () => { store.set('ll_ann_closed', a.version); bar.remove(); } });
   close.innerHTML = X_ICON;
   const bar = el('div', { id: 'promo-bar', class: 'promo', role: 'region', 'aria-label': bn ? 'ঘোষণা' : 'Announcement' },
-    el('span', { class: 'promo-new', text: bn ? 'নতুন' : 'NEW' }), el('span', { text }), a.href && a.linkText ? el('a', { href: a.href, text: a.linkText }) : null, close);
+    el('span', { class: 'promo-new', text: bn ? 'নতুন' : 'NEW' }), el('span', { class: 'promo-msg' }, text, a.href && a.linkText ? el('a', { href: a.href, text: a.linkText }) : null), close);
   const old = document.getElementById('promo');
   if (old) old.replaceChildren(bar); else document.body.prepend(bar);
 }

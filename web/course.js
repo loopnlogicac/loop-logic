@@ -114,6 +114,7 @@ function priceLine(c, L) {
     c.percentOff ? el('span', { class: 'save-badge', text: L.off(num(c.percentOff)) }) : null);
 }
 
+let buyBarWatch = null;
 function renderPaid(c, v, L, pending, nodes) {
   const owned = v.course.owned;
   const buyHref = `/buy.html?course=${enc(c.id)}`;
@@ -143,12 +144,22 @@ function renderPaid(c, v, L, pending, nodes) {
     : el('div', { class: 'card empty no-videos', id: 'videos' }, el('h2', { text: L.noVideosH }), el('p', { text: L.noVideosP }));
   nodes.push(el('div', { class: 'premium-layout' }, el('div', { style: 'display:grid;gap:24px;min-width:0' }, outlineCard(o, L), videos), panel));
   document.body.classList.toggle('has-buy-bar', !owned && !pending);
+  document.body.classList.remove('buy-bar-on');
   document.querySelector('.buy-bar')?.remove();
+  buyBarWatch?.disconnect();
   if (!owned && !pending) {
-    document.body.append(el('div', { class: 'buy-bar' },
+    const bar = el('div', { class: 'buy-bar' },
       el('div', {}, el('div', { class: 'price-line' }, el('span', { class: 'price-now', text: c.price }), c.listPrice ? el('span', { class: 'price-was', text: c.listPrice }) : null),
         c.percentOff ? el('span', { class: 'save-badge', text: L.off(num(c.percentOff)) }) : null),
-      el('a', { class: 'btn enroll small', href: buyHref }, L.enrollShort, el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }))));
+      el('a', { class: 'btn enroll small', href: buyHref }, L.enrollShort, el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' })));
+    document.body.append(bar);
+    // The bar repeats the panel's Enroll button, so it shows only while that button is off screen (phones put the panel first).
+    const show = (on) => { bar.classList.toggle('off', !on); bar.inert = !on; document.body.classList.toggle('buy-bar-on', on); };
+    if ('IntersectionObserver' in window) {
+      show(false);
+      buyBarWatch = new IntersectionObserver(([e]) => show(!e.isIntersecting));
+      buyBarWatch.observe(cta);
+    } else show(true);
   }
   main.replaceChildren(...nodes);
 }
