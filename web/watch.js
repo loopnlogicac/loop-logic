@@ -93,7 +93,7 @@ function render() {
         : el('li', {},
         el('a', { href: watchUrl(i.id), 'data-v': i.id, onclick: go, 'aria-current': cur && i.id === cur.id && !i.repeat ? 'true' : null },
           el('span', { class: `tick ${i.watched ? 'on' : ''}`, 'aria-label': i.watched ? 'watched' : null, text: i.watched ? '✓' : num(i.n) }),
-          el('span', {}, i.title, i.sample ? el('span', { class: 'by sample', text: bn ? 'ফ্রি নমুনা' : 'Free sample' }) : null, i.by ? el('span', { class: 'by', text: L.by(i.by) }) : null, i.repeat ? el('span', { class: 'by', style: 'color:var(--muted)', text: L.repeat }) : null,
+          el('span', {}, i.title, i.sample ? el('span', { class: 'by sample', text: bn ? 'ফ্রি ডেমো' : 'Free demo' }) : null, i.by ? el('span', { class: 'by', text: L.by(i.by) }) : null, i.repeat ? el('span', { class: 'by', style: 'color:var(--muted)', text: L.repeat }) : null,
             i.materials || i.quiz ? el('span', { class: 'marks', text: [i.materials ? `📎 ${num(i.materials)}` : null, i.quiz ? `📝 ${L.quizMark}` : null].filter(Boolean).join('  ') }) : null),
           el('span', { class: 'dur', text: i.duration })))))));
   }

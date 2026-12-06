@@ -63,7 +63,7 @@ async function render() {
   const shortId = String(me.learnerId ?? 'guest').replace(/[^a-z0-9]/gi, '').slice(-6) || 'guest';
 
   main.replaceChildren(
-    el('div', { class: 'lib-banner' }, el('span', {}, el('strong', { text: 'PRO · ' }), L.banner), el('a', { class: 'btn-pro', href: '/pricing.html#waitlist', text: L.join })),
+    el('div', { class: 'lib-banner' }, el('span', {}, el('strong', { text: 'PRO · ' }), L.banner), el('a', { class: 'btn-pro', href: '/paid-courses.html#waitlist', text: L.join })),
     el('div', { class: 'lib-head' },
       el('div', {}, el('p', { text: L.hello }), el('h1', { text: L.h1 })),
       el('div', { class: 'lib-stats' }, ...L.stats.map(([a, b]) => el('div', {}, el('strong', { text: a }), el('span', { text: b }))))),
@@ -95,10 +95,10 @@ async function render() {
       el('div', { class: 'lib-sec-head' }, el('h2', { id: 'up-title', style: 'margin:0;font-size:20px', text: L.upH }), el('span', { class: 'pill', text: L.upTag })),
       el('div', { class: 'drop', text: L.upDrop }), el('p', { class: 'small muted', style: 'margin:0', text: L.upNote })),
     el('section', { class: 'lib-sec', 'aria-labelledby': 'sem-title' },
-      el('div', { class: 'lib-sec-head' }, el('h2', { id: 'sem-title', text: L.semester }), el('a', { href: '/pricing.html', text: L.pass })),
+      el('div', { class: 'lib-sec-head' }, el('h2', { id: 'sem-title', text: L.semester }), el('a', { href: '/paid-courses.html', text: L.pass })),
       el('div', { class: 'lib-grid' }, ...L.locked.map(([code, title, meta]) => el('div', { class: 'lib-locked' },
         el('span', { class: 'row' }, el('span', { class: 'code', text: code }), el('span', { 'aria-hidden': 'true', text: '🔒' })),
-        el('strong', { text: title }), el('span', { class: 'meta', text: meta }), el('a', { class: 'btn-pro', href: '/pricing.html#waitlist', text: L.unlock }))))));
+        el('strong', { text: title }), el('span', { class: 'meta', text: meta }), el('a', { class: 'btn-pro', href: '/paid-courses.html#waitlist', text: L.unlock }))))));
 }
-mountNav('pricing', render);
+mountNav('', render);
 render();

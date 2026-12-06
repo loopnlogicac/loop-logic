@@ -154,6 +154,9 @@ test('Project Lab unlocks for staff and for students who bought a course that in
     const old = await fetch(`${base}/office.html?p=sales-report`, { redirect: 'manual' });
     assert.equal(old.status, 301);
     assert.equal(old.headers.get('location'), '/project-lab.html?p=sales-report');
+    const pricing = await fetch(`${base}/pricing.html`, { redirect: 'manual' });
+    assert.equal(pricing.status, 301, 'the old pricing page moved');
+    assert.equal(pricing.headers.get('location'), '/paid-courses.html');
     assert.equal((await get('/api/office/cgpa-portal')).status, 404);
   } finally { app.close(); }
 });

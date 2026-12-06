@@ -196,6 +196,6 @@ async function load() {
 }
 
 window.addEventListener('ll-auth', () => load());
-mountNav('', load);
+mountNav('interview', load);
 applyI18n(t());
 load();

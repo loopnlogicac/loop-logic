@@ -681,9 +681,11 @@ export function createApp(d: AppDeps) {
       res.writeHead(200, { 'content-type': pathname === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
       return res.end(req.method === 'HEAD' ? undefined : text);
     }
-    if (pathname === '/office.html') {
-      // The page was renamed from Virtual Office to Project Lab.
-      res.writeHead(301, { location: `/project-lab.html${query.size ? `?${query}` : ''}`, 'cache-control': 'public, max-age=3600' });
+    // Pages that moved: /office.html was renamed Project Lab; the pricing page was folded into Premium courses
+    // (each Premium subject has its own price). A #waitlist link keeps its fragment across the redirect.
+    const moved = pathname === '/office.html' ? '/project-lab.html' : pathname === '/pricing.html' ? '/paid-courses.html' : null;
+    if (moved) {
+      res.writeHead(301, { location: `${moved}${query.size ? `?${query}` : ''}`, 'cache-control': 'public, max-age=3600' });
       return res.end();
     }
     const rel = pathname === '/' ? '/index.html' : pathname === ADMIN_PATH ? `${ADMIN_PATH}.html` : pathname;

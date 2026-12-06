@@ -835,12 +835,11 @@ export class AdminService {
     const a = this.announcementAdmin() as Json;
     return {
       announcement: a?.on ? { text: (lang === 'bn' && a.text.bn) || a.text.en, linkText: (lang === 'bn' && a.linkText?.bn) || a.linkText?.en || null, href: a.href, everyPage: a.everyPage, version: a.version } : null,
-      hubTabs: (this.settings().hubTabs ?? ['tutorials', 'courses', 'labs', 'exam']) as string[],
+      hubTabs: hubTabList(this.settings().hubTabs)?.length ? hubTabList(this.settings().hubTabs)! : ['tutorials', 'courses', 'labs', 'premium'],
     };
   }
   async saveHubTabs(actor: string, tabs: unknown) {
-    const allowed = ['tutorials', 'courses', 'labs', 'exam'];
-    const list = (Array.isArray(tabs) ? tabs : []).filter((t): t is string => allowed.includes(t as string)).filter((t, i, a) => a.indexOf(t) === i);
+    const list = hubTabList(tabs) ?? [];
     if (!list.length) throw bad('Keep at least one tab.');
     await this.put('site', 'settings', { ...this.settings(), hubTabs: list });
     await this.audit(actor, 'hub.tabs', 'homepage', { tabs: list });
@@ -907,4 +906,11 @@ export class AdminService {
   }
   async auditLog() { return { entries: await this.store.listAudit(300) }; }
   config() { return { youtubeKey: Boolean(this.opts.youtubeKey), adminEmails: this.opts.adminEmails.length, store: this.store.kind }; }
+}
+
+/** Homepage hub tabs: known ids only, no repeats. 'exam' is the old id of the Premium tab (saved by earlier versions). */
+export function hubTabList(tabs: unknown): string[] | null {
+  if (!Array.isArray(tabs)) return null;
+  const allowed = ['tutorials', 'courses', 'labs', 'premium'];
+  return tabs.map((t) => (t === 'exam' ? 'premium' : t)).filter((t): t is string => allowed.includes(t as string)).filter((t, i, a) => a.indexOf(t) === i);
 }
