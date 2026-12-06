@@ -608,7 +608,7 @@ async function couponsPage() {
       row(field('Code', codeInput), make),
       row(field('Discount', select(c.kind, [['percent', 'Percent'], ['fixed', 'Fixed amount (৳)']], (v) => { c.kind = v; })), field('Value', input(c.value, (v) => { c.value = Number(v); }, { type: 'number', min: '1' }))),
       field('Applies to', select(c.appliesTo, targets, (v) => { c.appliesTo = v; })),
-      row(field('Total uses (0 = no limit)', input(c.maxUses, (v) => { c.maxUses = Number(v); }, { type: 'number', min: '0' })), field('Per person', input(c.perPerson, (v) => { c.perPerson = Number(v); }, { type: 'number', min: '1' }))),
+      row(field('Total uses (0 = no limit; needed for 100% codes)', input(c.maxUses, (v) => { c.maxUses = Number(v); }, { type: 'number', min: '0' })), field('Per person', input(c.perPerson, (v) => { c.perPerson = Number(v); }, { type: 'number', min: '1' }))),
       row(field('Starts', input('', (v) => { c.start = v; }, { type: 'date' })), field('Ends', input('', (v) => { c.end = v; }, { type: 'date' }))),
       check('Only for university email addresses (.edu.bd)', false, (on) => { c.eduOnly = on; }),
       check('Only for people on the waitlist', false, (on) => { c.waitlistOnly = on; }),

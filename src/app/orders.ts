@@ -60,8 +60,14 @@ export class OrderService {
     const mine = await this.orders((o) => o.learnerId === learnerId && o.status !== 'rejected' && o.status !== 'cancelled');
     if (mine.filter((o) => o.coupon === code).length >= (coupon.perPerson || 1)) return no('You have already used this code.');
     if (coupon.firstOnly && mine.some((o) => o.status === 'approved')) return no('This code is for a first purchase only.');
+    // Total uses count payments still waiting to be checked too, so a limited code cannot be over-used.
+    if (coupon.maxUses) {
+      const inUse = await this.orders((o) => o.coupon === code && o.status === 'pending');
+      if ((coupon.used ?? 0) + inUse.length >= coupon.maxUses) return no('This code has been used up.');
+    }
     if (coupon.waitlistOnly && !(await this.store.listWaitlist(5000)).some((w) => w.email === (email ?? '').toLowerCase())) return no('This code is for people on the Pro waitlist.');
     const discount = check.kind === 'percent' ? Math.round((price * check.value) / 100) : Math.min(price, check.value);
+    if (discount >= price && price > 0 && !coupon.maxUses) return no('This code has no use limit, so it cannot make a course free. Ask us for a new code.');
     return { price, discount, total: Math.max(0, price - discount), coupon: { code, ok: true, kind: check.kind, value: check.value } };
   }
 

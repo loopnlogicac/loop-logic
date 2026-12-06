@@ -76,6 +76,13 @@ test('request limits: coupon guessing is cut off per IP, and security headers ar
     assert.match(page.headers.get('strict-transport-security') ?? '', /max-age=/);
     assert.match(page.headers.get('content-security-policy') ?? '', /script-src 'self'/);
     assert.match(page.headers.get('permissions-policy') ?? '', /camera=\(\)/);
+    const csp = page.headers.get('content-security-policy') ?? '';
+    assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/, 'no inline scripts or style attributes');
+    assert.match(csp, /object-src 'none'/);
+    assert.match(csp, /upgrade-insecure-requests/);
+    const adminPage = await call('GET', '/avada-kedavra');
+    assert.match(adminPage.headers.get('x-robots-tag') ?? '', /noindex/);
+    assert.equal(adminPage.headers.get('cache-control'), 'no-store');
   } finally { app.close(); }
   const rl = new RateLimiter(() => 0);
   assert.equal(rl.take('k', 1, 1000), true);
@@ -180,5 +187,29 @@ test('ADMIN_REQUIRE_MFA: admin pages need a two-step sign-in; other pages do not
     assert.equal((await ok.json()).config.mfaRequired, true);
     assert.equal((await call('GET', '/api/instructor/video-extras', 'teach')).status, 200, 'instructor pages are unchanged');
     assert.equal((await call('GET', '/api/me', 'boss')).status, 200, 'learner pages are unchanged');
+  } finally { app.close(); }
+});
+
+test('pages load only the site’s own scripts, with no inline scripts or style attributes', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  for (const f of readdirSync(join(root, 'web')).filter((x) => x.endsWith('.html'))) {
+    const html = readFileSync(join(root, 'web', f), 'utf8');
+    for (const tag of html.match(/<script\b[^>]*>/g) ?? []) assert.match(tag, /\ssrc="\/[^/]/, `${f}: ${tag} must load a file from this site`);
+    assert.doesNotMatch(html, /\sstyle="/, `${f}: no style="" attributes (the page rules block them)`);
+    assert.doesNotMatch(html, /<style\b/, `${f}: no <style> blocks`);
+  }
+  for (const f of readdirSync(join(root, 'web')).filter((x) => x.endsWith('.js'))) {
+    const js = readFileSync(join(root, 'web', f), 'utf8');
+    assert.doesNotMatch(js, /setAttribute\(\s*['"]style['"]|style="/, `${f}: set styles through element.style`);
+  }
+});
+
+test('files outside the web folder are never served, even with a similar name', async () => {
+  const { app, call } = await server();
+  try {
+    for (const p of ['/../package.json', '/%2e%2e/package.json', '/..%2fpackage.json', '/../web-secret/x.txt', '/../src/server/app.ts']) {
+      assert.equal((await call('GET', p)).status, 404, p);
+    }
+    assert.equal((await call('GET', '/privacy.html')).status, 200);
   } finally { app.close(); }
 });

@@ -726,8 +726,11 @@ export class AdminService {
     const value = int(body.value, 1, kind === 'percent' ? 100 : 1_000_000, 0);
     if (!value) throw bad(kind === 'percent' ? 'Enter a discount between 1 and 100 percent.' : 'Enter the discount in taka.');
     const appliesTo = str(body.appliesTo, 80) || 'all';
+    const maxUses = int(body.maxUses, 0, 1_000_000, 0);
+    // A code that makes a course free unlocks it with no payment to check, so it must have a limit.
+    if (kind === 'percent' && value === 100 && !maxUses) throw bad('A 100% code makes the course free. Set "Total uses" so it cannot be shared without limit.');
     const data = {
-      kind, value, appliesTo, maxUses: int(body.maxUses, 0, 1_000_000, 0), perPerson: int(body.perPerson, 1, 100, 1), start: isoOrNull(body.start), end: isoOrNull(body.end),
+      kind, value, appliesTo, maxUses, perPerson: int(body.perPerson, 1, 100, 1), start: isoOrNull(body.start), end: isoOrNull(body.end),
       waitlistOnly: bool(body.waitlistOnly), eduOnly: bool(body.eduOnly), firstOnly: bool(body.firstOnly), active: body.active !== false, used: prev?.data.used ?? 0,
       createdAt: prev?.data.createdAt ?? this.now().toISOString(),
     };
