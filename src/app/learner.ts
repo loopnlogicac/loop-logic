@@ -77,6 +77,7 @@ export class LearnerService {
       sessions: c.access === 'paid' ? c.outline?.facts.find((f) => /session/i.test(f.label))?.value ?? null : null,
       samples: c.access === 'paid' ? (c.sampleIds ?? []).length : null,
       tint: c.tint ?? null,
+      ...(c.access === 'paid' ? premiumFacts(c, lang) : {}),
     };
   }
 
@@ -247,4 +248,17 @@ export class LearnerService {
 
 function emptyProgress(lessonId: string) {
   return { lessonId, started: false, percent: 0, quizzesTotal: 0, quizzesCorrect: 0, helpRequests: 0, hasLab: false, labChecksTotal: 0, labChecksCorrect: 0, labDone: false, lastAt: null as string | null };
+}
+
+/** Premium card facts: section, next batch (only while it is still ahead), class days, launch-price end (only while it lasts) and instructor. */
+export function premiumFacts(c: Course, lang: Lang, now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  return {
+    group: c.group ?? 'other',
+    batchStart: c.batchStart && c.batchStart >= today ? c.batchStart : null,
+    batchDays: c.batchDays ? (lang === 'bn' && c.batchDays.bn) || c.batchDays.en || null : null,
+    offerEnds: c.offerEnds && c.offerEnds >= today ? c.offerEnds : null,
+    instructor: c.instructor ?? null,
+    instructorPhoto: c.instructorPhoto ?? null,
+  };
 }

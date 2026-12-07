@@ -1,9 +1,11 @@
-// Homepage (design: "platform-hub layout", Main artboard): a short hero, then one
-// "Platform overview" hub. Its tabs (Tutorials, Video courses, Labs, Exam prep) each
-// list their items A–Z on the left and preview the chosen one on the right.
-// Labs are chosen course by course. The top bar is the shared sticky header.
+// Homepage: a hero with a real lab screenshot; "What do you want to do?" (four goals); the
+// "Platform overview" hub, whose tabs (Tutorials, Video courses, Labs, and Premium if an admin
+// turns it on) list items A–Z on the left and preview the chosen one on the right; a strip of
+// Premium subjects; the Virtual Office with a real screenshot and the other career tools; FAQ.
 import { api, getLang, applyI18n, mountNav, el, num, getSite, fillAdSlots } from './common.js';
 import { courseAccess, paidCourses } from './course-access.js';
+import { iconKey, iconSvg } from './subject-icons.js';
+import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl } from './premium-ui.js';
 
 const T = {
   en: {
@@ -23,6 +25,19 @@ const T = {
     labsFor: 'Labs for this course', pickLab: 'Lab topics · pick one to preview', openLab: 'Open this lab', readLesson: 'Read the lesson', labsWay: 'Labs for this course are on the way', labsWayP: 'The written tutorial is ready to read now. When its labs are published, they will appear here, grouped by topic.', readTutorial: 'Read the tutorial',
     premiumTag: 'Premium course', outline: 'See the outline', enroll: 'Enroll now', allPremium: 'All Premium courses', noPremium: 'Premium courses are on the way. Everything else here is free.',
     play: 'Play', stepOf: 'Step 1 of many',
+    heroImg: 'An interactive Loop & Logic lab: quick sort, one step at a time, with the code and variables beside it', heroCap: 'Interactive lab · Quick sort',
+    goalsH: 'What do you want to do?',
+    goals: {
+      semester: ['Pass my semester', 'Written tutorials, free video courses and labs for every CSE subject.', [['/learn.html', 'Tutorials'], ['/courses.html', 'Video courses'], ['/paid-courses.html#g-cse', 'CSE core Premium']]],
+      career: ['Get an ML internship', 'Learn ML from zero, build a portfolio and practise the interview.', [['/paid-courses.html#g-career', 'AI and ML courses'], ['/interview.html', 'Interview prep'], ['/virtual-office.html', 'Virtual Office']]],
+      juniors: ['Start coding at school', 'Code Champs: four levels for Class 3 to 12, from Scratch to Olympiad.', [['/paid-courses.html#g-juniors', 'Code Champs levels']]],
+      research: ['Start doing research', 'From a research question to a paper, with experiments and statistics.', [['/paid-courses.html#g-research', 'Research courses']]],
+    },
+    premH: 'Premium subjects', premP: 'Pay only for the subject you need. Each one has free demo videos and ends with a certificate you can verify.', premAll: (n) => `All ${n} Premium courses →`, premOutline: 'See the outline',
+    officeKicker: 'Virtual Office · Beta', officeH: 'Your first day at a software company', officeP: 'Log in to an intern’s desktop and work a real ticket on an existing codebase.',
+    officeList: ['Team chat, mail, a ticket board and a wiki', 'Colleagues who are busy, on leave or disagree', 'An AI assistant that is sometimes wrong on purpose', 'A debrief built from what you actually did'],
+    officeGo: 'Start your first day', officeImg: 'The Virtual Office desktop: a mail inbox with the first ticket and the team chat',
+    tools: [['/project-lab.html', 'se', 'Project Lab', 'Build a real project for each subject and get it checked.'], ['/interview.html', 'ml', 'Interview prep', '150 ML interview questions and timed mock tests.'], ['/certificate.html', 'research', 'Verify a certificate', 'Employers can check any Loop & Logic certificate code.']],
     faqH: 'Questions students ask',
     faq: [['Is everything free?', 'Tutorials, labs, quizzes and all free video courses are free. Premium courses are sold one subject at a time: each has a few free demo videos, and buying it unlocks the rest.'], ['Can I learn in Bangla?', 'Yes. Switch with EN · বাংলা at the top. Videos are in Bangla, and more tutorials get full Bangla text every week.'], ['Do I need an account?', 'No. Sign in with Google only if you want your progress on every device.']],
     footP: 'Answers come only from reviewed notes and approved websites.',
@@ -45,6 +60,19 @@ const T = {
     labsFor: 'এই কোর্সের ল্যাব', pickLab: 'ল্যাবের টপিক · একটি বেছে নিয়ে দেখো', openLab: 'ল্যাবটি খোলো', readLesson: 'পাঠটি পড়ো', labsWay: 'এই কোর্সের ল্যাব আসছে', labsWayP: 'লিখিত টিউটোরিয়াল এখনই পড়া যায়। ল্যাব প্রকাশ হলে টপিক অনুযায়ী এখানে দেখা যাবে।', readTutorial: 'টিউটোরিয়াল পড়ো',
     premiumTag: 'প্রিমিয়াম কোর্স', outline: 'আউটলাইন দেখো', enroll: 'এখনই ভর্তি হও', allPremium: 'সব প্রিমিয়াম কোর্স', noPremium: 'প্রিমিয়াম কোর্স আসছে। এখানকার বাকি সবকিছু ফ্রি।',
     play: 'চালাও', stepOf: 'প্রথম ধাপ',
+    heroImg: 'লুপ অ্যান্ড লজিকের একটি ইন্টারঅ্যাকটিভ ল্যাব: কুইক সর্ট, ধাপে ধাপে, পাশে কোড আর ভেরিয়েবল', heroCap: 'ইন্টারঅ্যাকটিভ ল্যাব · কুইক সর্ট',
+    goalsH: 'তুমি কী করতে চাও?',
+    goals: {
+      semester: ['সেমিস্টারে ভালো করতে', 'CSE-র প্রতিটি বিষয়ের লিখিত টিউটোরিয়াল, ফ্রি ভিডিও কোর্স আর ল্যাব।', [['/learn.html', 'টিউটোরিয়াল'], ['/courses.html', 'ভিডিও কোর্স'], ['/paid-courses.html#g-cse', 'CSE কোর প্রিমিয়াম']]],
+      career: ['এমএল ইন্টার্নশিপ পেতে', 'শূন্য থেকে এমএল শেখো, পোর্টফোলিও বানাও, ইন্টারভিউয়ের অনুশীলন করো।', [['/paid-courses.html#g-career', 'এআই ও এমএল কোর্স'], ['/interview.html', 'ইন্টারভিউ প্রস্তুতি'], ['/virtual-office.html', 'ভার্চুয়াল অফিস']]],
+      juniors: ['স্কুলেই কোডিং শুরু করতে', 'কোড চ্যাম্পস: তৃতীয় থেকে দ্বাদশ শ্রেণির জন্য চারটি লেভেল, স্ক্র্যাচ থেকে অলিম্পিয়াড।', [['/paid-courses.html#g-juniors', 'কোড চ্যাম্পস লেভেল']]],
+      research: ['গবেষণা শুরু করতে', 'গবেষণার প্রশ্ন থেকে পেপার, পরীক্ষা আর পরিসংখ্যানসহ।', [['/paid-courses.html#g-research', 'গবেষণার কোর্স']]],
+    },
+    premH: 'প্রিমিয়াম বিষয়', premP: 'শুধু যে বিষয় দরকার তার জন্য টাকা দাও। প্রতিটিতে ফ্রি ডেমো ভিডিও আছে, আর শেষে যাচাইযোগ্য সার্টিফিকেট।', premAll: (n) => `সব ${n}টি প্রিমিয়াম কোর্স →`, premOutline: 'আউটলাইন দেখো',
+    officeKicker: 'ভার্চুয়াল অফিস · বেটা', officeH: 'সফটওয়্যার কোম্পানিতে তোমার প্রথম দিন', officeP: 'একজন ইন্টার্নের ডেস্কটপে লগ ইন করো, চালু কোডবেসে একটা সত্যিকারের টিকিটে কাজ করো।',
+    officeList: ['টিম চ্যাট, মেইল, টিকিট বোর্ড আর উইকি', 'সহকর্মীরা ব্যস্ত, ছুটিতে বা দ্বিমত করে', 'একটা এআই সহকারী, যে ইচ্ছে করেই মাঝে মাঝে ভুল বলে', 'দিন শেষে তুমি যা করেছ তা থেকে একটা ডিব্রিফ'],
+    officeGo: 'প্রথম দিন শুরু করো', officeImg: 'ভার্চুয়াল অফিসের ডেস্কটপ: প্রথম টিকিটসহ মেইল ইনবক্স আর টিম চ্যাট',
+    tools: [['/project-lab.html', 'se', 'প্রজেক্ট ল্যাব', 'প্রতিটি বিষয়ে একটা সত্যিকারের প্রজেক্ট বানাও, যাচাই করিয়ে নাও।'], ['/interview.html', 'ml', 'ইন্টারভিউ প্রস্তুতি', '১৫০টি এমএল ইন্টারভিউ প্রশ্ন আর সময় ধরে মক টেস্ট।'], ['/certificate.html', 'research', 'সার্টিফিকেট যাচাই', 'নিয়োগকর্তারা যেকোনো সার্টিফিকেট কোড যাচাই করতে পারেন।']],
     faqH: 'শিক্ষার্থীরা যা জানতে চায়',
     faq: [['সব কি ফ্রি?', 'টিউটোরিয়াল, ল্যাব, কুইজ আর সব ফ্রি ভিডিও কোর্স ফ্রি। প্রিমিয়াম কোর্স বিক্রি হয় বিষয় ধরে, একটা একটা করে: প্রতিটিতে কয়েকটা ফ্রি ডেমো ভিডিও থাকে, কিনলে বাকিগুলো খুলে যায়।'], ['বাংলায় কি শেখা যায়?', 'হ্যাঁ। উপরের EN · বাংলা দিয়ে বদলাও। ভিডিও বাংলায়, আর প্রতি সপ্তাহে আরও টিউটোরিয়াল পুরো বাংলায় আসছে।'], ['অ্যাকাউন্ট কি লাগবে?', 'না। সব ডিভাইসে অগ্রগতি রাখতে চাইলে Google দিয়ে সাইন ইন করো।']],
     footP: 'উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে।',
@@ -53,7 +81,6 @@ const T = {
 };
 const t = () => T[getLang()];
 const TINTS = ['#e6efb5', '#d9ecf2', '#f4e3c8', '#e5e0f4', '#f3dcd6', '#dcefe4'];
-const MARK = { c: 'C', 'data-structures': 'DS', algorithms: 'Al', 'oop-java': 'OOP', python: 'Py', dbms: 'DB', 'compiler-design': 'CD', 'machine-learning': 'ML' };
 const KIND = { array: 'Array', heap: 'Heap', grid: 'Table', 'linked-list': 'Linked list', queue: 'Queue', stack: 'Stack', tree: 'Tree', ml: 'ML plot', graph: 'Graph', 'hash-table': 'Hash table' };
 const svg = (cls, html) => { const s = el('span', { class: cls, 'aria-hidden': 'true' }); s.innerHTML = html; return s; };
 const SEARCH = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
@@ -65,37 +92,89 @@ const freeCourses = () => (catalog?.courses ?? []).filter((c) => !courseAccess(c
 const state = { tab: 'tutorials', sel: {}, lab: {}, filter: '' };
 const cache = new Map();
 const once = (key, fn) => { if (!cache.has(key)) cache.set(key, fn().catch((e) => { cache.delete(key); throw e; })); return cache.get(key); };
-const shortOf = (title) => title.split(/[\s&-]+/).filter((w) => /^[A-Za-z0-9]/.test(w) && !/^(and|of|in|to|the|for)$/i.test(w)).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || title.slice(0, 2).toUpperCase();
 
 function hero(L) {
   const subs = catalog?.channel?.subscribers;
   const stat = (v, label) => el('div', { class: 'hh-stat' }, el('strong', { text: num(v) }), el('span', { text: label }));
   return el('section', { class: 'hh wrap', 'aria-labelledby': 'hh-title' },
-    subs ? el('a', { class: 'hh-follow', href: catalog.channel.url, target: '_blank', rel: 'noopener' }, el('strong', { text: `${num(subs)}+` }), ` ${L.follow}`) : null,
-    el('h1', { id: 'hh-title', text: L.h1 }),
-    el('p', { class: 'hh-lead', text: L.lead }),
-    el('div', { class: 'hh-cta' },
-      el('a', { class: 'btn primary big', href: '#hub' }, L.start, svg('', '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>')),
-      el('a', { class: 'btn ghost big', href: '/paid-courses.html', text: L.explorePro })),
-    el('div', { class: 'hh-stats' }, stat(learn.totals.topics, L.sTopics), stat(learn.totals.labs, L.sLabs), stat(catalog?.totals?.videos ?? 0, L.sVideos), stat(freeCourses().length, L.sCourses)),
+    el('div', { class: 'hh-text' },
+      subs ? el('a', { class: 'hh-follow', href: catalog.channel.url, target: '_blank', rel: 'noopener' }, el('strong', { text: `${num(subs)}+` }), ` ${L.follow}`) : null,
+      el('h1', { id: 'hh-title', text: L.h1 }),
+      el('p', { class: 'hh-lead', text: L.lead }),
+      el('div', { class: 'hh-cta' },
+        el('a', { class: 'btn primary big', href: '#goals' }, L.start, svg('', '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>')),
+        el('a', { class: 'btn ghost big', href: '/paid-courses.html', text: L.explorePro })),
+      el('div', { class: 'hh-stats' }, stat(learn.totals.topics, L.sTopics), stat(learn.totals.labs, L.sLabs), stat(catalog?.totals?.videos ?? 0, L.sVideos), stat(freeCourses().length, L.sCourses))),
+    el('figure', { class: 'hh-visual' },
+      el('img', { src: '/img/home-lab.webp', alt: L.heroImg, width: '1000', height: '961', fetchpriority: 'high' }),
+      el('figcaption', { text: L.heroCap })),
     el('div', { id: 'ad-inline', class: 'ad-slot' }));
+}
+
+/** "What do you want to do?": four doors; the junior and research ones appear only when those Premium courses exist. */
+function goals(L) {
+  const has = new Set(paidCourses(catalog?.courses).map(groupOf));
+  const ICON = { semester: 'code', career: 'ml', juniors: 'junior', research: 'research' };
+  const shown = Object.entries(L.goals).filter(([k]) => k === 'semester' || k === 'career' || has.has(k));
+  return el('section', { class: 'wrap hgoals', id: 'goals', 'aria-labelledby': 'goals-title' },
+    el('h2', { id: 'goals-title', text: L.goalsH }),
+    el('div', { class: 'hgoals-grid' }, ...shown.map(([k, [title, desc, links]]) => el('article', { class: `hgoal g-${k}` },
+      svgEl('span', 'hgoal-ico', iconSvg(ICON[k], 24)),
+      el('h3', {}, el('a', { href: links[0][0], text: title })),
+      el('p', { text: desc }),
+      el('ul', {}, ...links.map(([href, text]) => el('li', {}, el('a', { href, text: `${text} →` }))))))));
+}
+
+/** A few Premium subjects (one per section), with price, launch label and the next batch when set. */
+function premiumStrip(L) {
+  const all = paidCourses(catalog?.courses);
+  if (!all.length) return null;
+  const lang = getLang();
+  const picks = GROUP_ORDER.map((g) => all.find((c) => groupOf(c) === g)).filter(Boolean).slice(0, 4);
+  return el('section', { class: 'wrap hprem', 'aria-labelledby': 'prem-title' },
+    el('div', { class: 'hsec-head' }, el('div', {}, el('h2', { id: 'prem-title', text: L.premH }), el('p', { text: L.premP })), el('a', { class: 'hsec-all', href: '/paid-courses.html', text: L.premAll(num(all.length)) })),
+    el('div', { class: 'hprem-grid' }, ...picks.map((c) => {
+      const acc = courseAccess(c, lang);
+      const when = batchLine(c, lang);
+      return el('a', { class: `hprem-card g-${groupOf(c)}`, href: `/course.html?id=${encodeURIComponent(c.id)}` },
+        svgEl('span', 'hprem-ico', iconSvg(iconKey(c), 22)),
+        el('strong', { class: 'hprem-title', text: c.title }),
+        when ? el('span', { class: 'hprem-when', text: when }) : c.sessions ? el('span', { class: 'hprem-meta', text: c.sessions }) : null,
+        el('span', { class: 'hprem-price' }, el('b', { text: acc.label }), c.listPrice ? el('s', { text: c.listPrice }) : null, launchLabel(c, lang) ? el('small', { text: launchLabel(c, lang) }) : null),
+        el('span', { class: 'hprem-go', text: `${L.premOutline} →` }));
+    })));
+}
+
+/** The Virtual Office, with a real screenshot, then the other career tools. */
+function office(L) {
+  return el('section', { class: 'wrap hoffice', 'aria-labelledby': 'office-title' },
+    el('div', { class: 'hoffice-card' },
+      el('div', { class: 'hoffice-text' },
+        el('span', { class: 'hoffice-kicker', text: L.officeKicker }),
+        el('h2', { id: 'office-title', text: L.officeH }),
+        el('p', { text: L.officeP }),
+        el('ul', {}, ...L.officeList.map((x) => el('li', { text: x }))),
+        el('a', { class: 'btn-pro big', href: '/virtual-office.html', text: L.officeGo })),
+      el('figure', { class: 'hoffice-shot' }, el('img', { src: '/img/home-office.webp', alt: L.officeImg, width: '1280', height: '730', loading: 'lazy' }))),
+    el('div', { class: 'htools' }, ...L.tools.map(([href, icon, title, desc]) => el('a', { class: 'htool', href },
+      svgEl('span', 'htool-ico', iconSvg(icon, 20)), el('span', {}, el('strong', { text: title }), el('small', { text: desc }))))));
 }
 
 // ── the hub ──
 function items(tab, L) {
   if (tab === 'tutorials' || tab === 'labs') {
     return learn.tracks.filter((x) => tab === 'labs' || x.available).map((x) => ({
-      key: x.id, label: x.title, mark: MARK[x.id] ?? shortOf(x.title),
+      key: x.id, label: x.title, icon: iconKey({ id: x.id, title: x.title }),
       meta: tab === 'labs' ? (x.labs ? L.labsN(num(x.labs)) : L.noLabs) : x.delivered >= x.planned ? L.complete(num(x.delivered)) : `${L.ofTopics(num(x.delivered), num(x.planned))}${x.labs ? ` · ${L.labsN(num(x.labs))}` : ''}`,
     }));
   }
-  if (tab === 'courses') return freeCourses().map((c) => ({ key: c.id, label: c.title, mark: shortOf(c.title), meta: L.vh(num(c.videos), num(c.hours)) }));
-  return paidCourses(catalog?.courses).map((c) => ({ key: c.id, label: c.title, mark: shortOf(c.title), meta: [courseAccess(c, getLang()).label, c.sessions].filter(Boolean).join(' · ') }));
+  if (tab === 'courses') return freeCourses().map((c) => ({ key: c.id, label: c.title, icon: iconKey(c), meta: L.vh(num(c.videos), num(c.hours)) }));
+  return paidCourses(catalog?.courses).map((c) => ({ key: c.id, label: c.title, icon: iconKey(c), meta: [courseAccess(c, getLang()).label, c.sessions].filter(Boolean).join(' · ') }));
 }
 
 function hubTabs(L) {
   // 'exam' is the old name of the Premium tab, still saved in some site settings
-  const tabs = [...new Set((site?.hubTabs ?? ['tutorials', 'courses', 'labs', 'premium']).map((x) => (x === 'exam' ? 'premium' : x)))].filter((x) => L.tabs[x]);
+  const tabs = [...new Set((site?.hubTabs ?? ['tutorials', 'courses', 'labs']).map((x) => (x === 'exam' ? 'premium' : x)))].filter((x) => L.tabs[x]);
   if (!tabs.includes(state.tab)) state.tab = tabs[0];
   return el('div', { class: 'hub-tabs', role: 'tablist', 'aria-label': L.overview },
     ...tabs.map((id) => el('button', { type: 'button', role: 'tab', id: `tab-${id}`, 'aria-selected': String(id === state.tab), 'aria-controls': 'hub-panel', class: 'hub-tab',
@@ -120,7 +199,7 @@ function hubList(L, list) {
     el('div', { class: 'hub-scroll' }, shown.length ? [...groups].flatMap(([ch, xs]) => [
       el('div', { class: 'hub-letter', id: `az-${state.tab}-${ch}`, text: ch }),
       ...xs.map((x) => el('button', { type: 'button', class: 'hub-item', 'aria-current': String(x.key === sel), onclick: () => { state.sel[state.tab] = x.key; renderHub(); if (matchMedia('(max-width: 860px)').matches) document.getElementById('hub-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
-        el('span', { class: 'hub-mark', text: x.mark }),
+        svgEl('span', 'hub-mark', iconSvg(x.icon, 16)),
         el('span', { class: 'hub-item-text' }, el('span', { class: 'hub-item-title', text: x.label }), el('span', { class: 'hub-item-meta', text: x.meta })))),
     ]) : el('p', { class: 'hub-none', text: L.none })));
 }
@@ -135,7 +214,7 @@ async function tutorialPreview(L, key) {
   const mods = d.modules.slice(0, 8);
   return [
     el('div', { class: 'hp-head' },
-      el('div', { class: 'hp-title' }, el('span', { class: 'hp-mark', text: MARK[x.id] ?? shortOf(x.title) }), el('div', {}, el('h3', { text: x.title }), el('span', { class: 'hp-sub', text: `${L.modules(num(d.modules.length))}${x.labs ? ` · ${L.interactive(num(x.labs))}` : ''}` }))),
+      el('div', { class: 'hp-title' }, svgEl('span', 'hp-mark', iconSvg(iconKey({ id: x.id, title: x.title }), 28)), el('div', {}, el('h3', { text: x.title }), el('span', { class: 'hp-sub', text: `${L.modules(num(d.modules.length))}${x.labs ? ` · ${L.interactive(num(x.labs))}` : ''}` }))),
       el('span', { class: 'hp-free', text: L.free })),
     el('p', { class: 'hp-blurb', text: x.blurb }),
     el('div', { class: 'hp-progress' }, el('div', { class: 'hp-progress-row' }, el('span', { text: L.ready(num(x.delivered), num(x.planned)) }), el('span', { text: `${num(pct)}%` })), el('div', { class: 'bar' }, el('div', { style: `width:${pct}%` }))),
@@ -163,7 +242,7 @@ async function coursePreview(L, key) {
   const paid = acc.paid;
   return [
     el('div', { class: 'hp-course' },
-      el('div', { class: 'hp-tile', style: `background:${c.tint ?? TINTS[i % TINTS.length]}` }, el('span', { text: shortOf(c.title) }), svg('hp-play', PLAY)),
+      el('div', { class: 'hp-tile', style: `background:${c.tint ?? TINTS[i % TINTS.length]}` }, svgEl('span', 'hp-tile-ico', iconSvg(iconKey(c), 40)), svg('hp-play', PLAY)),
       el('div', { class: 'hp-course-text' }, el('span', { class: 'hp-sub', text: c.subjectName }), el('h3', { text: c.title }),
         el('span', { class: 'hp-course-meta' }, L.videos(num(c.videos), num(c.hours)), ' · ', el('strong', { class: paid ? 'hp-price' : 'hp-free-text', text: paid ? acc.label : L.free })),
         paid && c.samples ? el('span', { class: 'hp-sub', text: L.samples(num(c.samples)) }) : null)),
@@ -187,7 +266,7 @@ const vizFor = (kind) => ({ array: 'bars', heap: 'bars', stack: 'bars', queue: '
 async function labsPreview(L, key) {
   const x = learn.tracks.find((tr) => tr.id === key) ?? learn.tracks[0];
   const head = el('div', { class: 'hp-head' },
-    el('div', { class: 'hp-title' }, el('span', { class: 'hp-mark', text: MARK[x.id] ?? shortOf(x.title) }), el('div', {}, el('span', { class: 'hp-sub', text: L.labsFor }), el('h3', { text: x.title }))),
+    el('div', { class: 'hp-title' }, svgEl('span', 'hp-mark', iconSvg(iconKey({ id: x.id, title: x.title }), 28)), el('div', {}, el('span', { class: 'hp-sub', text: L.labsFor }), el('h3', { text: x.title }))),
     el('span', { class: `hp-free${x.labs ? '' : ' off'}`, text: x.labs ? L.interactive(num(x.labs)).toUpperCase() : L.noLabs.toUpperCase() }));
   if (!x.labs) return [head, el('div', { class: 'hp-empty' }, el('strong', { text: L.labsWay }), el('p', { text: L.labsWayP }), x.available ? btn(`/learn.html?track=${x.id}`, L.readTutorial) : null)];
   const d = await once(`labs:${x.id}:${getLang()}`, () => api('GET', `/api/learn-labs/${x.id}?lang=${getLang()}`));
@@ -217,7 +296,7 @@ async function premiumPreview(L, key) {
   const id = encodeURIComponent(c.id);
   return [
     el('div', { class: 'hp-course' },
-      el('div', { class: 'hp-tile', style: `background:${c.tint ?? TINTS[list.indexOf(c) % TINTS.length]}` }, el('span', { text: shortOf(c.title) })),
+      el('div', { class: 'hp-tile', style: `background:${c.tint ?? TINTS[list.indexOf(c) % TINTS.length]}` }, svgEl('span', 'hp-tile-ico', iconSvg(iconKey(c), 40))),
       el('div', { class: 'hp-course-text' }, el('span', { class: 'hp-sub', text: c.subjectName ?? L.premiumTag }), el('h3', { text: c.title }),
         c.sessions || c.videos ? el('span', { class: 'hp-course-meta', text: c.sessions ?? L.videos(num(c.videos), num(c.hours)) }) : null)),
     c.blurb ? el('p', { class: 'hp-blurb', text: c.blurb }) : null,
@@ -253,10 +332,13 @@ function render() {
   const main = document.getElementById('home');
   main.replaceChildren(
     hero(L),
+    goals(L),
     el('section', { id: 'hub', class: 'hub', 'aria-labelledby': 'hub-title' }, el('div', { class: 'wrap hub-wrap' },
       el('div', { class: 'hub-head' }, el('span', { class: 'hub-chip', text: L.overview }), el('h2', { id: 'hub-title' }, L.hubH[0], el('br'), L.hubH[1])),
       el('div', { class: 'hub-tabs' }),
       el('div', { class: 'hub-body' }))),
+    premiumStrip(L),
+    office(L),
     el('section', { class: 'wrap hfaq', 'aria-labelledby': 'faq-title' }, el('h2', { id: 'faq-title', text: L.faqH }),
       el('div', { class: 'hfaq-grid' }, ...L.faq.map(([q, a]) => el('div', { class: 'hfaq-card' }, el('strong', { text: q }), el('p', { text: a }))))));
   document.getElementById('foot').replaceChildren(el('div', { class: 'wrap h-foot' },
