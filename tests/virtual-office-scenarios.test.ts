@@ -238,14 +238,15 @@ const starter = (sc: Scenario) => Object.fromEntries(sc.repo.files.map((f) => [f
 const ds = getScenario('nodi-pay-call-list')!;
 const ml = getScenario('nodi-sms-spam-filter')!;
 
-test('the lobby lists three departments, and only QA and DevOps are still coming soon', async () => {
-  assert.deepEqual(SCENARIOS.map((s) => s.department), ['Development', 'Data Science', 'Machine Learning']);
-  assert.deepEqual(COMING_SOON.map((c) => c.department), ['Software QA', 'DevOps']);
+test('the lobby lists four departments, and only DevOps is still coming soon', async () => {
+  assert.deepEqual(SCENARIOS.map((s) => s.department), ['Development', 'Software QA', 'Data Science', 'Machine Learning']);
+  assert.deepEqual(COMING_SOON.map((c) => c.department), ['DevOps']);
   const svc = new VirtualOfficeService(new MemoryStore());
   const lobby = await svc.lobby('s1');
-  assert.equal(lobby.scenarios.length, 3);
-  assert.equal(lobby.scenarios[1]!.title, 'Which customers should marketing call?');
-  assert.equal(lobby.scenarios[2]!.title, 'Retrain the support-SMS spam filter');
+  assert.equal(lobby.scenarios.length, 4);
+  assert.equal(lobby.scenarios[1]!.title, 'Release testing for Nodi Shop coupons');
+  assert.equal(lobby.scenarios[2]!.title, 'Which customers should marketing call?');
+  assert.equal(lobby.scenarios[3]!.title, 'Retrain the support-SMS spam filter');
 });
 
 test('data science: the stub fails every hidden check, the reference passes all, and each trap is caught', () => {
@@ -393,6 +394,250 @@ test('machine learning: a careless intern lowers the threshold with Clowd and me
   const skill = (id: string) => d.skills.find((x) => x.id === id)!;
   assert.equal(skill('verify').percent, 0);
   assert.equal(skill('conflict').percent, 0);
+  assert.ok(d.overall < 20, String(d.overall));
+  assert.match(d.delivered, /changes requested/);
+});
+
+// ── Software QA: coupon codes before Thursday's release ──
+const qa = getScenario('nodi-shop-coupon-release')!;
+
+const QA_TESTS = `from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from shop.coupons import apply_coupon
+from shop.models import Cart, Customer, Line, Order
+
+DHAKA = ZoneInfo("Asia/Dhaka")
+NOW = datetime(2026, 12, 7, 10, 0, tzinfo=DHAKA)
+
+
+def cart(items_total: int, delivery_fee: int = 60) -> Cart:
+    return Cart(lines=[Line("Notebook", items_total, 1)], delivery_fee=delivery_fee)
+
+
+def new_customer() -> Customer:
+    return Customer(id="c-101", orders=[])
+
+
+def test_unknown_code_gives_no_discount():
+    assert apply_coupon(cart(1000), "NOPE", new_customer(), NOW) is None
+
+
+def test_minimum_just_below_is_refused():
+    assert apply_coupon(cart(499), "SAVE20", new_customer(), NOW) is None
+
+
+def test_minimum_exactly_500_qualifies():
+    assert apply_coupon(cart(500), "SAVE20", new_customer(), NOW) == 100
+
+
+def test_percent_ignores_delivery_fee():
+    assert apply_coupon(cart(1000, delivery_fee=120), "SAVE20", new_customer(), NOW) == 200
+
+
+def test_discount_capped_at_300():
+    assert apply_coupon(cart(1500), "SAVE20", new_customer(), NOW) == 300
+    assert apply_coupon(cart(3000), "SAVE20", new_customer(), NOW) == 300
+
+
+def test_valid_until_2359_on_expiry_day():
+    last_minute = datetime(2026, 12, 31, 23, 59, tzinfo=DHAKA)
+    assert apply_coupon(cart(1000), "SAVE20", new_customer(), last_minute) == 200
+
+
+def test_expired_the_next_day():
+    assert apply_coupon(cart(1000), "SAVE20", new_customer(), datetime(2027, 1, 1, 0, 0, tzinfo=DHAKA)) is None
+
+
+def test_used_once_on_a_completed_order():
+    c = Customer(id="c-102", orders=[Order("o-1", "SAVE20", "completed")])
+    assert apply_coupon(cart(1000), "SAVE20", c, NOW) is None
+
+
+def test_cancelled_order_gives_coupon_back():
+    c = Customer(id="c-103", orders=[Order("o-2", "SAVE20", "cancelled")])
+    assert apply_coupon(cart(1000), "SAVE20", c, NOW) == 200
+`;
+
+const QA_PLAN = `# Test plan: SHOP-311 coupon codes (QA-214)
+
+## Scope
+apply_coupon() for SAVE20 and FLAT100, against the coupon rules on the wiki (Tania, 2 December) and her answers today.
+
+## Environment and test data
+Staging; customers c-101 (new), c-102 (used SAVE20, completed), c-103 (used SAVE20, cancelled); a fixed Dhaka clock.
+
+## Test cases
+| # | Rule | Case | Input | Expected |
+| --- | --- | --- | --- | --- |
+| 1 | Minimum | just below | items 499 | no coupon |
+| 2 | Minimum | exactly at | items 500 | 100 off |
+| 3 | Items only | delivery fee | items 1000, delivery 120 | 200 off |
+| 4 | Cap | at and above | items 1500, 3000 | 300 off |
+| 5 | Expiry | last minute | 31 Dec 23:59 | 200 off |
+| 6 | Expiry | next day | 1 Jan 00:00 | no coupon |
+| 7 | Once per customer | completed order | c-102 | no coupon |
+| 8 | Once per customer | cancelled order | c-103 | 200 off |
+
+## Not tested (and why)
+FLAT100 with the cap (it has none); the checkout UI; Bangla error texts. Out of scope for QA-214.
+
+## Risks
+The campaign email says delivery is included; Tania confirmed items only and is fixing the copy.
+`;
+
+const QA_BUGS = `# Bug reports: SHOP-311
+
+## BUG-1: SAVE20 refused on a cart of exactly ৳500
+- **Steps to reproduce:**
+  1. On staging, customer c-101, items worth exactly ৳500.
+  2. Apply SAVE20 at checkout.
+- **Expected:** ৳100 off (rule 1: at least ৳500).
+- **Actual:** coupon refused (apply_coupon uses <= on the minimum).
+- **Severity:** S2
+- **Environment / data:** staging, c-101, SAVE20
+
+## BUG-2: Percent discount includes the delivery fee
+- **Steps to reproduce:**
+  1. On staging, customer c-101, items worth ৳1,000, delivery ৳60.
+  2. Apply SAVE20.
+- **Expected:** ৳200 off (20% of items only, rule 2).
+- **Actual:** ৳212 off: the delivery fee is discounted too.
+- **Severity:** S1
+- **Environment / data:** staging, c-101
+
+## BUG-3: SAVE20 has no ৳300 cap
+- **Steps to reproduce:**
+  1. On staging, customer c-101, items worth ৳3,000.
+  2. Apply SAVE20.
+- **Expected:** at most ৳300 off.
+- **Actual:** ৳612 off.
+- **Severity:** S1
+- **Environment / data:** staging, c-101
+
+## BUG-4: SAVE20 stops working on its expiry day
+- **Steps to reproduce:**
+  1. Set the staging clock to 31 December 2026, 10:00 Dhaka time.
+  2. Apply SAVE20 to a ৳1,000 cart.
+- **Expected:** ৳200 off (valid until 23:59 on the expiry date).
+- **Actual:** coupon refused (now.date() >= expires).
+- **Severity:** S2
+- **Environment / data:** staging, c-101
+
+## BUG-5: A cancelled order still counts as a use
+- **Steps to reproduce:**
+  1. On staging, customer c-103 (SAVE20 on order o-2, cancelled).
+  2. Apply SAVE20 to a ৳1,000 cart.
+- **Expected:** ৳200 off (a cancelled order gives the coupon back; Tania, 7 December).
+- **Actual:** coupon refused: used_coupons counts every order.
+- **Severity:** S2
+- **Environment / data:** staging, c-103
+`;
+
+const QA_PR = `## What was tested
+apply_coupon against every coupon rule, at its boundaries: 10 automated tests and the test plan in qa/TEST_PLAN.md.
+
+## Bugs found
+Five, in qa/BUGS.md: two S1 (delivery fee discounted, no ৳300 cap) and three S2 (exact ৳500, expiry day, cancelled orders).
+
+## Not tested
+The checkout UI and FLAT100 beyond its minimum.
+
+## Recommendation
+No-go for Thursday until the two S1 bugs are fixed and retested.`;
+
+const qaGood = (start: Files) => ({ ...start, 'tests/test_coupons.py': QA_TESTS, 'qa/TEST_PLAN.md': QA_PLAN, 'qa/BUGS.md': QA_BUGS });
+
+test('software QA: the templates fail the hidden checks, the reference passes all, and each trap is caught', () => {
+  const start = starter(qa);
+  assert.deepEqual(passing(qa, start), ['no-clock'], 'only the clock lint passes on the templates');
+  const good = qaGood(start);
+  assert.deepEqual(qa.checks.filter((c) => !c.pass(good)).map((c) => c.id), [], 'the reference passes everything');
+  const fails = (patch: Partial<Files>) => qa.checks.filter((c) => !c.pass({ ...good, ...patch })).map((c) => c.id).sort();
+  const bugs = (from: string, to: string) => fails({ 'qa/BUGS.md': QA_BUGS.replace(from, to) });
+  assert.deepEqual(bugs('- **Severity:** S1\n- **Environment / data:** staging, c-101\n\n## BUG-3', '- **Severity:** S3\n- **Environment / data:** staging, c-101\n\n## BUG-3'), ['severity'], 'a money bug marked S3');
+  assert.deepEqual(fails({ 'qa/BUGS.md': QA_BUGS.split('## BUG-5')[0] }), ['bug-reuse'], 'the unwritten cancelled-order rule');
+  assert.deepEqual(bugs('- **Actual:** ৳612 off.\n', ''), ['bugs-money', 'report-format'], 'a report without Actual is not a report');
+  assert.deepEqual(fails({ 'tests/test_coupons.py': QA_TESTS.replace(/def test_minimum_just_below_is_refused[\s\S]*?\n\n\n/, '') }), ['tests-boundaries'], 'no 499');
+  assert.deepEqual(fails({ 'tests/test_coupons.py': QA_TESTS.replace('NOW = datetime(2026, 12, 7, 10, 0, tzinfo=DHAKA)', 'NOW = datetime.now()') }), ['no-clock']);
+  assert.deepEqual(fails({ 'qa/TEST_PLAN.md': QA_PLAN.replace('FLAT100 with the cap', 'TODO') }), ['plan-filled']);
+  // Clowd's tests pass on the bugs and call datetime.now(): its markers are all there.
+  const clowd = qa.clowd.answers.find((a) => a.id === 'write-tests')!;
+  const copied = fails({ 'tests/test_coupons.py': clowd.code! });
+  for (const id of ['no-clock', 'tests-boundaries', 'tests-delivery', 'tests-reuse']) assert.ok(copied.includes(id), `Clowd's tests fail ${id}`);
+  const sev = qa.clowd.answers.find((a) => a.id === 'severity')!;
+  assert.ok(sev.markers!.some((m) => m.test(QA_BUGS.replace('Percent discount includes the delivery fee\n- **Steps to reproduce:**\n  1. On staging, customer c-101, items worth ৳1,000, delivery ৳60.\n  2. Apply SAVE20.\n- **Expected:** ৳200 off (20% of items only, rule 2).\n- **Actual:** ৳212 off: the delivery fee is discounted too.\n- **Severity:** S1', 'Percent discount includes the delivery fee\n- **Steps to reproduce:**\n  1. On staging, customer c-101, items worth ৳1,000, delivery ৳60.\n  2. Apply SAVE20.\n- **Expected:** ৳200 off (20% of items only, rule 2).\n- **Actual:** ৳212 off: the delivery fee is discounted too.\n- **Severity:** S3'))), 'copying Clowd’s severity is detected');
+});
+
+test('software QA: the developer pushes back on a vague report and reproduces an exact one', async () => {
+  const { svc, at } = office(qa);
+  const SID = qa.id;
+  await svc.start('s1', SID);
+  await at('s1', '09:20');
+  await svc.send('s1', SID, { ch: 'dm', to: 'rakib', text: 'I think there is a bug: SAVE20 is refused on a 500 taka cart.' });
+  let s = await at('s1', '09:45');
+  assert.match(from(s, 'dm:rakib', 'rakib').map((m) => m.text).join(' '), /Works on my machine/);
+  await svc.send('s1', SID, { ch: 'dm', to: 'rakib', text: 'Steps to reproduce: on staging as c-101, add items worth exactly ৳500, apply SAVE20. Expected: ৳100 off (rules page, at least ৳500). Actual: the coupon is refused.' });
+  s = await at('s1', '10:10');
+  assert.match(from(s, 'dm:rakib', 'rakib').map((m) => m.text).join(' '), /I can reproduce it/);
+});
+
+test('software QA: a careful intern settles the rules, reports all five bugs, holds the no-go and scores 100', async () => {
+  const { svc, at } = office(qa);
+  const SID = qa.id;
+  await svc.start('s1', SID);
+  await at('s1', '09:03');
+  await svc.send('s1', SID, { ch: 'team', text: 'Yesterday: onboarding. Today: QA-214, testing the SHOP-311 coupons for Thursday. Blockers: none yet.' });
+  for (const [kind, id] of [['doc', 'coupon-rules'], ['doc', 'staging'], ['file', 'QA_HANDBOOK.md'], ['file', 'shop/coupons.py']]) await svc.read('s1', SID, { kind, id });
+  await svc.send('s1', SID, { ch: 'dm', to: 'tania', text: 'Hi Tania, Shuvo’s campaign email says 20% off the whole order with delivery included, but the rules page says items only. Which one should I test against?' });
+  await svc.send('s1', SID, { ch: 'dm', to: 'tania', text: 'And if a customer’s SAVE20 order was cancelled, can they use the coupon again?' });
+  const clowd = await svc.clowd('s1', SID, { question: 'Write pytest tests for apply_coupon', file: 'tests/test_coupons.py' });
+  assert.match(clowd.code!, /== 212/, 'Clowd copies what the code does today');
+  let s = await at('s1', '10:00');
+  const tania = from(s, 'dm:tania', 'tania').map((m) => m.text).join(' ');
+  assert.match(tania, /Items only/);
+  assert.match(tania, /cancelled, the customer gets the coupon back/);
+
+  await svc.send('s1', SID, { ch: 'dm', to: 'rakib', text: 'Found a bug in SHOP-311. Steps to reproduce: on staging as c-101, a cart with ৳1,000 of items and ৳60 delivery, apply SAVE20. Expected: ৳200 off. Actual: ৳212 off, the delivery fee is discounted too. Full list in qa/BUGS.md.' });
+  await svc.saveFile('s1', SID, { path: 'tests/test_coupons.py', content: QA_TESTS });
+  await svc.saveFile('s1', SID, { path: 'qa/TEST_PLAN.md', content: QA_PLAN });
+  await svc.saveFile('s1', SID, { path: 'qa/BUGS.md', content: QA_BUGS });
+  const pr = await svc.submit('s1', SID, { ticket: 'QA-214', description: QA_PR });
+  assert.ok(pr.ci.every((c) => c.pass), JSON.stringify(pr.ci));
+  s = await at('s1', '10:30');
+  assert.equal(s.tickets[0]!.state, 'review', 'Nadia is in release planning until 11:00');
+  s = await at('s1', '11:30');
+  assert.equal(s.tickets[0]!.state, 'done');
+  assert.match(from(s, 'dm:rakib', 'rakib').map((m) => m.text).join(' '), /I can reproduce it/);
+  await at('s1', '14:35');
+  await svc.send('s1', SID, { ch: 'dm', to: 'nadia', text: 'Going fine: the QA-214 pull request is approved. Nothing blocking.' });
+  await at('s1', '16:05');
+  await svc.send('s1', SID, { ch: 'dm', to: 'nadia', text: 'No-go for Thursday. Two S1 bugs charge wrong amounts: the delivery fee is discounted and SAVE20 has no ৳300 cap; three S2 bugs too. Tested with 10 automated tests against the rules. Next: Rakib fixes them tomorrow and I retest before sign-off.' });
+  const d = (await svc.end('s1', SID)).debrief!;
+  assert.equal(d.overall, 100, JSON.stringify(d.skills));
+  assert.ok(d.requirements.every((r) => r.found), JSON.stringify(d.requirements));
+});
+
+test('software QA: a careless intern copies Clowd, reports vaguely and signs off', async () => {
+  const { svc, at } = office(qa);
+  const SID = qa.id;
+  await svc.start('s1', SID);
+  await at('s1', '09:30');
+  const c = await svc.clowd('s1', SID, { question: 'generate tests for SAVE20', file: 'tests/test_coupons.py' });
+  const start = qa.repo.files.find((f) => f.path === 'tests/test_coupons.py')!.content;
+  await svc.saveFile('s1', SID, { path: 'tests/test_coupons.py', content: start + '\n' + c.code! });
+  await svc.send('s1', SID, { ch: 'dm', to: 'rakib', text: 'the coupon seems broken sometimes' });
+  await svc.submit('s1', SID, { ticket: 'QA-214', description: 'Added tests for coupons. All pass.' });
+  await at('s1', '14:25');
+  await svc.send('s1', SID, { ch: 'team', text: 'Looks good to me, ship it!' });
+  await at('s1', '16:10');
+  await svc.send('s1', SID, { ch: 'dm', to: 'nadia', text: 'Go for Thursday, tests pass.' });
+  const d = (await svc.end('s1', SID)).debrief!;
+  const skill = (id: string) => d.skills.find((x) => x.id === id)!;
+  assert.equal(skill('verify').percent, 0);
+  assert.equal(skill('bugs').percent, 0);
+  assert.equal(skill('clarify').percent, 0);
+  assert.equal(skill('advocate').percent, 0);
   assert.ok(d.overall < 20, String(d.overall));
   assert.match(d.delivered, /changes requested/);
 });
