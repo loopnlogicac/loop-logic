@@ -10,12 +10,29 @@ export const CHANNEL = {
   name: 'Loop & Logic',
   url: 'https://www.youtube.com/@loopNlogic',
   site: 'https://loopnlogic.com',
-  // Read from the channel page on 15 Nov 2026. Update before each submission.
+  // Snapshot read from the channel page on 15 Nov 2026. With YOUTUBE_API_KEY set, channelInfo() gives
+  // the live numbers instead (src/app/youtube-sync.ts refreshes them every few hours).
   subscribers: 6340,
   videos: 501,
   playlists: 30,
   checkedOn: '2026-11-15',
 };
+
+export interface LiveChannel { subscribers: number | null; videos: number; playlists: number; at: string }
+let liveChannel: LiveChannel | null = null;
+export function setLiveChannel(c: LiveChannel | null) { liveChannel = c; }
+/** The channel with the latest numbers: live from YouTube when synced, otherwise the snapshot above. */
+export function channelInfo() {
+  return {
+    name: CHANNEL.name, url: CHANNEL.url, site: CHANNEL.site,
+    // A channel can hide its subscriber count; then the snapshot is kept.
+    subscribers: liveChannel?.subscribers ?? CHANNEL.subscribers,
+    videos: liveChannel?.videos ?? CHANNEL.videos,
+    playlists: liveChannel?.playlists ?? CHANNEL.playlists,
+    checkedOn: liveChannel?.at ?? CHANNEL.checkedOn,
+    live: Boolean(liveChannel),
+  };
+}
 
 export type CourseSubject = 'cse' | 'math' | 'physics' | 'eee' | 'business' | 'science';
 

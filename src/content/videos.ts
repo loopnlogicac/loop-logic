@@ -784,8 +784,19 @@ export function setExtraVideos(playlists: ChannelPlaylist[], videos: ChannelVide
   for (const v of videos) EXTRA_VIDEOS.set(v.id, v);
   for (const p of playlists) EXTRA_PLAYLISTS.set(p.id, p);
 }
-export const getPlaylist = (id: string) => EXTRA_PLAYLISTS.get(id) ?? PLAYLISTS.find((p) => p.id === id);
-export const getVideo = (id: string) => VIDEOS.get(id) ?? EXTRA_VIDEOS.get(id);
+// The built-in playlists as YouTube has them now (src/app/youtube-sync.ts), over the snapshot above.
+// Keyed by our playlist id, so a course keeps working even when YouTube's id was read short.
+const LIVE_PLAYLISTS = new Map<string, ChannelPlaylist>();
+const LIVE_VIDEOS = new Map<string, ChannelVideo>();
+/** Replaces the live copy of the built-in playlists (called after each YouTube sync). */
+export function setLiveVideos(playlists: ChannelPlaylist[], videos: ChannelVideo[]) {
+  LIVE_PLAYLISTS.clear();
+  LIVE_VIDEOS.clear();
+  for (const v of videos) LIVE_VIDEOS.set(v.id, v);
+  for (const p of playlists) LIVE_PLAYLISTS.set(p.id, p);
+}
+export const getPlaylist = (id: string) => EXTRA_PLAYLISTS.get(id) ?? LIVE_PLAYLISTS.get(id) ?? PLAYLISTS.find((p) => p.id === id);
+export const getVideo = (id: string) => LIVE_VIDEOS.get(id) ?? VIDEOS.get(id) ?? EXTRA_VIDEOS.get(id);
 /** Display length for a number of seconds: "4:05", "1:02:09". */
 export function formatDuration(seconds: number): string {
   const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = Math.floor(seconds % 60);

@@ -148,11 +148,28 @@ async function overview() {
   ];
 }
 
+/** Live YouTube numbers: what the site shows now, when it last synced, and a Sync now button. */
+function youtubeCard(y) {
+  const when = (iso) => (iso ? new Date(iso).toLocaleString() : 'never');
+  if (!y.enabled) return card('YouTube numbers',
+    el('p', { class: 'adm-hint', text: `Off. The site shows the snapshot from ${y.snapshot?.checkedOn ?? 'November'}: ${num(y.snapshot?.subscribers ?? 0)} subscribers, ${num(y.snapshot?.videos ?? 0)} videos, ${num(y.snapshot?.playlists ?? 0)} playlists. Add YOUTUBE_API_KEY in the server settings to keep them live.` }));
+  const c = y.channel;
+  const sync = button('Sync now', async () => { try { const s = await api('POST', '/api/admin/youtube/sync', {}); toast(s.error ? `YouTube said: ${s.error.message}` : 'Synced with YouTube.'); route(); } catch (e) { toast(e.message); } }, 'line small');
+  // Until the first sync works, the site (and this card) shows the snapshot.
+  const sn = y.snapshot ?? {};
+  const note = c ? null : 'snapshot';
+  return card(c ? 'YouTube numbers (live)' : 'YouTube numbers (not synced yet)',
+    row(kpi('Subscribers', c ? (c.subscribers != null ? num(c.subscribers) : 'hidden on YouTube') : num(sn.subscribers ?? 0), note), kpi('Videos on the channel', num(c ? c.videos : sn.videos ?? 0), note), kpi('Playlists', num(c ? c.playlists : sn.playlists ?? 0), note), kpi('Course playlists synced', `${num(y.playlists.synced)}/${num(y.playlists.total)}`)),
+    el('p', { class: 'adm-hint', text: `Channel checked ${when(y.channelAt)} (every 3 hours). Course playlists read ${when(y.playlistsAt)} (daily): new videos join their course, deleted or private ones drop out.` }),
+    y.error ? el('p', { class: 'adm-hint', style: 'color:#b42318', text: `Last try failed ${when(y.error.at)}: ${y.error.message}. The site keeps the last good numbers.` }) : null,
+    sync);
+}
+
 // ── content: tracks, admin topics, courses, labs ──
 let contentTab = 'tutorials';
 async function contentPage() {
   setTitle('Content', 'Tutorials, video courses and labs');
-  const [tut, courses, outlines] = await Promise.all([api('GET', '/api/admin/tutorials'), api('GET', '/api/admin/courses'), contentTab === 'courses' ? api('GET', '/api/admin/outline-templates') : []]);
+  const [tut, courses, outlines, yt] = await Promise.all([api('GET', '/api/admin/tutorials'), api('GET', '/api/admin/courses'), contentTab === 'courses' ? api('GET', '/api/admin/outline-templates') : [], contentTab === 'courses' ? api('GET', '/api/admin/youtube').catch(() => null) : null]);
   const tabs = el('div', { class: 'adm-tabs', role: 'tablist' }, ...[['tutorials', 'Tutorials'], ['courses', 'Video courses'], ['labs', 'Labs']].map(([id, label]) =>
     el('button', { type: 'button', role: 'tab', 'aria-selected': String(id === contentTab), text: label, onclick: () => { contentTab = id; route(); } })));
   const actions = row(link('+ New topic', '#topic/new', 'line'), link('+ New track', '#track/new', 'line'), link('+ New course', '#course/new', 'line'));
@@ -172,6 +189,7 @@ async function contentPage() {
     ];
   } else if (contentTab === 'courses') {
     body = [
+      yt ? youtubeCard(yt) : null,
       card('Courses added here', table(['Course', 'Type', 'Videos', 'Status', 'Updated', ''], courses.added.map((c) => [
         el('strong', { text: c.title.en }), c.access === 'paid' ? chip(`Paid · ৳ ${num(c.price)}`, 'gold') : chip('Free', 'ok'),
         `${num(c.counts.videos)}${c.access === 'paid' ? ` (${num(c.counts.samples)} free demos)` : ''}`, statusChip(c.published ? 'published' : 'draft'), date(c.updatedAt), el('a', { href: `#course/${c.id}`, text: 'Edit' })]), 'No courses added yet. Use "+ New course".')),
