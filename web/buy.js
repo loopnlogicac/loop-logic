@@ -1,6 +1,8 @@
 // Buy a paid course (/buy.html?course=…): price and coupon, then pay by bKash or
 // Nagad with a reference code, then send the transaction ID. A person checks it.
 import { api, getLang, applyI18n, mountNav, el, num, toast, currentUser, showSignIn, ago } from './common.js';
+import { iconKey, iconSvg } from './subject-icons.js';
+import { svgEl } from './premium-ui.js';
 
 const T = {
   en: {
@@ -14,6 +16,7 @@ const T = {
     step6: 'You get a message with a transaction ID (TrxID). Enter it below.',
     trx: 'Transaction ID (TrxID)', last4: 'Last 4 digits of the number you paid from', send: 'I have paid · send for checking',
     sent: 'Thank you! We check payments by hand, usually within a day. The course opens as soon as it is approved.',
+    steps: ['Payment sent', 'Being checked, usually within a day', 'Whole course unlocked'], openNow: (n) => `While we check, the next ${n} videos after the free demos are open.`, watchNow: 'Start watching now', help: 'Questions about your payment? Write to us:',
     noMethods: 'Payments are not open yet. Join the waitlist and we will tell you when they are.', waitlist: 'Join the waitlist',
     signIn: 'Sign in first, so the course is added to your account.', signInBtn: 'Sign in',
     orders: 'Your payments for this course', status: { pending: 'Being checked', approved: 'Approved', rejected: 'Not accepted', cancelled: 'Cancelled' }, cancel: 'Cancel',
@@ -31,6 +34,7 @@ const T = {
     step6: 'একটি মেসেজে ট্রানজ্যাকশন আইডি (TrxID) পাবে। নিচে সেটা লেখো।',
     trx: 'ট্রানজ্যাকশন আইডি (TrxID)', last4: 'যে নম্বর থেকে পাঠিয়েছ তার শেষ ৪ সংখ্যা', send: 'টাকা পাঠিয়েছি · যাচাইয়ের জন্য পাঠাও',
     sent: 'ধন্যবাদ! আমরা নিজে হাতে পেমেন্ট দেখি, সাধারণত এক দিনের মধ্যে। অনুমোদন হলেই কোর্স খুলে যাবে।',
+    steps: ['পেমেন্ট পাঠানো হয়েছে', 'যাচাই চলছে, সাধারণত এক দিনের মধ্যে', 'পুরো কোর্স খুলে যাবে'], openNow: (n) => `যাচাইয়ের সময় ফ্রি ডেমোর পরের ${n}টি ভিডিও খোলা থাকবে।`, watchNow: 'এখনই দেখা শুরু করো', help: 'পেমেন্ট নিয়ে প্রশ্ন? আমাদের লেখো:',
     noMethods: 'পেমেন্ট এখনো চালু হয়নি। ওয়েটলিস্টে যোগ দাও, চালু হলে জানাব।', waitlist: 'ওয়েটলিস্টে যোগ দাও',
     signIn: 'আগে সাইন ইন করো, যাতে কোর্সটি তোমার অ্যাকাউন্টে যোগ হয়।', signInBtn: 'সাইন ইন',
     orders: 'এই কোর্সের জন্য তোমার পেমেন্ট', status: { pending: 'যাচাই চলছে', approved: 'অনুমোদিত', rejected: 'গ্রহণ করা হয়নি', cancelled: 'বাতিল' }, cancel: 'বাতিল করো',
@@ -64,7 +68,7 @@ function render() {
   const q = state.quote ?? { total: c.price };
   const head = [el('a', { href: `/course.html?id=${encodeURIComponent(c.id)}`, text: L.back }), el('h1', { text: L.title(c.title) })];
   const summary = el('div', { class: 'buy-card' },
-    el('div', { class: 'buy-tile', style: `background:${c.tint ?? '#e6efb5'}` }, el('span', { text: c.code ?? c.title.split(/\s+/).map((w) => w[0]).join('').slice(0, 3) })),
+    el('div', { class: 'buy-tile', style: `background:${c.tint ?? '#e6efb5'}` }, svgEl('span', 'buy-tile-ico', iconSvg(iconKey(c), 44))),
     el('h2', { text: c.title }), c.blurb ? el('p', { class: 'muted', style: 'margin:0', text: c.blurb }) : null,
     el('p', { class: 'muted small', style: 'margin:0', text: [c.videos ? L.videos(num(c.videos), num(c.hours)) : null, L.access(c.accessMonths), c.samples ? L.samples(num(c.samples)) : null].filter(Boolean).join(' · ') }),
     price(L),
@@ -119,7 +123,16 @@ function render() {
     o.reason ? el('span', { class: 'muted small', style: 'flex-basis:100%', text: o.reason }) : null,
     o.status === 'pending' ? el('button', { type: 'button', class: 'linkish small', text: L.cancel, onclick: async () => { await api('POST', `/api/orders/${o.id}/cancel`); await load(); } }) : null)))) : null;
   const pending = d.orders.some((o) => o.status === 'pending');
-  main.replaceChildren(...head, el('div', { class: 'buy-grid' }, el('div', { style: 'display:flex;flex-direction:column;gap:18px' }, summary, orders), pending && !d.owned ? el('div', { class: 'buy-card' }, el('p', { class: 'buy-ok', text: L.sent })) : right));
+  main.replaceChildren(...head, el('div', { class: 'buy-grid' }, el('div', { style: 'display:flex;flex-direction:column;gap:18px' }, summary, orders), pending && !d.owned ? waiting(d, L) : right));
+}
+
+/** After a payment is sent: where it stands, and the videos that are already open. */
+function waiting(d, L) {
+  return el('div', { class: 'buy-card buy-wait' },
+    el('ol', { class: 'buy-steps' }, ...L.steps.map((t, i) => el('li', { class: i === 0 ? 'done' : i === 1 ? 'now' : '' }, el('span', { class: 'n', 'aria-hidden': 'true', text: i === 0 ? '✓' : String(i + 1) }), el('span', { text: t })))),
+    el('p', { class: 'buy-ok', text: L.sent }),
+    d.previewVideos ? el('div', { class: 'buy-open' }, el('p', { text: L.openNow(num(d.previewVideos)) }), el('a', { class: 'btn primary', href: `/watch.html?course=${encodeURIComponent(d.course.id)}`, text: L.watchNow })) : null,
+    d.support ? el('p', { class: 'buy-help' }, `${L.help} `, el('a', { href: d.support, target: '_blank', rel: 'noopener', text: d.support.replace(/^https?:\/\//, '') })) : null);
 }
 
 async function load() {

@@ -625,6 +625,7 @@ async function ordersPage() {
       el('p', { class: 'adm-hint', text: 'Students send money to these numbers with a reference code, then enter the transaction ID. Only switch on a method you check every day.' }),
       methodRow('bkash', 'bKash'), methodRow('nagad', 'Nagad'),
       row(field('Extra note on the buy page (English)', input(p.note?.en, (v) => { p.note = { ...p.note, en: v }; }, { placeholder: 'e.g. Payments are checked between 9am and 11pm.' })), field('Bangla', input(p.note?.bn, (v) => { p.note = { ...p.note, bn: v }; }, { lang: 'bn' }))),
+      field('Help link for payment questions (optional)', input(p.support ?? '', (v) => { p.support = v; }, { placeholder: 'https://wa.me/8801XXXXXXXXX or https://m.me/yourpage' }), 'Shown to a student whose payment is being checked. A WhatsApp or Messenger link works well.'),
       savePay),
   ];
 }

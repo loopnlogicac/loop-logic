@@ -295,7 +295,9 @@ export class AdminService {
       if (v?.on === true && !/^01\d{9}$/.test(number)) throw bad('Enter an 11-digit Bangladeshi mobile number starting with 01.');
       return { number, type: v?.type === 'merchant' ? 'merchant' : v?.type === 'agent' ? 'agent' : 'personal', on: v?.on === true };
     };
-    const data = { bkash: one(body.bkash), nagad: one(body.nagad), note: bi(body.note, 500) };
+    const support = str(body.support, 200);
+    if (support && !/^https:\/\/(wa\.me|api\.whatsapp\.com|m\.me|www\.facebook\.com|facebook\.com|t\.me)\/[\w./?=&%-]+$/.test(support)) throw bad('The help link must be a WhatsApp (https://wa.me/…), Messenger (https://m.me/…), Facebook or Telegram link.');
+    const data = { bkash: one(body.bkash), nagad: one(body.nagad), note: bi(body.note, 500), support };
     await this.put('site', 'payments', data);
     await this.audit(actor, 'payments.save', 'payments', { bkash: data.bkash.on, nagad: data.nagad.on });
     return data;

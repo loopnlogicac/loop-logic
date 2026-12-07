@@ -45,6 +45,8 @@ export class WatchService {
   private readonly store: Store;
   private readonly extras: VideoExtrasService;
   private canWatch: (learnerId: string, courseId: string) => Promise<boolean> = async () => false;
+  private canPreview: (learnerId: string, courseId: string) => Promise<boolean> = async () => false;
+  private previewCount = 0;
   private devices: DeviceGuard | null = null;
   constructor(store: Store, extras?: VideoExtrasService) {
     this.store = store;
@@ -56,17 +58,26 @@ export class WatchService {
     this.canWatch = fn;
   }
 
+  /** A payment being checked opens the first `count` videos after the free demos (set by the server start-up). */
+  setPendingPreview(fn: (learnerId: string, courseId: string) => Promise<boolean>, count: number) {
+    this.canPreview = fn;
+    this.previewCount = count;
+  }
+
   /** Device limit for premium videos (set in the server start-up). */
   setDeviceGuard(guard: DeviceGuard) {
     this.devices = guard;
   }
 
-  /** For a paid course the learner has not bought: true for every video that is not a free sample. */
+  /** For a paid course the learner has not bought: true for every video that is not a free sample (or, while their payment is checked, one of the next few). */
   private async lockFor(course: Course, learnerId: string): Promise<(id: string) => boolean> {
     if (course.access !== 'paid') return () => false;
     if (await this.canWatch(learnerId, course.id)) return () => false;
-    const samples = new Set(course.sampleIds ?? []);
-    return (id: string) => !samples.has(id);
+    const open = new Set(course.sampleIds ?? []);
+    if (this.previewCount && await this.canPreview(learnerId, course.id)) {
+      for (const id of courseVideoOrder(course).filter((v) => !open.has(v)).slice(0, this.previewCount)) open.add(id);
+    }
+    return (id: string) => !open.has(id);
   }
 
   async quiz(courseId: string, videoId: string, learnerId: string, answers: unknown) {
@@ -149,7 +160,8 @@ export class WatchService {
           }
         : null,
       // Moving watermark on premium videos: the viewer's email and account code, so a recording can be traced.
-      protect: ownsPaid ? { mark: `${viewer?.email ?? 'Loop & Logic'} · ${viewerCode(learnerId)}`, code: viewerCode(learnerId) } : null,
+      // Also on the videos that open early while a payment is checked (any paid video that is not a free demo).
+      protect: ownsPaid || (course.access === 'paid' && cur && !(course.sampleIds ?? []).includes(cur.id)) ? { mark: `${viewer?.email ?? 'Loop & Logic'} · ${viewerCode(learnerId)}`, code: viewerCode(learnerId) } : null,
     };
   }
 
