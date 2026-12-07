@@ -310,25 +310,30 @@ const I = {
     code: 'Your invite code', link: 'Your invite link', copy: 'Copy link', copied: 'Link copied.', share: 'Share on WhatsApp', msg: (off, url) => `I am learning on Loop & Logic. Use my invite link and get ${off} off your first Premium course: ${url}`,
     joined: (n) => `${n} friend${n === '1' ? '' : 's'} joined`, waiting: (n) => `${n} waiting for approval`, gifts: 'Your gift codes', off: (m) => `${m} off any Premium course`, until: (d) => `use by ${d}`, used: 'Used', expired: 'Expired',
     capped: (n) => `You have earned the most gifts (${n}). Thank you for spreading the word!`, rules: (n, d) => `Up to ${n} gift codes. Each works once, for your account only, for ${d} days.`,
+    pick: 'Make your link personal', pickHint: '3–20 letters, numbers, - or _, starting with a letter. You can change it once a week; an old link keeps working for 30 days.',
+    name: 'Your link name', save: 'Save', saved: 'Saved. Share your new link.', remove: 'Use the code link instead', removed: 'Your link now uses your code.', change: 'Change', next: (d) => `You can change it again after ${d}.`,
   },
   bn: {
     h: 'বন্ধুকে আমন্ত্রণ জানাও', p: (off, gift) => `তোমার লিংক শেয়ার করো। তোমার বন্ধু প্রথম প্রিমিয়াম কোর্সে ${off} ছাড় পাবে। তার পেমেন্ট অনুমোদন হলে তুমি পরের কোর্সের জন্য ${gift} গিফট কোড পাবে।`,
     code: 'তোমার আমন্ত্রণ কোড', link: 'তোমার আমন্ত্রণ লিংক', copy: 'লিংক কপি করো', copied: 'লিংক কপি হয়েছে।', share: 'হোয়াটসঅ্যাপে শেয়ার করো', msg: (off, url) => `আমি Loop & Logic-এ শিখছি। আমার আমন্ত্রণ লিংক দিয়ে প্রথম প্রিমিয়াম কোর্সে ${off} ছাড় নাও: ${url}`,
     joined: (n) => `${n} জন বন্ধু যোগ দিয়েছে`, waiting: (n) => `${n}টি অনুমোদনের অপেক্ষায়`, gifts: 'তোমার গিফট কোড', off: (m) => `যেকোনো প্রিমিয়াম কোর্সে ${m} ছাড়`, until: (d) => `${d}-এর মধ্যে ব্যবহার করো`, used: 'ব্যবহৃত', expired: 'মেয়াদ শেষ',
     capped: (n) => `তুমি সর্বোচ্চ গিফট (${n}টি) পেয়ে গেছ। ছড়িয়ে দেওয়ার জন্য ধন্যবাদ!`, rules: (n, d) => `সর্বোচ্চ ${n}টি গিফট কোড। প্রতিটি একবার, শুধু তোমার অ্যাকাউন্টে, ${d} দিনের জন্য।`,
+    pick: 'নিজের মতো লিংক বানাও', pickHint: '৩–২০টি অক্ষর, সংখ্যা, - বা _; শুরুতে একটা অক্ষর। সপ্তাহে একবার বদলানো যায়; পুরোনো লিংক ৩০ দিন কাজ করবে।',
+    name: 'লিংকের নাম', save: 'সেভ করো', saved: 'সেভ হয়েছে। নতুন লিংকটা শেয়ার করো।', remove: 'কোডের লিংক ব্যবহার করো', removed: 'তোমার লিংক এখন কোড দিয়ে।', change: 'বদলাও', next: (d) => `${d}-এর পরে আবার বদলাতে পারবে।`,
   },
 };
 function inviteBox() {
-  const box = el('div');
+  let box = el('div');
   if (!currentUser()) return box;
-  api('GET', '/api/referrals/mine').then((r) => {
+  const draw = () => api('GET', '/api/referrals/mine').then((r) => {
     if (!r.code && !r.rewards?.length) return;
     const L = I[getLang()];
     const lang = getLang();
     const off = moneyText(r.friend, lang), gift = moneyText(r.reward, lang);
-    const url = r.code ? `${location.origin}/paid-courses.html?ref=${r.code}` : null;
+    // Short links: /i/<name> once the student picks a name, /i/REF-XXXXXX until then (?ref= links still work too).
+    const url = r.code ? `${location.origin}/i/${r.link?.name ?? r.code}` : null;
     const copy = url ? el('button', { type: 'button', class: 'btn primary small', text: L.copy, onclick: () => navigator.clipboard?.writeText(url).then(() => toast(L.copied), () => toast(url)) }) : null;
-    box.replaceWith(el('section', { class: 'card invite-card', id: 'invite', 'aria-labelledby': 'invite-h' },
+    const next = el('section', { class: 'card invite-card', id: 'invite', 'aria-labelledby': 'invite-h' },
       el('h2', { id: 'invite-h', text: L.h }),
       r.code ? el('p', { class: 'muted', text: L.p(off, gift) }) : null,
       r.code ? el('div', { class: 'invite-link' },
@@ -340,9 +345,30 @@ function inviteBox() {
         el('strong', { class: 'mono', text: g.code }), el('span', { text: L.off(moneyText(g, lang)) }),
         el('span', { class: 'muted small', text: g.used ? L.used : g.expired ? L.expired : g.end ? L.until(fmtDay(g.end, lang)) : '' }),
         !g.used && !g.expired ? el('a', { class: 'linkish small', href: '/paid-courses.html', text: lang === 'bn' ? 'কোর্স দেখো' : 'See courses' }) : null))) : null,
-      r.capped ? el('p', { class: 'muted small', text: L.capped(num(r.maxRewards)) }) : r.code ? el('p', { class: 'muted small', text: L.rules(num(r.maxRewards), num(r.rewardDays)) }) : null));
+      r.code ? linkForm(r, L, lang) : null,
+      r.capped ? el('p', { class: 'muted small', text: L.capped(num(r.maxRewards)) }) : r.code ? el('p', { class: 'muted small', text: L.rules(num(r.maxRewards), num(r.rewardDays)) }) : null);
+    box.replaceWith(next); box = next;
     if (location.hash === '#invite') document.getElementById('invite')?.scrollIntoView();
   }).catch(() => {});
+  /** loopnlogic.com/i/[name] with a Save button; locked for a week after a change. */
+  function linkForm(r, L, lang) {
+    const locked = Boolean(r.link?.changeAfter);
+    const input = el('input', { type: 'text', id: 'invite-name', value: r.link?.name ?? '', maxlength: '20', autocomplete: 'off', spellcheck: 'false', placeholder: lang === 'bn' ? 'যেমন adib' : 'e.g. adib', disabled: locked || null, 'aria-describedby': 'invite-name-hint' });
+    const save = el('button', { type: 'submit', class: 'btn secondary small', text: L.save, disabled: locked || null });
+    const form = el('form', { class: 'invite-name' },
+      el('label', { for: 'invite-name', text: L.name }),
+      el('div', { class: 'invite-name-row' }, el('span', { class: 'invite-prefix', text: `${location.host}/i/` }), input, save),
+      el('span', { class: 'muted small', id: 'invite-name-hint', text: locked ? L.next(fmtDay(String(r.link.changeAfter).slice(0, 10), lang)) : L.pickHint }),
+      r.link && !locked ? el('button', { type: 'button', class: 'linkish small', text: L.remove, onclick: () => send('') }) : null);
+    async function send(name) {
+      save.disabled = true;
+      try { await api('POST', '/api/referrals/link', { name }); toast(name ? L.saved : L.removed); draw(); }
+      catch (e) { toast(e.message); save.disabled = false; }
+    }
+    form.onsubmit = (e) => { e.preventDefault(); send(input.value.trim()); };
+    return el('details', { class: 'invite-pick', open: !r.link || null }, el('summary', { text: r.link ? `${L.change}: ${location.host}/i/${r.link.name}` : L.pick }), form);
+  }
+  draw();
   return box;
 }
 

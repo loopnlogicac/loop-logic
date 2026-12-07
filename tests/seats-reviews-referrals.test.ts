@@ -243,3 +243,89 @@ test('the HTTP layer adds seats and ratings to course cards and serves the invit
   assert.equal(cat.courses[0].rating, null);
   assert.deepEqual(await call('GET', '/api/referrals/info'), { on: true, friend: { kind: 'percent', value: 10 }, reward: { kind: 'fixed', value: 200 } });
 });
+
+// ── personal invite links: loopnlogic.com/i/<name> ──
+test('a student picks a name for their invite link; names are unique and checked', async () => {
+  const { admin, referrals } = await setup();
+  await assert.rejects(referrals.setLink('s-1', 'a@x.com', true, { name: 'adib' }), /switched off/);
+  await admin.saveReferralSettings(BOSS, { on: true, friend: { kind: 'percent', value: 10 }, reward: { kind: 'fixed', value: 200 } });
+  await assert.rejects(referrals.setLink('anon', null, false, { name: 'adib' }), (e: any) => e.status === 401);
+  const code = (await referrals.mine('s-1', 'a@x.com', true)).code!;
+  for (const name of ['ab', '9lives', 'has space', 'a'.repeat(21), 'call01712345678', 'admin', 'Support', 'ref-ABCDEF', 'gift_x1', 'fuckoff']) {
+    await assert.rejects(referrals.setLink('s-1', 'a@x.com', true, { name }), (e: any) => e.status === 400, name);
+  }
+  assert.deepEqual(await referrals.setLink('s-1', 'a@x.com', true, { name: '@Adib' }), { name: 'Adib', code });
+  assert.equal((await referrals.mine('s-1', 'a@x.com', true)).link!.name, 'Adib');
+  assert.equal((await referrals.mine('s-1', 'a@x.com', true)).link!.changeAfter, null, 'a first name can be fixed right away');
+  // Unique without case; the owner may fix their own capital letters.
+  await assert.rejects(referrals.setLink('s-2', 'b@x.com', true, { name: 'ADIB' }), /taken/);
+  await referrals.setLink('s-1', 'a@x.com', true, { name: 'adib' });
+  assert.deepEqual(await referrals.resolve('ADIB'), { code, name: 'adib' });
+  assert.deepEqual(await referrals.resolve(code.toLowerCase()), { code, name: null }, 'the code link works too');
+  assert.equal(await referrals.resolve('nobody'), null);
+  assert.equal(await referrals.resolve('REF-ZZZZZZ'), null);
+  assert.equal(await referrals.resolve('../admin'), null);
+});
+
+test('changing a link name: once a week, and the old name keeps working for 30 days', async () => {
+  const { admin, referrals, tick } = await setup();
+  await admin.saveReferralSettings(BOSS, { on: true, friend: { kind: 'percent', value: 10 }, reward: { kind: 'fixed', value: 200 } });
+  const code = (await referrals.mine('s-1', 'a@x.com', true)).code!;
+  await referrals.setLink('s-1', 'a@x.com', true, { name: 'rafi' });
+  await referrals.setLink('s-1', 'a@x.com', true, { name: 'rafi_codes' });
+  const card = await referrals.mine('s-1', 'a@x.com', true);
+  assert.equal(card.link!.name, 'rafi_codes');
+  assert.ok(card.link!.changeAfter);
+  await assert.rejects(referrals.setLink('s-1', 'a@x.com', true, { name: 'rafi2' }), /once a week/);
+  // Clearing is allowed, but it does not skip the week.
+  await referrals.setLink('s-1', 'a@x.com', true, { name: '' });
+  assert.equal((await referrals.mine('s-1', 'a@x.com', true)).link, null);
+  await assert.rejects(referrals.setLink('s-1', 'a@x.com', true, { name: 'rafi2' }), /once a week/);
+  // The old names still bring friends to the same code, and nobody else can take them meanwhile.
+  assert.deepEqual(await referrals.resolve('rafi'), { code, name: 'rafi' });
+  await assert.rejects(referrals.setLink('s-2', 'b@x.com', true, { name: 'rafi' }), /taken/);
+  tick(8 * 86_400_000);
+  await referrals.setLink('s-1', 'a@x.com', true, { name: 'rafi2' });
+  assert.deepEqual(await referrals.resolve('rafi'), { code, name: 'rafi2' }, 'an old name greets with the current one');
+  tick(31 * 86_400_000);
+  assert.equal(await referrals.resolve('rafi'), null);
+  assert.ok(await referrals.setLink('s-2', 'b@x.com', true, { name: 'rafi' }), 'free again after 30 days');
+});
+
+test('an admin removes a rude link name; it is never given out again', async () => {
+  const { admin, referrals } = await setup();
+  await admin.saveReferralSettings(BOSS, { on: true, friend: { kind: 'percent', value: 10 }, reward: { kind: 'fixed', value: 200 } });
+  await referrals.setLink('s-1', 'a@x.com', true, { name: 'officialteam' });
+  await assert.rejects(referrals.removeLink(BOSS, 'nobody'), (e: any) => e.status === 404);
+  await referrals.removeLink(BOSS, 'loopnlogic.com/i/OfficialTeam');
+  assert.equal(await referrals.resolve('officialteam'), null);
+  assert.equal((await referrals.mine('s-1', 'a@x.com', true)).link, null);
+  await assert.rejects(referrals.setLink('s-2', 'b@x.com', true, { name: 'officialteam' }), /taken/);
+  assert.ok(await referrals.setLink('s-1', 'a@x.com', true, { name: 'rafi' }), 'the student can pick another name right away');
+  assert.equal((await referrals.stats()).links, 1);
+});
+
+test('/i/<name> redirects to the Premium page with the code and the name', async () => {
+  const { admin, referrals, store } = await setup();
+  await admin.saveReferralSettings(BOSS, { on: true, friend: { kind: 'percent', value: 10 }, reward: { kind: 'fixed', value: 200 } });
+  const code = (await referrals.mine('s-1', 'a@x.com', true)).code!;
+  await referrals.setLink('s-1', 'a@x.com', true, { name: 'Adib' });
+  const { createApp } = await import('../src/server/app.ts');
+  const app = createApp({ store, admin, referrals, tutorials: new TutorialService(store, kit), auth: { mode: 'anonymous', identify: async () => ({ learnerId: 'g', email: null }) }, publicDir: join(import.meta.dirname, '..', 'web'), config: {} } as any);
+  await new Promise<void>((r) => app.listen(0, '127.0.0.1', () => r()));
+  const base = `http://127.0.0.1:${(app.address() as any).port}`;
+  try {
+    const go = (p: string) => fetch(base + p, { redirect: 'manual' });
+    let r = await go('/i/adib');
+    assert.equal(r.status, 302);
+    assert.equal(r.headers.get('location'), `/paid-courses.html?ref=${code}&by=Adib`);
+    assert.equal(r.headers.get('x-robots-tag'), 'noindex');
+    r = await go(`/i/${code}`);
+    assert.equal(r.headers.get('location'), `/paid-courses.html?ref=${code}`);
+    r = await go('/i/nobody');
+    assert.equal(r.headers.get('location'), '/paid-courses.html');
+    await admin.saveReferralSettings(BOSS, { on: false, friend: { kind: 'percent', value: 10 }, reward: { kind: 'fixed', value: 200 } });
+    r = await go('/i/adib');
+    assert.equal(r.headers.get('location'), '/paid-courses.html', 'no code while invites are off');
+  } finally { app.close(); }
+});

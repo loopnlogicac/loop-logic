@@ -693,6 +693,12 @@ function inviteCard({ settings, stats }) {
     field('Value', input(s[key].value, (v) => { s[key].value = Number(v); }, { type: 'number', min: '1' })));
   const save = button('Save invite settings', null, 'primary');
   save.onclick = busy(save, async () => { await api('POST', '/api/admin/referrals', s); toast(s.on ? 'Saved. Students now see their invite link on My learning.' : 'Saved. Invites are off.'); route(); });
+  let linkName = '';
+  const removeLink = button('Remove this link name', null, 'danger small');
+  removeLink.onclick = busy(removeLink, async () => {
+    if (!confirm(`Remove the invite link "${linkName}"? The student keeps their invite code and can pick another name; this one is never given out again.`)) return;
+    const r = await api('POST', '/api/admin/referrals/links/remove', { name: linkName }); toast(`Removed ${r.name}.`); route();
+  });
   return card('Invite a friend',
     el('p', { class: 'adm-hint', text: 'Every signed-in student gets an invite code and link. A friend who uses it gets a discount on their first Premium course (it goes in the coupon box, so it cannot be added to a coupon). When the friend\'s payment is approved, the student who invited them gets a one-time gift code for their own account. No cash is paid out, and a rejected payment earns nothing.' }),
     check('Invites are on', s.on, (on) => { s.on = on; }),
@@ -701,9 +707,11 @@ function inviteCard({ settings, stats }) {
     row(field('Most gifts per student', input(s.maxRewards, (v) => { s.maxRewards = Number(v); }, { type: 'number', min: '1', max: '100' })),
       field('Gift codes last (days)', input(s.rewardDays, (v) => { s.rewardDays = Number(v); }, { type: 'number', min: '30', max: '365' }))),
     save,
-    el('div', { class: 'adm-kpis' }, kpi('Friends who bought', num(stats.friends), stats.waiting ? `${num(stats.waiting)} waiting` : null), kpi('Discount given', `৳ ${num(stats.discountGiven)}`), kpi('Gift codes', num(stats.gifts), `${num(stats.giftsUsed)} used`)),
+    el('div', { class: 'adm-kpis' }, kpi('Friends who bought', num(stats.friends), stats.waiting ? `${num(stats.waiting)} waiting` : null), kpi('Discount given', `৳ ${num(stats.discountGiven)}`), kpi('Gift codes', num(stats.gifts), `${num(stats.giftsUsed)} used`), kpi('Personal links', num(stats.links ?? 0), 'like /i/adib')),
     el('p', { class: 'adm-hint', text: `Now: friends get ${money(settings.friend)} off; inviters get ${money(settings.reward)} gift codes.` }),
-    table(['Student', 'Friends who bought', 'Gift codes', 'Used'], stats.top.map((r) => [r.email, num(r.joined), num(r.gifts), num(r.used)]), 'Nobody has invited a friend yet.'));
+    table(['Student', 'Link', 'Friends who bought', 'Gift codes', 'Used'], stats.top.map((r) => [r.email, r.link ? `/i/${r.link}` : '—', num(r.joined), num(r.gifts), num(r.used)]), 'Nobody has invited a friend yet.'),
+    el('p', { class: 'adm-hint', text: 'Students can pick a name for their link (loopnlogic.com/i/name): 3–20 letters, numbers, - or _, unique, changeable once a week; an old name keeps working for 30 days. Remove one that is rude or pretends to be someone else.' }),
+    row(field('Link name or link', input('', (v) => { linkName = v; }, { placeholder: 'adib or loopnlogic.com/i/adib' })), removeLink));
 }
 
 // ── coding problems and contests ──

@@ -18,14 +18,17 @@ export const getLang = () => store.get('ll_lang') ?? 'en';
 export const setLang = (l) => store.set('ll_lang', l);
 
 // ── invite links: /anything?ref=REF-XXXXXX keeps the friend's code for 30 days, for checkout ──
+// (/i/<name> on the server redirects here with ?ref= and ?by=<name>, so the page can say who invited them.)
 const REF_DAYS = 30;
 (() => {
   try {
     const u = new URL(location.href);
     const code = (u.searchParams.get('ref') ?? '').trim().toUpperCase();
     if (!code) return;
-    if (/^REF-[A-HJ-NP-Z2-9]{6}$/.test(code)) store.set('ll_ref', JSON.stringify({ code, at: Date.now() }));
+    const by = (u.searchParams.get('by') ?? '').trim();
+    if (/^REF-[A-HJ-NP-Z2-9]{6}$/.test(code)) store.set('ll_ref', JSON.stringify({ code, at: Date.now(), by: /^[A-Za-z][A-Za-z0-9_-]{2,19}$/.test(by) ? by : null }));
     u.searchParams.delete('ref');
+    u.searchParams.delete('by');
     history.replaceState(history.state, '', u.pathname + u.search + u.hash); // keep shared links clean
   } catch { /* not a browser page */ }
 })();
@@ -38,6 +41,10 @@ export function savedInvite() {
   return null;
 }
 export const forgetInvite = () => store.del('ll_ref');
+/** The link name of the student who invited them (loopnlogic.com/i/<name>), if the link had one. */
+export function savedInviter() {
+  try { const v = JSON.parse(store.get('ll_ref') ?? 'null'); return savedInvite() && v?.by ? String(v.by) : null; } catch { return null; }
+}
 
 // ── sign-in (Supabase Auth) ──
 // Tokens live in localStorage so a sign-in survives closing the tab; the access token

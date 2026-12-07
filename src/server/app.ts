@@ -209,6 +209,7 @@ const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/courses\/[^/]+\/reviews/, 12, 10 * 60_000],
   [/^\/api\/problems\/[^/]+\/(run|submit)$/, 40, 10 * 60_000],
   [/^\/api\/judge\/handle$/, 10, 10 * 60_000],
+  [/^\/api\/referrals\/link$/, 10, 10 * 60_000],
   [/^\/api\/instructor\/problems/, 30, 10 * 60_000],
   [/^\/api\/classes\/join$/, 20, 10 * 60_000],
   [/^\/api\/waitlist/, 10, 10 * 60_000],
@@ -651,6 +652,8 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('GET', '/api/admin/payments', () => adm().paymentSettings(), 'admin'),
     route('GET', '/api/referrals/info', () => { const r = adm().referralSettings(); return { on: Boolean(d.referrals) && r.on, friend: r.friend, reward: r.reward }; }, 'none'),
     route('GET', '/api/referrals/mine', ({ learnerId, email, signedIn }) => refs().mine(learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase')),
+    route('POST', '/api/referrals/link', ({ learnerId, email, signedIn, body }) => refs().setLink(learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase', body ?? {})),
+    route('POST', '/api/admin/referrals/links/remove', ({ body, email }) => refs().removeLink(email!, body?.name), 'admin'),
     route('GET', '/api/admin/referrals', async () => ({ settings: adm().referralSettings(), stats: await refs().stats() }), 'admin'),
     route('POST', '/api/admin/referrals', ({ body, email }) => adm().saveReferralSettings(email!, body), 'admin'),
     route('GET', '/api/admin/reviews', () => rev().adminList(), 'admin'),
@@ -797,6 +800,14 @@ export function createApp(d: AppDeps) {
     const moved = pathname === '/office.html' ? '/project-lab.html' : pathname === '/pricing.html' ? '/paid-courses.html' : null;
     if (moved) {
       res.writeHead(301, { location: `${moved}${query.size ? `?${query}` : ''}`, 'cache-control': 'public, max-age=3600' });
+      return res.end();
+    }
+    // Invite links: /i/<name> or /i/REF-XXXXXX → the Premium page with the code (common.js keeps it for checkout).
+    const invite = /^\/i\/([^/]{1,40})\/?$/.exec(pathname);
+    if (invite) {
+      const hit = d.referrals && d.admin?.referralSettings().on ? await d.referrals.resolve(invite[1]!).catch(() => null) : null;
+      const to = hit ? `/paid-courses.html?ref=${encodeURIComponent(hit.code)}${hit.name ? `&by=${encodeURIComponent(hit.name)}` : ''}` : '/paid-courses.html';
+      res.writeHead(302, { location: to, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
       return res.end();
     }
     const rel = pathname === '/' ? '/index.html' : pathname === ADMIN_PATH ? `${ADMIN_PATH}.html` : pathname;
