@@ -160,7 +160,8 @@ function youtubeCard(y) {
   const note = c ? null : 'snapshot';
   return card(c ? 'YouTube numbers (live)' : 'YouTube numbers (not synced yet)',
     row(kpi('Subscribers', c ? (c.subscribers != null ? num(c.subscribers) : 'hidden on YouTube') : num(sn.subscribers ?? 0), note), kpi('Videos on the channel', num(c ? c.videos : sn.videos ?? 0), note), kpi('Playlists', num(c ? c.playlists : sn.playlists ?? 0), note), kpi('Course playlists synced', `${num(y.playlists.synced)}/${num(y.playlists.total)}`)),
-    el('p', { class: 'adm-hint', text: `Channel checked ${when(y.channelAt)} (every 3 hours). Course playlists read ${when(y.playlistsAt)} (daily): new videos join their course, deleted or private ones drop out.` }),
+    el('p', { class: 'adm-hint', text: `Channel checked ${when(y.channelAt)} (every 3 hours). Course playlists read ${when(y.playlistsAt)} (daily): new videos join their course, deleted or private ones drop out. If nothing updates for a week, the team gets an alert.` }),
+    y.stale ? el('p', { class: 'adm-hint', style: 'color:#b42318;font-weight:600', text: 'Not updated for more than a week. The team gets a daily alert until it works again: check YOUTUBE_API_KEY and press Sync now.' }) : null,
     y.error ? el('p', { class: 'adm-hint', style: 'color:#b42318', text: `Last try failed ${when(y.error.at)}: ${y.error.message}. The site keeps the last good numbers.` }) : null,
     sync);
 }

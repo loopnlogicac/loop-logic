@@ -19,6 +19,8 @@ const KIND = 'yt_sync';
 const CHANNEL_EVERY = 3 * 3_600_000;
 const PLAYLISTS_EVERY = 23 * 3_600_000;
 const MANUAL_GAP = 2 * 60_000;
+/** The promise: the numbers are never more than a week old. Past that, the team is told (once a day). */
+const STALE_AFTER = 7 * 24 * 3_600_000;
 
 interface Snapshot {
   channel: LiveChannel | null;
@@ -29,6 +31,10 @@ interface Snapshot {
   channelAt: string | null;
   playlistsAt: string | null;
   error: { at: string; message: string } | null;
+  /** When the team was last told the numbers are over a week old. */
+  staleAlertAt?: string | null;
+  /** First time the server tried to sync (to tell "never synced" apart from "just started"). */
+  firstTryAt?: string | null;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -42,14 +48,16 @@ export class YoutubeSync {
   private readonly handle: string;
   private snap: Snapshot = empty();
   private running: Promise<unknown> | null = null;
+  private readonly notify: ((text: string) => unknown) | null;
   private lastManual = 0;
 
-  constructor(store: Store, opts: { youtubeKey?: string | null; fetchImpl?: YtFetch; now?: () => Date; timers?: boolean } = {}) {
+  constructor(store: Store, opts: { youtubeKey?: string | null; fetchImpl?: YtFetch; now?: () => Date; timers?: boolean; notify?: (text: string) => unknown } = {}) {
     this.store = store;
     this.key = opts.youtubeKey || null;
     this.fetchImpl = opts.fetchImpl ?? (globalThis.fetch as unknown as YtFetch);
     this.now = opts.now ?? (() => new Date());
     this.handle = CHANNEL.url.split('/@')[1] ?? 'loopNlogic';
+    this.notify = opts.notify ?? null;
     if (opts.timers !== false && this.key) setInterval(() => void this.tick(), 15 * 60_000).unref();
   }
 
@@ -78,6 +86,13 @@ export class YoutubeSync {
     return this.status();
   }
 
+  /** True when the last good sync is more than a week old (or a week of tries never worked). */
+  stale() {
+    if (!this.key) return false;
+    const last = Date.parse(this.snap.channelAt ?? this.snap.firstTryAt ?? '');
+    return Number.isFinite(last) && this.now().getTime() - last > STALE_AFTER;
+  }
+
   status() {
     const synced = Object.keys(this.snap.playlists).length;
     const wanted = this.coursePlaylists().length;
@@ -89,6 +104,7 @@ export class YoutubeSync {
       playlists: { synced, total: wanted },
       videos: Object.keys(this.snap.videos).length,
       error: this.snap.error,
+      stale: this.stale(),
       snapshot: { subscribers: CHANNEL.subscribers, videos: CHANNEL.videos, playlists: CHANNEL.playlists, checkedOn: CHANNEL.checkedOn },
     };
   }
@@ -97,6 +113,7 @@ export class YoutubeSync {
   private run(channel: boolean, playlists: boolean) {
     if (!this.key || (!channel && !playlists)) return Promise.resolve();
     if (this.running) return this.running;
+    this.snap.firstTryAt ??= this.now().toISOString();
     this.running = (async () => {
       try {
         if (channel || playlists) await this.syncChannel();
@@ -106,6 +123,7 @@ export class YoutubeSync {
         this.snap.error = { at: this.now().toISOString(), message: (e as Error).message.slice(0, 300) };
         console.warn('YouTube sync:', this.snap.error.message);
       } finally {
+        await this.warnIfStale();
         this.apply();
         await this.store.putDoc({ kind: KIND, id: 'channel', data: this.snap as unknown as Record<string, unknown>, updatedAt: this.now().toISOString() }).catch(() => undefined);
         this.running = null;
@@ -202,6 +220,16 @@ export class YoutubeSync {
       if (!page) break;
     }
     return ids;
+  }
+
+  /** Tells the team (Telegram or webhook) once a day while the numbers are over a week old. */
+  private async warnIfStale() {
+    if (!this.notify || !this.stale()) return;
+    const t = this.now().getTime();
+    if (this.snap.staleAlertAt && t - Date.parse(this.snap.staleAlertAt) < 24 * 3_600_000) return;
+    this.snap.staleAlertAt = this.now().toISOString();
+    const since = this.snap.channelAt ? `since ${this.snap.channelAt.slice(0, 10)}` : 'since the server started';
+    try { await this.notify(`⚠️ YouTube numbers on loopnlogic.com have not updated ${since} (over a week).${this.snap.error ? ` Last error: ${this.snap.error.message}` : ''} Check YOUTUBE_API_KEY, then press Sync now in Admin → Content → Video courses.`); } catch { /* alerts are best-effort */ }
   }
 
   /** Puts the stored numbers and playlists live (or clears them, back to the snapshot). */

@@ -159,3 +159,51 @@ test('YouTube failures and empty answers never empty a course', async () => {
     assert.ok(m > n && w.calls.length === m, 'the second click within 2 minutes does nothing');
   } finally { reset(); }
 });
+
+test('at least weekly: over a week without a good sync alerts the team once a day', async () => {
+  reset();
+  try {
+    const w = world();
+    const sent: string[] = [];
+    let now = new Date('2026-12-07T04:00:00Z');
+    const yt = new YoutubeSync(new MemoryStore(), { youtubeKey: 'test-key', fetchImpl: fakeYouTube(w), now: () => now, timers: false, notify: (t) => sent.push(t) });
+    await yt.syncNow();
+    assert.equal(yt.status().stale, false);
+    w.down = true;
+    for (let day = 1; day <= 6; day++) { now = new Date(Date.parse('2026-12-07T04:00:00Z') + day * 86_400_000); await yt.tick(); }
+    assert.equal(sent.length, 0, 'six days of failures: no alert yet');
+    now = new Date('2026-12-14T05:00:00Z');
+    await yt.tick();
+    assert.equal(yt.status().stale, true);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0]!, /not updated since 2026-12-07 \(over a week\)[\s\S]*quotaExceeded[\s\S]*Sync now/);
+    now = new Date('2026-12-14T09:00:00Z');
+    await yt.tick();
+    assert.equal(sent.length, 1, 'at most one alert a day');
+    now = new Date('2026-12-15T06:00:00Z');
+    await yt.tick();
+    assert.equal(sent.length, 2, 'the next day, another reminder');
+    w.down = false;
+    now = new Date('2026-12-15T10:00:00Z');
+    await yt.tick();
+    assert.equal(yt.status().stale, false, 'working again: no longer stale');
+    assert.equal(sent.length, 2);
+  } finally { reset(); }
+});
+
+test('at least weekly: a key that never works also alerts after a week', async () => {
+  reset();
+  try {
+    const w = { ...world(), down: true };
+    const sent: string[] = [];
+    let now = new Date('2026-12-07T04:00:00Z');
+    const yt = new YoutubeSync(new MemoryStore(), { youtubeKey: 'test-key', fetchImpl: fakeYouTube(w), now: () => now, timers: false, notify: (t) => sent.push(t) });
+    await yt.init();
+    await yt.tick();
+    now = new Date('2026-12-14T05:00:00Z');
+    await yt.tick();
+    assert.equal(sent.length, 1);
+    assert.match(sent[0]!, /since the server started/);
+    assert.equal(channelInfo().subscribers, CHANNEL.subscribers, 'meanwhile the snapshot is shown');
+  } finally { reset(); }
+});

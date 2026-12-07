@@ -103,7 +103,7 @@ const runner = new RunnerService(runBackend, tutorials, { dailyLimit: Number(env
 const search = new SearchService(tutorials, admin);
 await admin.init().catch((e) => console.warn(`admin: could not load admin content: ${(e as Error).message}`));
 // Subscribers, video and playlist counts, and the built-in course playlists, kept live from YouTube.
-const youtube = new YoutubeSync(store, { youtubeKey: env.YOUTUBE_API_KEY || null });
+const youtube = new YoutubeSync(store, { youtubeKey: env.YOUTUBE_API_KEY || null, notify: (text) => alerts.send(text) });
 await youtube.init().catch((e) => console.warn(`youtube sync: ${(e as Error).message}`));
 
 const server = createApp({
