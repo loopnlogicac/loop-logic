@@ -52,6 +52,8 @@ const int = (v: unknown, min: number, max: number, dflt: number) => {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : dflt;
 };
 const bool = (v: unknown) => v === true;
+/** Invite codes (REF-…) and the gift codes they earn (GIFT-…) are made by the site, never typed in as coupons. */
+const RESERVED_PREFIX = /^(REF|GIFT)-/;
 const isoOrNull = (v: unknown) => {
   const s = str(v, 40);
   if (!s) return null;
@@ -522,6 +524,10 @@ export class AdminService {
       batchDays: access === 'paid' && (str(body.batchDays?.en, 80) || str(body.batchDays?.bn, 80)) ? bi(body.batchDays, 80) : null,
       offerEnds: access === 'paid' && listPrice ? dayOrNull(body.offerEnds) : null,
       instructorPhoto: access === 'paid' ? (body.instructorPhoto === undefined ? prev?.data.instructorPhoto ?? null : photoOrNull(body.instructorPhoto)) : null,
+      // Seats in the current batch (null = no limit). Payments approved or being checked since seatsFrom take a seat;
+      // "start counting again" (a new batch) moves seatsFrom to now.
+      seats: access === 'paid' ? int(body.seats, 0, 100_000, 0) || null : null,
+      seatsFrom: access === 'paid' ? (body.resetSeats === true ? this.now().toISOString() : prev?.data.seatsFrom ?? null) : null,
       published: body.published === true, syncedAt: this.now().toISOString(), createdAt: prev?.data.createdAt ?? this.now().toISOString(),
       ...(typeof prev?.data.planRank === 'number' ? { planRank: prev.data.planRank } : {}),
     };
@@ -797,10 +803,13 @@ export class AdminService {
   }
 
   // ── coupons ──
-  coupons() { return this.docs('coupon').map((d) => ({ code: d.id, ...d.data, updatedAt: d.updatedAt })); }
+  /** Codes an admin made (gift codes earned by inviting friends are listed with the referral program). */
+  coupons() { return this.docs('coupon').filter((d) => d.data.source !== 'referral').map((d) => ({ code: d.id, ...d.data, updatedAt: d.updatedAt })); }
   async saveCoupon(actor: string, body: Json, existingCode?: string) {
     const code = (existingCode ?? str(body.code, 24)).toUpperCase();
     if (!/^[A-Z0-9_-]{3,24}$/.test(code)) throw bad('A code is 3–24 letters, numbers, dashes or underscores.');
+    if (!existingCode && RESERVED_PREFIX.test(code)) throw bad('Codes starting with REF- or GIFT- are kept for invite codes and the gift codes they earn.');
+    if (this.doc('coupon', code)?.data.source === 'referral') throw bad('This is a gift code earned by inviting a friend. It cannot be changed here.');
     const prev = this.doc('coupon', code);
     if (!existingCode && prev) throw bad('This code already exists.');
     if (existingCode && !prev) throw new AppError('not_found', 404, 'No such code.');
@@ -839,7 +848,35 @@ export class AdminService {
     if (c.maxUses && c.used >= c.maxUses) return no('This code has been used up.');
     if (c.appliesTo !== 'all' && c.appliesTo !== target) return no('This code is for something else.');
     if (c.eduOnly && !/\.edu(\.[a-z]{2})?$/i.test((email ?? '').split('@')[1] ?? '')) return no('This code needs a university email address.');
+    if (c.forEmail && c.forEmail !== (email ?? '').toLowerCase()) return no('This code belongs to another account.');
     return { ok: true as const, code, kind: c.kind, value: c.value };
+  }
+  /** A one-time gift code for one account, earned by inviting a friend (see referrals.ts). */
+  async addRewardCoupon(code: string, data: { kind: 'percent' | 'fixed'; value: number; forEmail: string; end: string | null; referrer: string; friendOrder: string }) {
+    if (this.doc('coupon', code)) throw bad('This code already exists.');
+    await this.put('coupon', code, {
+      kind: data.kind, value: data.value, appliesTo: 'all', maxUses: 1, perPerson: 1, start: null, end: data.end, waitlistOnly: false, eduOnly: false, firstOnly: false,
+      active: true, used: 0, forEmail: data.forEmail.toLowerCase(), source: 'referral', referrer: data.referrer, friendOrder: data.friendOrder, createdAt: this.now().toISOString(),
+    });
+  }
+
+  // ── referral program: a student's invite code gives a friend money off their first course;
+  //    when the friend's payment is approved, the student gets a one-time gift code ──
+  static readonly REFERRAL_DEFAULTS = { on: false, friend: { kind: 'percent', value: 10 }, reward: { kind: 'fixed', value: 200 }, maxRewards: 10, rewardDays: 180 };
+  referralSettings(): { on: boolean; friend: { kind: 'percent' | 'fixed'; value: number }; reward: { kind: 'percent' | 'fixed'; value: number }; maxRewards: number; rewardDays: number } {
+    return { ...AdminService.REFERRAL_DEFAULTS, ...(this.doc('site', 'referrals')?.data ?? {}) } as any;
+  }
+  async saveReferralSettings(actor: string, body: Json) {
+    const money = (v: Json, what: string) => {
+      const kind = v?.kind === 'fixed' ? 'fixed' : 'percent';
+      const value = Math.round(Number(v?.value));
+      if (!Number.isFinite(value) || value < 1 || value > (kind === 'percent' ? 50 : 100_000)) throw bad(kind === 'percent' ? `Enter the ${what} as 1–50 percent.` : `Enter the ${what} in taka.`);
+      return { kind, value };
+    };
+    const data = { on: body.on === true, friend: money(body.friend, "friend's discount"), reward: money(body.reward, 'gift for the inviter'), maxRewards: int(body.maxRewards, 1, 100, 10), rewardDays: int(body.rewardDays, 30, 365, 180) };
+    await this.put('site', 'referrals', data);
+    await this.audit(actor, 'referrals.save', 'referrals', { on: data.on, friend: `${data.friend.value}${data.friend.kind === 'percent' ? '%' : ' tk'}`, reward: `${data.reward.value}${data.reward.kind === 'percent' ? '%' : ' tk'}` });
+    return data;
   }
 
   // ── site: announcement bar, homepage, settings ──

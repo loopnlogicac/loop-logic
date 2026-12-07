@@ -36,6 +36,8 @@ import { VirtualOfficeService } from '../app/virtual-office.ts';
 import { TutorialStyleService } from '../app/tutorial-style.ts';
 import { DeviceGuard } from '../app/devices.ts';
 import { OrderService, PREVIEW_WHILE_PENDING } from '../app/orders.ts';
+import { ReviewService } from '../app/reviews.ts';
+import { ReferralService } from '../app/referrals.ts';
 import { ReportService } from '../app/reports.ts';
 import { RunnerService, judge0Backend, pistonBackend, type FetchLike as RunFetch } from '../app/runner.ts';
 import { StudyPlanService } from '../app/study-plan.ts';
@@ -86,7 +88,13 @@ const notices = new NoticeService(store);
 const classes = new ClassService(store, tutorials, extras, { minGroup: Number(env.MIN_GROUP_SIZE ?? 3), notices });
 // Alerts to the team's phone (Telegram and/or a webhook); off until the variables are set.
 const alerts = new AlertService({ telegramToken: env.TELEGRAM_BOT_TOKEN || null, telegramChatId: env.TELEGRAM_CHAT_ID || null, webhookUrl: env.ALERT_WEBHOOK_URL || null, site: env.SITE_NAME || 'Loop & Logic' });
-const orders = new OrderService(store, admin, { notices, onSubmit: (o) => alerts.payment(o) });
+const referrals = new ReferralService(store, admin, { notices });
+const orders = new OrderService(store, admin, { notices, referrals, onSubmit: (o) => alerts.payment(o) });
+const reviews = new ReviewService(store, {
+  access: (learnerId, courseId) => admin.hasAccess(learnerId, courseId),
+  watched: (learnerId, courseId) => watch.watchedCount(courseId, learnerId),
+  onNew: (r) => void alerts.send(`⭐ New review, ${r.stars}/5 for “${r.courseTitle}” by ${r.name}${r.text ? `: ${r.text.slice(0, 160)}` : ''}`),
+});
 watch.setPendingPreview((learnerId, courseId) => orders.previewWhilePending(learnerId, courseId), PREVIEW_WHILE_PENDING);
 const certificates = new CertificateService({ store, watch, ruleFor: (id) => admin.certificateRule(id) });
 const interview = new InterviewService(store);
@@ -130,6 +138,8 @@ const server = createApp({
   tutorialStyle: new TutorialStyleService(store, gateway, reading, tutorials),
   devices,
   orders,
+  reviews,
+  referrals,
   reports: new ReportService(store, Object.entries(env).filter(([key]) => /KEY|SECRET|TOKEN|PASSWORD/.test(key)).map(([, value]) => value ?? '').filter((value) => value.length >= 8)),
   runner,
   search,

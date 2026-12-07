@@ -1,14 +1,15 @@
 // Buy a paid course (/buy.html?course=…): price and coupon, then pay by bKash or
 // Nagad with a reference code, then send the transaction ID. A person checks it.
-import { api, getLang, applyI18n, mountNav, el, num, toast, currentUser, showSignIn, ago } from './common.js';
+import { api, getLang, applyI18n, mountNav, el, num, toast, currentUser, showSignIn, ago, savedInvite, forgetInvite } from './common.js';
 import { iconKey, iconSvg } from './subject-icons.js';
-import { svgEl } from './premium-ui.js';
+import { svgEl, seatsInfo } from './premium-ui.js';
 
 const T = {
   en: {
     tagline: 'Learn with purpose', title: (c) => `Buy “${c}”`, back: '← Back to the course',
     videos: (n, h) => `${n} videos · ${h} hours`, samples: (n) => `${n} free demo videos you can watch first`, access: (m) => (m ? `Access for ${m} months` : 'Access for ever'),
-    regular: 'Regular price', offer: 'Offer price', price: 'Price', coupon: 'Coupon code', apply: 'Apply', discount: (c) => `Coupon ${c}`, total: 'To pay', remove: 'Remove',
+    regular: 'Regular price', offer: 'Offer price', price: 'Price', coupon: 'Coupon or invite code', apply: 'Apply', discount: (c) => `Coupon ${c}`, invite: (c) => `Friend's invite ${c}`, total: 'To pay', remove: 'Remove',
+    fullH: 'This batch is full', fullP: 'Every seat in this batch is taken. Join the waitlist and we will tell you when the next batch opens.',
     owned: 'You already have this course.', watch: 'Start watching',
     pay: 'How to pay', choose: 'Pay with', personal: 'Personal number: use Send Money', merchant: 'Merchant number: use Payment', agent: 'Agent number: use Cash In',
     step1: (m) => `Open your ${m} app.`, step2: (how) => how, step3: (n) => ['Send to ', el('strong', { class: 'big', text: n }), el('button', { type: 'button', class: 'chip small buy-copy', text: 'Copy', onclick: () => navigator.clipboard?.writeText(n).then(() => toast('Number copied.')) })],
@@ -26,7 +27,8 @@ const T = {
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', title: (c) => `“${c}” কেনো`, back: '← কোর্সে ফিরে যাও',
     videos: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা`, samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও আগে দেখে নিতে পারো`, access: (m) => (m ? `${m} মাসের জন্য অ্যাক্সেস` : 'সারাজীবনের অ্যাক্সেস'),
-    regular: 'আগের দাম', offer: 'অফার দাম', price: 'দাম', coupon: 'কুপন কোড', apply: 'লাগাও', discount: (c) => `কুপন ${c}`, total: 'দিতে হবে', remove: 'সরাও',
+    regular: 'আগের দাম', offer: 'অফার দাম', price: 'দাম', coupon: 'কুপন বা আমন্ত্রণ কোড', apply: 'লাগাও', discount: (c) => `কুপন ${c}`, invite: (c) => `বন্ধুর আমন্ত্রণ ${c}`, total: 'দিতে হবে', remove: 'সরাও',
+    fullH: 'এই ব্যাচের সিট পূর্ণ', fullP: 'এই ব্যাচের সব সিট পূরণ হয়ে গেছে। ওয়েটলিস্টে যোগ দাও, পরের ব্যাচ খুললে জানাব।',
     owned: 'এই কোর্সটি তোমার কেনা আছে।', watch: 'দেখা শুরু করো',
     pay: 'কীভাবে টাকা পাঠাবে', choose: 'যেভাবে পাঠাবে', personal: 'পার্সোনাল নম্বর: Send Money ব্যবহার করো', merchant: 'মার্চেন্ট নম্বর: Payment ব্যবহার করো', agent: 'এজেন্ট নম্বর: Cash In ব্যবহার করো',
     step1: (m) => `তোমার ${m} অ্যাপ খোলো।`, step2: (how) => how, step3: (n) => ['এই নম্বরে পাঠাও ', el('strong', { class: 'big', text: n }), el('button', { type: 'button', class: 'chip small buy-copy', text: 'কপি', onclick: () => navigator.clipboard?.writeText(n).then(() => toast('নম্বর কপি হয়েছে।')) })],
@@ -56,7 +58,7 @@ const price = (L) => {
   return el('div', { class: 'buy-price' },
     list ? el('div', {}, el('span', { text: L.regular }), el('span', { class: 'price-was', text: `৳ ${num(list)}` })) : null,
     el('div', {}, el('span', { text: list ? L.offer : L.price }), el('span', {}, `৳ ${num(q.price)}`, list ? el('span', { class: 'save-badge', style: 'margin-left:8px', text: `−${num(Math.round((1 - q.price / list) * 100))}%` }) : null)),
-    q.discount ? el('div', { class: 'off' }, el('span', { text: L.discount(q.coupon.code) }), el('span', { text: `− ৳ ${num(q.discount)}` })) : null,
+    q.discount ? el('div', { class: 'off' }, el('span', { text: q.coupon.invite ? L.invite(q.coupon.code) : L.discount(q.coupon.code) }), el('span', { text: `− ৳ ${num(q.discount)}` })) : null,
     el('div', { class: 'total' }, el('span', { text: L.total }), el('span', { text: `৳ ${num(q.total)}` })));
 };
 
@@ -72,7 +74,8 @@ function render() {
     el('h2', { text: c.title }), c.blurb ? el('p', { class: 'muted', style: 'margin:0', text: c.blurb }) : null,
     el('p', { class: 'muted small', style: 'margin:0', text: [c.videos ? L.videos(num(c.videos), num(c.hours)) : null, L.access(c.accessMonths), c.samples ? L.samples(num(c.samples)) : null].filter(Boolean).join(' · ') }),
     price(L),
-    c.couponsAllowed && !d.owned ? (() => {
+    (() => { const s = d.owned ? null : seatsInfo(d.seats, getLang()); return s ? el('p', { class: `pc-seats${s.low ? ' low' : ''}${s.full ? ' full' : ''}`, text: s.text }) : null; })(),
+    c.couponsAllowed && !d.owned && !(d.seats && d.seats.left <= 0) ? (() => {
       const inp = el('input', { type: 'text', id: 'cp', class: 'mono', value: state.coupon, autocomplete: 'off', oninput: (e) => { state.coupon = e.target.value; } });
       const apply = el('button', { type: 'button', class: 'btn secondary', text: state.quote?.coupon?.ok ? L.remove : L.apply, onclick: async () => {
         if (state.quote?.coupon?.ok) { state.coupon = ''; state.quote = null; return render(); }
@@ -84,11 +87,13 @@ function render() {
   let right;
   if (d.owned) {
     right = el('div', { class: 'buy-card' }, el('div', { class: 'buy-ok', text: L.owned }), el('a', { class: 'btn primary', href: `/watch.html?course=${encodeURIComponent(c.id)}`, text: L.watch }));
+  } else if (d.seats && d.seats.left <= 0) {
+    right = el('div', { class: 'buy-card' }, el('h2', { text: L.fullH }), el('p', { class: 'buy-note', text: L.fullP }), el('a', { class: 'btn primary', href: '/paid-courses.html#waitlist', text: L.waitlist }));
   } else if (!d.signedIn) {
     right = el('div', { class: 'buy-card' }, el('p', { text: L.signIn }), el('button', { type: 'button', class: 'btn primary', text: L.signInBtn, onclick: () => showSignIn() }));
   } else if (q.total === 0 && state.quote?.coupon?.ok) {
     const go = el('button', { type: 'button', class: 'btn primary', text: L.free });
-    go.onclick = async () => { go.disabled = true; try { await api('POST', `/api/buy/${encodeURIComponent(c.id)}`, { coupon: state.quote.coupon.code }); await load(); } catch (e) { toast(e.message); go.disabled = false; } };
+    go.onclick = async () => { go.disabled = true; try { await api('POST', `/api/buy/${encodeURIComponent(c.id)}`, { coupon: state.quote.coupon.code }); if (state.quote.coupon.invite) forgetInvite(); await load(); } catch (e) { toast(e.message); go.disabled = false; } };
     right = el('div', { class: 'buy-card' }, el('p', { class: 'buy-ok', text: L.freeNote }), go);
   } else if (!d.methods.length) {
     right = el('div', { class: 'buy-card' }, el('p', { class: 'buy-note', text: L.noMethods }), el('a', { class: 'btn primary', href: '/paid-courses.html#waitlist', text: L.waitlist }));
@@ -113,6 +118,7 @@ function render() {
       e.preventDefault(); send.disabled = true;
       try {
         await api('POST', `/api/buy/${encodeURIComponent(c.id)}`, { method: m.id, trxId: state.trx, senderLast4: state.last4, coupon: state.quote?.coupon?.ok ? state.quote.coupon.code : '' });
+        if (state.quote?.coupon?.invite) forgetInvite();
         toast(L.sent); state.trx = ''; await load();
       } catch (err) { toast(err.message); send.disabled = false; }
     };
@@ -138,6 +144,12 @@ function waiting(d, L) {
 async function load() {
   try {
     d = await api('GET', `/api/buy/${encodeURIComponent(courseId)}?lang=${getLang()}`);
+    // A friend's invite link: try its code once, quietly (it only applies to a first purchase).
+    const invite = savedInvite();
+    if (invite && !state.quote && !state.coupon && d.signedIn && !d.owned && d.course.couponsAllowed && !d.orders.some((o) => o.status === 'pending')) {
+      const q = await api('POST', `/api/buy/${encodeURIComponent(courseId)}/quote`, { coupon: invite }).catch(() => null);
+      if (q?.coupon?.ok) { state.coupon = invite; state.quote = q; }
+    }
     render();
   } catch (e) {
     main.replaceChildren(el('div', { class: 'card empty' }, el('h2', { text: e.message }), el('a', { class: 'btn secondary', href: '/courses.html', text: 'Courses' })));

@@ -1,6 +1,7 @@
 // One course: adaptive lessons (with progress), practice, and the video course (played in the site).
 import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser, toast } from './common.js';
-import { launchLabel, batchLine } from './premium-ui.js';
+import { launchLabel, batchLine, seatsInfo, ratingInfo, starsEl } from './premium-ui.js';
+import { reviewsSection } from './reviews.js';
 
 const T = {
   en: {
@@ -18,6 +19,8 @@ const T = {
     access: (m) => (m ? `Access for ${m} months` : 'Lifetime access'), samples: (n) => `${n} free demo videos`, modulesN: (n) => `${n} modules, each with an assignment and a project`,
     outlineH: 'Course outline', modulesH: 'Module by module', assignment: 'Assignment', project: 'Project', assessH: 'How you are assessed',
     noVideosH: 'Class videos are on the way', noVideosP: 'Enrol now to keep your seat. Each class is added here as soon as it is recorded.',
+    fullCta: 'Join the waitlist for the next batch', fullNote: 'Every seat in this batch is taken. Join the waitlist and we will tell you when the next batch opens.',
+    seatsOf: (left, total) => `${left} of ${total} seats left in this batch`, ratingsN: (n) => `${n} ratings`,
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে',
@@ -34,6 +37,8 @@ const T = {
     access: (m) => (m ? `${m} মাসের অ্যাক্সেস` : 'আজীবন অ্যাক্সেস'), samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও`, modulesN: (n) => `${n}টি মডিউল, প্রতিটিতে অ্যাসাইনমেন্ট আর প্রজেক্ট`,
     outlineH: 'কোর্স আউটলাইন', modulesH: 'মডিউল ধরে ধরে', assignment: 'অ্যাসাইনমেন্ট', project: 'প্রজেক্ট', assessH: 'মূল্যায়ন কীভাবে হবে',
     noVideosH: 'ক্লাসের ভিডিও আসছে', noVideosP: 'এখনই ভর্তি হয়ে জায়গা নিশ্চিত করো। প্রতিটা ক্লাস রেকর্ড হলেই এখানে যোগ হবে।',
+    fullCta: 'পরের ব্যাচের ওয়েটলিস্টে যোগ দাও', fullNote: 'এই ব্যাচের সব সিট পূরণ হয়ে গেছে। ওয়েটলিস্টে যোগ দাও, পরের ব্যাচ খুললে জানাব।',
+    seatsOf: (left, total) => `এই ব্যাচে ${total}টির মধ্যে ${left}টি সিট বাকি`, ratingsN: (n) => `${n}টি রেটিং`,
   },
 };
 const t = () => T[getLang()];
@@ -122,11 +127,15 @@ function renderPaid(c, v, L, pending, nodes, preview = null) {
   const owned = v.course.owned;
   const buyHref = `/buy.html?course=${enc(c.id)}`;
   const watchHref = v.progress.nextUp ? `/watch.html?course=${enc(c.id)}&v=${enc(v.progress.nextUp)}` : '#videos';
+  const seats = owned ? null : seatsInfo(c.seats, getLang());
+  const full = Boolean(seats?.full && !pending);
   const cta = owned
     ? el('a', { class: 'btn primary', href: watchHref, text: L.continueBtn })
     : pending
       ? el('a', { class: 'btn ghost', href: buyHref, text: L.pending })
-      : el('a', { class: 'btn enroll', href: buyHref }, L.enroll(c.price), el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }));
+      : full
+        ? el('a', { class: 'btn ghost', href: '/paid-courses.html#waitlist', text: L.fullCta })
+        : el('a', { class: 'btn enroll', href: buyHref }, L.enroll(c.price), el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }));
   const o = c.outline;
   const when = batchLine(c, getLang());
   const facts = [
@@ -140,21 +149,23 @@ function renderPaid(c, v, L, pending, nodes, preview = null) {
   const panel = el('aside', { class: 'card buy-panel', 'aria-label': L.premium },
     el('p', { class: 'panel-kicker', text: L.premium }),
     priceLine(c, L),
+    seats ? el('p', { class: `pc-seats${seats.low ? ' low' : ''}${seats.full ? ' full' : ''}`, text: seats.full ? seats.text : L.seatsOf(num(c.seats.left), num(c.seats.total)) }) : null,
     owned ? el('p', { class: 'owned-note', text: L.ownedNote }) : null,
     cta,
+    full ? el('p', { class: 'trust', text: L.fullNote }) : null,
     pending && !owned ? el('p', { class: 'trust', text: preview ? L.pendingOpen(num(preview)) : L.pendingNote }) : null,
     pending && !owned && preview ? el('a', { class: 'btn primary', href: `/watch.html?course=${encodeURIComponent(c.id)}`, text: L.watchOpen }) : null,
     el('ul', { class: 'facts' }, ...facts.map((f) => el('li', { text: f }))),
-    owned || pending ? null : el('p', { class: 'trust', text: L.trust }));
+    owned || pending || full ? null : el('p', { class: 'trust', text: L.trust }));
   const videos = v.progress.total > 0
     ? videoCard(c, v, L)
     : el('div', { class: 'card empty no-videos', id: 'videos' }, el('h2', { text: L.noVideosH }), el('p', { text: L.noVideosP }));
-  nodes.push(el('div', { class: 'premium-layout' }, el('div', { style: 'display:grid;gap:24px;min-width:0' }, outlineCard(o, L), videos), panel));
-  document.body.classList.toggle('has-buy-bar', !owned && !pending);
+  nodes.push(el('div', { class: 'premium-layout' }, el('div', { style: 'display:grid;grid-template-columns:minmax(0,1fr);gap:24px;min-width:0' }, outlineCard(o, L), videos, reviewsSection(c.id, (s) => fillRating(s, L))), panel));
+  document.body.classList.toggle('has-buy-bar', !owned && !pending && !full);
   document.body.classList.remove('buy-bar-on');
   document.querySelector('.buy-bar')?.remove();
   buyBarWatch?.disconnect();
-  if (!owned && !pending) {
+  if (!owned && !pending && !full) {
     const bar = el('div', { class: 'buy-bar' },
       el('div', {}, el('div', { class: 'price-line' }, el('span', { class: 'price-now', text: c.price }), c.listPrice ? el('span', { class: 'price-was', text: c.listPrice }) : null),
         c.listPrice ? el('span', { class: 'launch', text: launchLabel(c, getLang()) }) : null),
@@ -169,18 +180,31 @@ function renderPaid(c, v, L, pending, nodes, preview = null) {
     } else show(true);
   }
   main.replaceChildren(...nodes);
+  if (location.hash === '#reviews') document.getElementById('reviews')?.scrollIntoView();
+}
+
+/** The star line under the course title, once the average is shown; kept up to date when a review is posted. */
+let ratingSlot = null;
+function fillRating(s, L) {
+  if (!ratingSlot) return;
+  const r = ratingInfo(s, getLang());
+  ratingSlot.hidden = !r;
+  if (r) ratingSlot.replaceChildren(starsEl(r.avg), el('b', { 'aria-hidden': 'true', text: r.short }), el('span', { 'aria-hidden': 'true', text: L.ratingsN(r.count) }), el('span', { class: 'sr-only', text: r.label }));
 }
 
 function render(c, v, tut, mine) {
   const L = t();
   applyI18n(L);
   document.title = `${c.title} · Loop & Logic`;
+  ratingSlot = el('a', { class: 'course-rating', href: '#reviews', hidden: true });
+  fillRating(c.rating, L);
   const nodes = [
     el('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, el('a', { href: '/courses.html', text: L.courses }), '›', el('span', { text: c.title })),
     el('div', { class: 'course-hero' },
       el('div', { class: 'page-head' },
         el('p', { class: 'kicker', text: [c.code, c.subjectName].filter(Boolean).join(' · ') }),
         el('h1', { text: c.title }),
+        ratingSlot,
         el('p', { text: c.blurb })),
       c.access === 'paid' ? el('span', { class: 'tag live', text: L.premium }) : el('span', { class: `tag ${c.adaptive ? 'live' : ''}`, text: c.adaptive ? L.adaptiveTag : L.videoTag })),
   ];
@@ -226,7 +250,9 @@ function render(c, v, tut, mine) {
   right.append(certSlot(c.id, v));
   if (!c.lessonList.length && !c.practice) nodes.push(right);
   else nodes.push(el('div', { class: 'two-col' }, left, right));
+  nodes.push(reviewsSection(c.id, (s) => fillRating(s, L)));
   main.replaceChildren(...nodes);
+  if (location.hash === '#reviews') document.getElementById('reviews')?.scrollIntoView();
 }
 
 async function load() {

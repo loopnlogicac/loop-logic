@@ -3,10 +3,10 @@
 // and a payment waiting for the admin shows "Payment under review". Below the courses: the
 // questions students ask before buying, and an email form for news of new subjects
 // (this page replaced the old pricing page, which still redirects here).
-import { api, getLang, applyI18n, mountNav, el, num, errorBox, currentUser } from './common.js';
+import { api, getLang, applyI18n, mountNav, el, num, errorBox, currentUser, savedInvite } from './common.js';
 import { courseAccess, paidCourses } from './course-access.js';
 import { iconKey, iconSvg } from './subject-icons.js';
-import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl } from './premium-ui.js';
+import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl, seatsInfo, ratingInfo, starsEl, moneyText } from './premium-ui.js';
 
 const T = {
   en: {
@@ -25,6 +25,9 @@ const T = {
       ['Do I need an account?', 'Yes, to buy. Sign in first so the subject is added to your account and opens on every device.'],
       ['Will the free courses stay free?', 'Yes. Tutorials, labs, quizzes and every free video course stay free. Only Premium subjects are paid.']],
     wlH: 'More subjects are on the way', wlLabel: 'Get an email when a new Premium subject opens', wlPh: 'you@example.com', wlBtn: 'Notify me',
+    full: 'Join the waitlist',
+    inviteSaved: (code, off) => `Your friend's invite code ${code} is saved: ${off} off your first Premium course. It is filled in when you buy.`,
+    inviteH: 'Invite a friend', inviteP: (off, gift) => `Your friend gets ${off} off their first Premium course. When their payment is approved, you get a ${gift} gift code for your next one.`, inviteBtn: 'Get your invite link',
     wlOk: 'Done. We will email you when a new subject opens.', wlAgain: 'You were already on the list. We will email you when a new subject opens.', wlPrivacy: 'We use your email only for news of new subjects. No spam.',
   },
   bn: {
@@ -43,28 +46,37 @@ const T = {
       ['অ্যাকাউন্ট লাগবে?', 'কিনতে হলে লাগবে। আগে সাইন ইন করো, যাতে বিষয়টা তোমার অ্যাকাউন্টে যোগ হয় আর সব ডিভাইসে খোলে।'],
       ['ফ্রি কোর্সগুলো কি ফ্রি থাকবে?', 'হ্যাঁ। টিউটোরিয়াল, ল্যাব, কুইজ আর সব ফ্রি ভিডিও কোর্স ফ্রি থাকবে। শুধু প্রিমিয়াম বিষয়গুলোর দাম আছে।']],
     wlH: 'আরও বিষয় আসছে', wlLabel: 'নতুন প্রিমিয়াম বিষয় চালু হলে ইমেইল পেতে চাও?', wlPh: 'you@example.com', wlBtn: 'জানিয়ো',
+    full: 'ওয়েটলিস্টে যোগ দাও',
+    inviteSaved: (code, off) => `তোমার বন্ধুর আমন্ত্রণ কোড ${code} সেভ করা আছে: প্রথম প্রিমিয়াম কোর্সে ${off} ছাড়। কেনার সময় নিজে থেকেই বসে যাবে।`,
+    inviteH: 'বন্ধুকে আমন্ত্রণ জানাও', inviteP: (off, gift) => `তোমার বন্ধু প্রথম প্রিমিয়াম কোর্সে ${off} ছাড় পাবে। তার পেমেন্ট অনুমোদন হলে তুমি পরের কোর্সের জন্য ${gift} গিফট কোড পাবে।`, inviteBtn: 'তোমার আমন্ত্রণ লিংক নাও',
     wlOk: 'হয়ে গেছে। নতুন বিষয় চালু হলে ইমেইল করব।', wlAgain: 'তুমি আগেই তালিকায় ছিলে। নতুন বিষয় চালু হলে ইমেইল করব।', wlPrivacy: 'তোমার ইমেইল শুধু নতুন বিষয়ের খবর দিতে ব্যবহার করব। কোনো স্প্যাম নয়।',
   },
 };
 const t = () => T[getLang()];
 const main = document.getElementById('main');
 const enc = encodeURIComponent;
+const money = (m) => moneyText(m, getLang());
 
 function card(c, L, mine) {
   const acc = courseAccess(c, getLang());
   const owned = mine.owned.includes(c.id), pending = mine.pending.includes(c.id);
+  const lang = getLang();
+  const seats = seatsInfo(c.seats, lang);
+  const rating = ratingInfo(c.rating, lang);
   const action = owned
     ? el('a', { class: 'btn primary small', href: `/watch.html?course=${enc(c.id)}`, text: L.owned })
     : pending
       ? el('a', { class: 'btn ghost small', href: `/buy.html?course=${enc(c.id)}`, text: L.pending })
-      : el('a', { class: 'btn enroll small', href: `/buy.html?course=${enc(c.id)}` }, L.enroll, el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }));
-  const lang = getLang();
+      : seats?.full
+        ? el('a', { class: 'btn ghost small', href: '#waitlist', text: L.full })
+        : el('a', { class: 'btn enroll small', href: `/buy.html?course=${enc(c.id)}` }, L.enroll, el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }));
   const launch = launchLabel(c, lang);
   const when = batchLine(c, lang);
   return el('article', { class: `course-card paid-card g-${groupOf(c)}` },
     el('div', { class: 'top-row' }, svgEl('span', 'course-ico', iconSvg(iconKey(c))),
       c.videos ? el('span', { class: 'pc-kind', text: L.videos(num(c.videos), num(c.hours)) }) : c.sessions ? el('span', { class: 'pc-kind', text: c.sessions }) : null),
     el('h3', {}, el('a', { href: `/course.html?id=${enc(c.id)}`, text: c.title })),
+    rating ? el('a', { class: 'pc-rating', href: `/course.html?id=${enc(c.id)}#reviews` }, starsEl(rating.avg), el('b', { 'aria-hidden': 'true', text: rating.short }), el('span', { 'aria-hidden': 'true', text: `(${rating.count})` }), el('span', { class: 'sr-only', text: rating.label })) : null,
     el('p', { text: c.blurb }),
     when ? el('p', { class: 'pc-when' }, svgEl('span', 'pc-cal', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>'), when) : null,
     c.instructor ? el('p', { class: 'pc-teacher' },
@@ -72,6 +84,7 @@ function card(c, L, mine) {
       L.instructor(c.instructor)) : null,
     acc.price ? el('div', { class: 'price-line' }, el('span', { class: 'price-now', text: acc.price }), c.listPrice ? el('span', { class: 'price-was', text: c.listPrice }) : null,
       launch ? el('span', { class: 'launch', text: launch }) : null) : null,
+    seats && !owned ? el('p', { class: `pc-seats${seats.low ? ' low' : ''}${seats.full ? ' full' : ''}`, text: seats.text }) : null,
     c.samples ? el('div', { class: 'meta' }, el('span', { text: L.samples(num(c.samples)) })) : null,
     el('div', { class: 'course-cell-actions' }, c.samples && !owned ? el('a', { class: 'btn ghost small', href: `/watch.html?course=${enc(c.id)}`, text: L.watchSamples }) : el('a', { class: 'btn ghost small', href: `/course.html?id=${enc(c.id)}`, text: L.outline }), action));
 }
@@ -111,17 +124,24 @@ async function load() {
   try {
     const data = await fetch(`/api/courses?lang=${getLang()}`).then((r) => { if (!r.ok) throw new Error(r.statusText); return r.json(); });
     const list = paidCourses(data.courses);
-    const mine = list.length && currentUser() ? await api('GET', '/api/my-course-access').catch(() => ({ owned: [], pending: [] })) : { owned: [], pending: [] };
-    main.replaceChildren(
+    const [mine, invite] = await Promise.all([
+      list.length && currentUser() ? api('GET', '/api/my-course-access').catch(() => ({ owned: [], pending: [] })) : { owned: [], pending: [] },
+      api('GET', '/api/referrals/info').catch(() => ({ on: false })),
+    ]);
+    const saved = invite.on && !mine.owned.length ? savedInvite() : null;
+    main.replaceChildren(...[
       el('div', { class: 'page-head' }, el('h1', { text: L.title }), el('p', { text: L.sub }),
         el('p', { class: 'small' }, el('a', { href: '/privacy.html#what-we-collect', text: L.privacy }))),
+      saved ? el('p', { class: 'pc-invite-saved', role: 'status', text: L.inviteSaved(saved, money(invite.friend)) }) : null,
       list.length
         ? grouped(list, L, mine)
         : el('div', { class: 'card empty' }, el('p', { text: L.empty }), el('a', { class: 'btn primary', href: '/courses.html', text: L.browse })),
       el('section', { class: 'pc-more', 'aria-labelledby': 'pc-faq-title' },
         el('div', { class: 'pc-faq' }, el('h2', { id: 'pc-faq-title', text: L.faqH }),
           ...L.faq.map(([q, a]) => el('div', { class: 'pc-q' }, el('strong', { text: q }), el('p', { text: a })))),
-        notifyBox(L)));
+        el('div', { class: 'pc-side' }, notifyBox(L),
+          invite.on ? el('div', { class: 'pc-invite' }, el('h2', { text: L.inviteH }), el('p', { text: L.inviteP(money(invite.friend), money(invite.reward)) }),
+            el('a', { class: 'btn secondary small', href: '/dashboard.html#invite', text: L.inviteBtn })) : null))].filter(Boolean));
     if (location.hash === '#waitlist') document.getElementById('waitlist')?.scrollIntoView({ block: 'center' });
   } catch (e) { errorBox(main, e.message, load); }
 }

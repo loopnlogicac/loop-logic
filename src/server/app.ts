@@ -36,6 +36,8 @@ import type { VirtualOfficeService } from '../app/virtual-office.ts';
 import { getScenario } from '../content/virtual-office.ts';
 import type { ClassService, Staff } from '../app/classes.ts';
 import type { OrderService } from '../app/orders.ts';
+import type { ReviewService } from '../app/reviews.ts';
+import type { ReferralService } from '../app/referrals.ts';
 import type { ReportService } from '../app/reports.ts';
 import { StaleStateError, type Store } from '../store/store.ts';
 import { AuthError, clearAnonCookie, type Authenticator } from './auth.ts';
@@ -82,6 +84,10 @@ export interface AppDeps {
   tutorialStyle?: TutorialStyleService;
   devices?: DeviceGuard;
   orders?: OrderService;
+  /** Course reviews and ratings by the course's own students. */
+  reviews?: ReviewService;
+  /** Invite codes: a friend's discount, and a gift code for the student who invited them. */
+  referrals?: ReferralService;
   reports?: ReportService;
   runner?: RunnerService;
   search?: SearchService;
@@ -189,6 +195,7 @@ const KEY_ATTEMPTS = 10;
 const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/coupons\/check$/, 20, 10 * 60_000],
   [/^\/api\/buy\//, 20, 10 * 60_000],
+  [/^\/api\/courses\/[^/]+\/reviews/, 12, 10 * 60_000],
   [/^\/api\/classes\/join$/, 20, 10 * 60_000],
   [/^\/api\/waitlist/, 10, 10 * 60_000],
   [/^\/api\/(ask|selection-help)$|\/simpler$/, 60, 10 * 60_000],
@@ -289,6 +296,22 @@ export function buildRoutes(d: AppDeps): Route[] {
     if (!d.admin) throw new AppError('unavailable', 503, 'The admin site is not available on this server.');
     return d.admin;
   };
+  const rev = () => {
+    if (!d.reviews) throw new AppError('unavailable', 503, 'Reviews are not available on this server.');
+    return d.reviews;
+  };
+  const refs = () => {
+    if (!d.referrals) throw new AppError('unavailable', 503, 'Invite codes are not available on this server.');
+    return d.referrals;
+  };
+  /** Seats left (Premium courses with a batch limit) and the students' rating, added to course cards. */
+  const withStats = async <T extends { id: string; access: string }>(courses: T[]) => {
+    const [seats, ratings] = await Promise.all([
+      d.orders ? d.orders.seatMap(courses.filter((c) => c.access === 'paid').map((c) => c.id)) : Promise.resolve({} as Record<string, { total: number; left: number }>),
+      d.reviews ? d.reviews.summaries() : Promise.resolve({} as Record<string, { avg: number | null; count: number }>),
+    ]);
+    return courses.map((c) => ({ ...c, seats: seats[c.id] ?? null, rating: ratings[c.id] ?? null }));
+  };
   const notesFor = (ctx: Ctx) => {
     if (!ctx.signedIn && d.auth.mode !== 'supabase') throw new AppError('unauthenticated', 401, lang(ctx.query.get('lang')) === 'bn' ? 'সেভ করতে সাইন ইন করো।' : 'Sign in to save.');
     if (!d.notes) throw new AppError('unavailable', 503, 'Saved items are unavailable.');
@@ -372,13 +395,17 @@ export function buildRoutes(d: AppDeps): Route[] {
     }),
 
     // catalog, dashboard, profile
-    route('GET', '/api/courses', ({ query }) => learner.catalog(lang(query.get('lang'))), 'none'),
+    route('GET', '/api/courses', async ({ query }) => { const cat = learner.catalog(lang(query.get('lang'))); return { ...cat, courses: await withStats(cat.courses) }; }, 'none'),
     route('GET', '/api/courses/:id/instructor-photo', ({ params }) => {
       const p = d.admin?.instructorPhoto(params.id!);
       if (!p) throw new AppError('not_found', 404, 'No photo.');
       return new Download(p.body, p.mime, 'instructor', { inline: true, cacheSeconds: 86_400 }); // the URL changes with the photo
     }),
-    route('GET', '/api/courses/:id', ({ params, query, learnerId }) => learner.course(params.id!, learnerId, lang(query.get('lang')))),
+    route('GET', '/api/courses/:id', async ({ params, query, learnerId }) => (await withStats([await learner.course(params.id!, learnerId, lang(query.get('lang')))]))[0]),
+    // reviews: anyone can read them; only the course's students can write one
+    route('GET', '/api/courses/:id/reviews', ({ params, query, learnerId, signedIn }) => rev().forCourse(params.id!, learnerId, Boolean(signedIn) || d.auth.mode === 'supabase', Number(query.get('page')) || 0)),
+    route('PUT', '/api/courses/:id/reviews/mine', ({ params, body, learnerId, email, signedIn }) => rev().save(params.id!, learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase', body ?? {})),
+    route('DELETE', '/api/courses/:id/reviews/mine', ({ params, learnerId, signedIn }) => rev().remove(params.id!, learnerId, Boolean(signedIn) || d.auth.mode === 'supabase')),
     route('GET', '/api/study-plan', ({ learnerId, query }) => {
       if (!d.studyPlan) throw new AppError('unavailable', 503, 'Study plans are unavailable.');
       const track = query.get('track'), topic = query.get('topic');
@@ -527,7 +554,7 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('GET', '/api/admin/courses', () => adm().adminCourses(), 'admin'),
     route('POST', '/api/admin/youtube/playlist', ({ body }) => adm().importPlaylist(body.url), 'admin'),
     route('GET', '/api/admin/outline-templates', () => adm().outlineTemplates(), 'admin'),
-    route('GET', '/api/admin/courses/:id', ({ params }) => adm().getCourse(params.id!), 'admin'),
+    route('GET', '/api/admin/courses/:id', async ({ params }) => ({ ...adm().getCourse(params.id!), seatsTaken: d.orders ? await d.orders.seatsTaken(params.id!) : null }), 'admin'),
     route('POST', '/api/admin/courses', ({ body, email }) => adm().saveCourse(email!, body), 'admin', 256 * 1024),
     route('POST', '/api/admin/courses/:id', ({ params, body, email }) => adm().saveCourse(email!, body, params.id!), 'admin', 256 * 1024),
     route('DELETE', '/api/admin/courses/:id', ({ params, email }) => adm().deleteCourse(email!, params.id!), 'admin'),
@@ -591,6 +618,12 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('POST', '/api/admin/orders/:id/approve', ({ params, body, email }) => ord().decide(email!, params.id!, true, null, body.seenAmount), 'admin'),
     route('POST', '/api/admin/orders/:id/reject', ({ params, body, email }) => ord().decide(email!, params.id!, false, body.reason), 'admin'),
     route('GET', '/api/admin/payments', () => adm().paymentSettings(), 'admin'),
+    route('GET', '/api/referrals/info', () => { const r = adm().referralSettings(); return { on: Boolean(d.referrals) && r.on, friend: r.friend, reward: r.reward }; }, 'none'),
+    route('GET', '/api/referrals/mine', ({ learnerId, email, signedIn }) => refs().mine(learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase')),
+    route('GET', '/api/admin/referrals', async () => ({ settings: adm().referralSettings(), stats: await refs().stats() }), 'admin'),
+    route('POST', '/api/admin/referrals', ({ body, email }) => adm().saveReferralSettings(email!, body), 'admin'),
+    route('GET', '/api/admin/reviews', () => rev().adminList(), 'admin'),
+    route('POST', '/api/admin/reviews/:course/:learner/hide', ({ params, body, email }) => rev().setHidden(email!, params.course!, params.learner!, body.hidden !== false, (a, act, t, det) => adm().logAudit(a, act, t, det)), 'admin'),
     route('POST', '/api/admin/payments', ({ body, email }) => adm().savePaymentSettings(email!, body), 'admin'),
 
     // students and classes

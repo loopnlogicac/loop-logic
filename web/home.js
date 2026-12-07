@@ -5,7 +5,7 @@
 import { api, getLang, applyI18n, mountNav, el, num, getSite, fillAdSlots } from './common.js';
 import { courseAccess, paidCourses } from './course-access.js';
 import { iconKey, iconSvg } from './subject-icons.js';
-import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl } from './premium-ui.js';
+import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl, seatsInfo, ratingInfo, starsEl } from './premium-ui.js';
 
 const T = {
   en: {
@@ -136,10 +136,14 @@ function premiumStrip(L) {
     el('div', { class: 'hprem-grid' }, ...picks.map((c) => {
       const acc = courseAccess(c, lang);
       const when = batchLine(c, lang);
+      const rating = ratingInfo(c.rating, lang);
+      const seats = seatsInfo(c.seats, lang);
       return el('a', { class: `hprem-card g-${groupOf(c)}`, href: `/course.html?id=${encodeURIComponent(c.id)}` },
         svgEl('span', 'hprem-ico', iconSvg(iconKey(c), 22)),
         el('strong', { class: 'hprem-title', text: c.title }),
+        rating ? el('span', { class: 'hprem-rating' }, starsEl(rating.avg, 'small'), el('b', { 'aria-hidden': 'true', text: rating.short }), el('span', { 'aria-hidden': 'true', text: `(${rating.count})` }), el('span', { class: 'sr-only', text: rating.label })) : null,
         when ? el('span', { class: 'hprem-when', text: when }) : c.sessions ? el('span', { class: 'hprem-meta', text: c.sessions }) : null,
+        seats ? el('span', { class: `pc-seats${seats.low ? ' low' : ''}${seats.full ? ' full' : ''}`, text: seats.text }) : null,
         el('span', { class: 'hprem-price' }, el('b', { text: acc.label }), c.listPrice ? el('s', { text: c.listPrice }) : null, launchLabel(c, lang) ? el('small', { text: launchLabel(c, lang) }) : null),
         el('span', { class: 'hprem-go', text: `${L.premOutline} →` }));
     })));

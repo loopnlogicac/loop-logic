@@ -6,6 +6,10 @@
 // account is collected. An admin matches the TrxID in the bKash/Nagad app and
 // approves the order, which unlocks the course. A course whose price a coupon
 // brings to zero is unlocked at once.
+//
+// Seats: a course can limit its batch. Payments approved or still being checked since
+// the admin last started counting each hold a seat; when none are left, new payments wait
+// for the next batch. Invite codes (REF-…, see referrals.ts) go in the coupon box.
 
 import { createHash, randomUUID } from 'node:crypto';
 import { NoticeService } from './notices.ts';
@@ -14,6 +18,7 @@ import type { DocRow, Store } from '../store/store.ts';
 import type { AdminService } from './admin.ts';
 import { allCourses } from '../content/courses.ts';
 import { courseVideoOrder } from './watch.ts';
+import { isInviteCode, type ReferralService } from './referrals.ts';
 
 type Json = Record<string, any>;
 type Lang = 'en' | 'bn';
@@ -30,8 +35,10 @@ export class OrderService {
   private readonly notices: NoticeService;
 
   private readonly onSubmit: (o: { total: number; courseTitle: string; method: string; email: string }) => void;
-  constructor(store: Store, admin: AdminService, opts: { now?: () => Date; notices?: NoticeService; onSubmit?: (o: { total: number; courseTitle: string; method: string; email: string }) => void } = {}) {
+  private readonly referrals: ReferralService | null;
+  constructor(store: Store, admin: AdminService, opts: { now?: () => Date; notices?: NoticeService; referrals?: ReferralService; onSubmit?: (o: { total: number; courseTitle: string; method: string; email: string }) => void } = {}) {
     this.store = store;
+    this.referrals = opts.referrals ?? null;
     this.onSubmit = opts.onSubmit ?? (() => {});
     this.notices = opts.notices ?? new NoticeService(store);
     this.admin = admin;
@@ -74,14 +81,54 @@ export class OrderService {
     return (await this.store.listDocs('order')).map((d): Json => ({ id: d.id, ...d.data })).filter(filter).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
 
+  // ── seats ──
+  /** All orders, kept for half a minute for the catalog's seat counts (every order change clears it). */
+  private allCache: { at: number; rows: Json[] } | null = null;
+  private async allOrders() {
+    if (this.allCache && this.now().getTime() - this.allCache.at < 30_000) return this.allCache.rows;
+    const rows = await this.orders();
+    this.allCache = { at: this.now().getTime(), rows };
+    return rows;
+  }
+  private takenIn(rows: Json[], courseId: string, from: string) {
+    return rows.filter((o) => o.courseId === courseId && (o.status === 'approved' || o.status === 'pending') && String(o.createdAt) >= from).length;
+  }
+  /** Seats used in the current batch: payments approved or being checked since the admin last started counting. */
+  async seatsTaken(courseId: string) {
+    const c = this.admin.courseDoc(courseId);
+    return this.takenIn(await this.allOrders(), courseId, c?.seatsFrom ? String(c.seatsFrom) : '');
+  }
+  /** Seats for one course, or null when its batch has no limit. */
+  async seats(courseId: string) {
+    return (await this.seatMap([courseId]))[courseId] ?? null;
+  }
+  /** Seats left per course, for the courses that limit their batch. */
+  async seatMap(courseIds: string[]) {
+    const out: Record<string, { total: number; left: number }> = {};
+    const limited = courseIds.map((id) => [id, this.admin.courseDoc(id)] as const).filter(([, c]) => c && c.access === 'paid' && Number(c.seats) > 0);
+    if (!limited.length) return out;
+    const rows = await this.allOrders();
+    for (const [id, c] of limited) out[id] = { total: Number(c!.seats), left: Math.max(0, Number(c!.seats) - this.takenIn(rows, id, c!.seatsFrom ? String(c!.seatsFrom) : '')) };
+    return out;
+  }
+
   /** Price after a coupon, with the reason when the coupon does not apply. */
   async quote(learnerId: string, email: string | null, courseId: string, codeIn: unknown) {
     const c = this.course(courseId);
     const price = Number(c.price) || 0;
     const code = str(codeIn, 24).toUpperCase();
     if (!code) return { price, discount: 0, total: price, coupon: null };
-    const no = (reason: string) => ({ price, discount: 0, total: price, coupon: { code, ok: false, reason } });
+    const no = (reason: string) => ({ price, discount: 0, total: price, coupon: { code, ok: false as const, reason } });
     if (c.couponsAllowed === false) return no('Coupon codes cannot be used for this course.');
+    if (isInviteCode(code)) {
+      // A friend's invite code: money off a first purchase (referrals.ts decides who may use it).
+      if (!this.referrals) return no('This code does not exist.');
+      const r = await this.referrals.check(learnerId, code, await this.orders((o) => o.learnerId === learnerId && o.status !== 'rejected' && o.status !== 'cancelled'));
+      if (!r.ok) return no(r.reason);
+      const discount = r.kind === 'percent' ? Math.round((price * r.value) / 100) : Math.min(price, r.value);
+      if (discount >= price) return no('This invite code cannot be used for this course.');
+      return { price, discount, total: price - discount, coupon: { code, ok: true as const, kind: r.kind, value: r.value, invite: true } };
+    }
     const check = this.admin.checkCoupon(code, `course:${courseId}`, email);
     if (!check.ok) return no(check.reason);
     const coupon = this.admin.couponDoc(code)!;
@@ -96,7 +143,7 @@ export class OrderService {
     if (coupon.waitlistOnly && !(await this.store.listWaitlist(5000)).some((w) => w.email === (email ?? '').toLowerCase())) return no('This code is for people on the waitlist.');
     const discount = check.kind === 'percent' ? Math.round((price * check.value) / 100) : Math.min(price, check.value);
     if (discount >= price && price > 0 && !coupon.maxUses) return no('This code has no use limit, so it cannot make a course free. Ask us for a new code.');
-    return { price, discount, total: Math.max(0, price - discount), coupon: { code, ok: true, kind: check.kind, value: check.value } };
+    return { price, discount, total: Math.max(0, price - discount), coupon: { code, ok: true as const, kind: check.kind, value: check.value, invite: false } };
   }
 
   /** What the buy page shows. */
@@ -113,6 +160,7 @@ export class OrderService {
         hours: Math.round(shown.reduce((n: number, v: Json) => n + (v.seconds || 0), 0) / 360) / 10, couponsAllowed: c.couponsAllowed !== false, tint: c.tint ?? null,
       },
       owned, signedIn, email, methods, note: (lang === 'bn' && pay.note?.bn) || pay.note?.en || '', support: pay.support || null,
+      seats: await this.seats(courseId),
       reference: OrderService.reference(learnerId, courseId),
       orders: signedIn ? (await this.orders((o) => o.learnerId === learnerId && o.courseId === courseId)).map((o) => this.publicOrder(o)) : [],
       previewVideos: signedIn && !owned && this.earlyCount(courseId) && await this.previewWhilePending(learnerId, courseId) ? this.earlyCount(courseId) : 0,
@@ -120,7 +168,7 @@ export class OrderService {
   }
 
   private publicOrder(o: Json) {
-    return { id: o.id, courseId: o.courseId, courseTitle: o.courseTitle, method: o.method, trxId: o.trxId, total: o.total, coupon: o.coupon, status: o.status, reason: o.reason ?? null, createdAt: o.createdAt, decidedAt: o.decidedAt ?? null };
+    return { id: o.id, courseId: o.courseId, courseTitle: o.courseTitle, method: o.method, trxId: o.trxId, total: o.total, coupon: o.coupon ?? o.referral ?? null, status: o.status, reason: o.reason ?? null, createdAt: o.createdAt, decidedAt: o.decidedAt ?? null };
   }
 
   async submit(learnerId: string, email: string | null, signedIn: boolean, courseId: string, body: Json) {
@@ -132,8 +180,12 @@ export class OrderService {
     const mine = await this.orders((o) => o.learnerId === learnerId && o.status === 'pending');
     if (mine.some((o) => o.courseId === courseId)) throw bad('You already sent a payment for this course. It is waiting for an admin to check it.');
     if (mine.length >= MAX_PENDING) throw bad('You have several payments waiting to be checked. Please wait until they are done.');
+    const seats = await this.seats(courseId);
+    if (seats && seats.left <= 0) throw new AppError('batch_full', 409, 'This batch is full. Join the waitlist on the Premium page and we will tell you when the next batch opens.', undefined, 'এই ব্যাচের সব সিট পূরণ হয়ে গেছে। প্রিমিয়াম পেজে ওয়েটলিস্টে যোগ দাও, পরের ব্যাচ খুললে জানাব।');
+    const invite = q.coupon?.ok === true && q.coupon.invite;
     const base = {
-      learnerId, email: email.toLowerCase(), courseId, courseTitle: c.title.en, price: q.price, coupon: q.coupon?.ok ? q.coupon.code : null, discount: q.discount, total: q.total,
+      learnerId, email: email.toLowerCase(), courseId, courseTitle: c.title.en, price: q.price, coupon: q.coupon?.ok && !invite ? q.coupon.code : null, discount: q.discount, total: q.total,
+      referral: invite ? q.coupon!.code : null,
       reference: OrderService.reference(learnerId, courseId), createdAt: this.now().toISOString(),
     };
     const id = randomUUID();
@@ -143,6 +195,7 @@ export class OrderService {
       await this.put(id, order);
       if (order.coupon) await this.admin.useCoupon(order.coupon);
       await this.admin.grantLearner('system (fully discounted)', courseId, learnerId, base.email, { order: id, coupon: order.coupon });
+      await this.rewardInviter({ id, ...order });
       await this.notices.emit(learnerId, 'payment_approved', id, { title: c.title.en, courseId });
       return this.publicOrder({ id, ...order });
     }
@@ -224,15 +277,22 @@ export class OrderService {
     if (approve) {
       await this.admin.grantLearner(actor, d.data.courseId, d.data.learnerId, d.data.email, { order: id, trxId: d.data.trxId, total: d.data.total, seenAmount });
       if (d.data.coupon) await this.admin.useCoupon(d.data.coupon);
+      await this.rewardInviter({ id, ...data });
     } else await this.admin.logAudit(actor, 'order.reject', id, { reason, trxId: d.data.trxId });
     await this.notices.emit(d.data.learnerId, approve ? 'payment_approved' : 'payment_rejected', id, { title: d.data.courseTitle, courseId: d.data.courseId });
     return { ok: true, status: data.status };
   }
   async pendingCount() { return (await this.orders((o) => o.status === 'pending')).length; }
+  /** A friend paid with an invite code: the student who invited them gets a gift code. Never blocks the order. */
+  private async rewardInviter(order: Json & { id: string }) {
+    if (!order.referral || !this.referrals) return;
+    try { await this.referrals.reward(order); } catch (e) { console.warn('invite gift:', (e as Error).message); }
+  }
 
   private async put(id: string, data: Json) {
     await this.store.putDoc({ kind: 'order', id, data, updatedAt: this.now().toISOString() });
     this.previewCache.delete(`${data.learnerId}:${data.courseId}`);
+    this.allCache = null;
   }
 }
 

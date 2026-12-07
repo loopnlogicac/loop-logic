@@ -178,6 +178,14 @@ export class WatchService {
     return { videoId, watched, progress: { total: order.length, watched: order.filter((id) => set.has(id)).length, nextUp: order.find((id) => !set.has(id)) ?? null } };
   }
 
+  /** How many of the course's videos this learner has watched (for reviews). */
+  async watchedCount(courseId: string, learnerId: string) {
+    const course = getCourse(courseId);
+    if (!course) return 0;
+    const set = watchedSet(course.id, await this.store.readingEvents(learnerId));
+    return courseVideoOrder(course).filter((id) => set.has(id)).length;
+  }
+
   /** Most recently watched course with something left to watch (for the dashboard). */
   async continueWatching(learnerId: string, lang: Lang) {
     const events = (await this.store.readingEvents(learnerId)).filter((e) => e.type === 'video');

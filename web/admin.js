@@ -2,7 +2,7 @@ import { downloadFile } from './download.js';
 // Admin site (design: "admin site and instructor dashboard" canvas, Admin page).
 // Every number shown here is real; nothing is sample data. Pages are chosen by the
 // URL hash: #overview, #content, #topic/<id|new>, #track/new, #course/<id|new>,
-// #posts, #post/<id|new>, #users, #ai, #pro, #coupons, #ads, #ad/<id|new>, #site, #settings, #audit.
+// #posts, #post/<id|new>, #users, #ai, #pro, #coupons, #reviews, #ads, #ad/<id|new>, #site, #settings, #audit.
 import { getLang, api, el, toast, currentUser, showSignIn, num, ago, getConfig, mfa } from './common.js';
 
 const T = {
@@ -19,7 +19,8 @@ const NAV = [
   ['ai', 'AI Teacher', 'M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z'],
   ['pro', 'Premium and waitlist', 'M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5L5.5 21l2-7.5L2 9h7z'],
   ['orders', 'Orders', 'M3 6h18M3 12h18M3 18h12M19 16l2 2 4-4'],
-  ['coupons', 'Coupons', 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01'],
+  ['coupons', 'Coupons and invites', 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01'],
+  ['reviews', 'Reviews', 'M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5L5.5 21l2-7.5L2 9h7zM8 11h8M8 14h5'],
   ['certificates', 'Certificates', 'M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.2 13.9L7 22l5-3 5 3-1.2-8.1'],
   ['ads', 'Ad banners', 'M3 5h18v10H3zM7 19h10M12 15v4'],
   ['site', 'Site and announcements', 'M3 11l15-6v14L3 13zM7 13v5a2 2 0 0 0 4 0v-3'],
@@ -441,6 +442,9 @@ function premiumPageCard(c) {
     row(field('Class days and time (English)', input(c.batchDays.en, (v) => { c.batchDays.en = v; }, { placeholder: 'Fri & Sat, 8 pm' })),
       field('Bangla', input(c.batchDays.bn, (v) => { c.batchDays.bn = v; }, { lang: 'bn', placeholder: 'শুক্র ও শনি, রাত ৮টা' }))),
     field('Launch price ends (optional)', input(c.offerEnds ?? '', (v) => { c.offerEnds = v; }, { type: 'date' }), 'Shown as "Launch price until …" when a regular price is set. Leave empty if the offer has no end date.'),
+    field('Seats in this batch (optional)', input(c.seats ?? '', (v) => { c.seats = v; }, { type: 'number', min: '0', placeholder: 'No limit' }),
+      `${c.seatsTaken != null ? `${num(c.seatsTaken)} taken so far${c.seatsFrom ? ` (since ${dateOnly(c.seatsFrom)})` : ''}. ` : ''}A payment approved or being checked takes a seat; a rejected one frees it. When none are left, the course shows "This batch is full" and points to the waitlist. Access you give by hand does not take a seat.`),
+    c.seatsTaken != null ? check('New batch: start counting seats again from today', c.resetSeats === true, (on) => { c.resetSeats = on; }) : null,
     field('Instructor photo', el('div', { class: 'adm-photo-row' }, preview, file, remove), 'A square head-and-shoulders photo. It is shrunk to 160 × 160 before saving. The instructor name is in Course details.'));
 }
 /** A picture file → a centred square JPEG data URL of the given size. */
@@ -634,7 +638,7 @@ async function ordersPage() {
     tabs,
     card('', table(['When', 'Student', 'Course', 'Amount', 'Paid with', 'Reference', ''], d.orders.map((o) => [
       ago(o.createdAt), el('strong', { text: o.email }), o.courseTitle,
-      el('span', {}, el('strong', { text: `৳ ${num(o.total)}` }), o.coupon ? el('small', { class: 'adm-hint', text: ` (৳ ${num(o.price)} − ${o.coupon})` }) : null),
+      el('span', {}, el('strong', { text: `৳ ${num(o.total)}` }), o.coupon || o.referral ? el('small', { class: 'adm-hint', text: ` (৳ ${num(o.price)} − ${o.coupon ?? `invite ${o.referral}`})` }) : null),
       o.method === 'free' ? chip('Coupon, free', 'ok') : el('span', {}, `${o.method === 'bkash' ? 'bKash' : 'Nagad'} · `, el('code', { text: o.trxId }), el('small', { class: 'adm-hint', text: ` · from …${o.senderLast4}` }), o.duplicate ? chip('TrxID used twice', 'bad') : null, o.rejectedBefore ? chip(`${o.rejectedBefore} earlier not accepted`, 'warn') : null),
       el('code', { text: o.reference }),
       o.status === 'pending' ? el('span', {}, button('Approve', decide(o, true), 'primary small'), ' ', button('Not accepted', decide(o, false), 'small danger'))
@@ -651,8 +655,8 @@ async function ordersPage() {
 
 // ── coupons ──
 async function couponsPage() {
-  setTitle('Coupons', 'Discount codes for Premium courses');
-  const [{ coupons }, courses] = await Promise.all([api('GET', '/api/admin/coupons'), api('GET', '/api/admin/courses')]);
+  setTitle('Coupons and invites', 'Discount codes for Premium courses, and the invite-a-friend program');
+  const [{ coupons }, courses, refs] = await Promise.all([api('GET', '/api/admin/coupons'), api('GET', '/api/admin/courses'), api('GET', '/api/admin/referrals').catch(() => null)]);
   const c = { code: '', kind: 'percent', value: 20, appliesTo: 'all', maxUses: 100, perPerson: 1, start: '', end: '', waitlistOnly: false, eduOnly: false, firstOnly: false };
   const codeInput = input('', (v) => { c.code = v.toUpperCase(); }, { class: 'mono', placeholder: 'MIDTERM25' });
   const make = button('Make one up', () => { codeInput.value = c.code = Math.random().toString(36).slice(2, 10).toUpperCase(); }, 'line small');
@@ -673,7 +677,50 @@ async function couponsPage() {
       check('Only for university email addresses (.edu.bd)', false, (on) => { c.eduOnly = on; }),
       check('Only for people on the waitlist', false, (on) => { c.waitlistOnly = on; }),
       check('First purchase only', false, (on) => { c.firstOnly = on; }),
-      create)))];
+      create))), refs ? inviteCard(refs) : null];
+}
+
+/** The invite-a-friend program: settings, and how it is doing. */
+function inviteCard({ settings, stats }) {
+  const s = structuredClone(settings);
+  const money = (m) => (m.kind === 'percent' ? `${m.value}%` : `৳ ${num(m.value)}`);
+  const amount = (label, key) => row(
+    field(label, select(s[key].kind, [['percent', 'Percent'], ['fixed', 'Fixed amount (৳)']], (v) => { s[key].kind = v; })),
+    field('Value', input(s[key].value, (v) => { s[key].value = Number(v); }, { type: 'number', min: '1' })));
+  const save = button('Save invite settings', null, 'primary');
+  save.onclick = busy(save, async () => { await api('POST', '/api/admin/referrals', s); toast(s.on ? 'Saved. Students now see their invite link on My learning.' : 'Saved. Invites are off.'); route(); });
+  return card('Invite a friend',
+    el('p', { class: 'adm-hint', text: 'Every signed-in student gets an invite code and link. A friend who uses it gets a discount on their first Premium course (it goes in the coupon box, so it cannot be added to a coupon). When the friend\'s payment is approved, the student who invited them gets a one-time gift code for their own account. No cash is paid out, and a rejected payment earns nothing.' }),
+    check('Invites are on', s.on, (on) => { s.on = on; }),
+    amount('Friend\'s discount (up to 50%)', 'friend'),
+    amount('Gift for the student who invited them', 'reward'),
+    row(field('Most gifts per student', input(s.maxRewards, (v) => { s.maxRewards = Number(v); }, { type: 'number', min: '1', max: '100' })),
+      field('Gift codes last (days)', input(s.rewardDays, (v) => { s.rewardDays = Number(v); }, { type: 'number', min: '30', max: '365' }))),
+    save,
+    el('div', { class: 'adm-kpis' }, kpi('Friends who bought', num(stats.friends), stats.waiting ? `${num(stats.waiting)} waiting` : null), kpi('Discount given', `৳ ${num(stats.discountGiven)}`), kpi('Gift codes', num(stats.gifts), `${num(stats.giftsUsed)} used`)),
+    el('p', { class: 'adm-hint', text: `Now: friends get ${money(settings.friend)} off; inviters get ${money(settings.reward)} gift codes.` }),
+    table(['Student', 'Friends who bought', 'Gift codes', 'Used'], stats.top.map((r) => [r.email, num(r.joined), num(r.gifts), num(r.used)]), 'Nobody has invited a friend yet.'));
+}
+
+// ── reviews (written only by a course's own students; admins can hide the words, never the stars) ──
+async function reviewsPage() {
+  setTitle('Reviews', 'What students say about each course');
+  const d = await api('GET', '/api/admin/reviews');
+  const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+  const toggle = (r) => async () => {
+    if (!r.hidden && !confirm(`Hide the words of ${r.name}'s review? The ${r.stars} stars still count in the average.`)) return;
+    try { await api('POST', `/api/admin/reviews/${encodeURIComponent(r.courseId)}/${encodeURIComponent(r.learnerId)}/hide`, { hidden: !r.hidden }); toast(r.hidden ? 'Shown again.' : 'Hidden.'); route(); } catch (e) { toast(e.message); }
+  };
+  return [
+    el('div', { class: 'adm-kpis' }, kpi('Reviews', num(d.total)), kpi('Courses rated', num(d.courses.length)), kpi('Words hidden', num(d.reviews.filter((r) => r.hidden).length))),
+    card('', el('p', { class: 'adm-hint', text: 'Only students of a course can review it: Premium courses after they have it, free courses after watching a few videos. You cannot add or change a review. Hide the words of one that is abusive or spam; its stars still count, so the average stays honest. The average shows on the site once 3 students have rated.' }),
+      table(['Course', 'Ratings', 'Average'], d.courses.map((c) => [c.title, num(c.count), c.avg == null ? 'shown from 3 ratings' : `${c.avg} ★`]), 'No ratings yet.')),
+    card('Latest reviews', table(['When', 'Course', 'Student', 'Stars', 'Review', ''], d.reviews.map((r) => [
+      ago(r.at), r.courseTitle, el('span', {}, el('strong', { text: r.name }), el('br'), el('small', { class: 'adm-hint', text: [r.email, r.about, r.verified ? 'has the course' : null].filter(Boolean).join(' · ') })),
+      el('span', { title: `${r.stars} of 5`, text: stars(r.stars) }),
+      r.text ? el('span', { class: r.hidden ? 'adm-hint' : '', style: r.hidden ? 'text-decoration:line-through' : null, text: r.text.length > 220 ? `${r.text.slice(0, 220)}…` : r.text }) : el('small', { class: 'adm-hint', text: 'stars only' }),
+      r.text ? button(r.hidden ? 'Show words' : 'Hide words', toggle(r), r.hidden ? 'small line' : 'small danger') : '',
+    ]), 'No reviews yet.'))];
 }
 
 // ── ads ──
@@ -888,7 +935,7 @@ async function auditPage() {
 }
 
 // ── router ──
-const PAGES = { overview, content: contentPage, orders: ordersPage, certificates: certificatesPage, posts: postsPage, users: usersPage, ai: aiPage, pro: proPage, coupons: couponsPage, ads: adsPage, site: sitePage, settings: settingsPage, audit: auditPage };
+const PAGES = { overview, content: contentPage, orders: ordersPage, certificates: certificatesPage, posts: postsPage, users: usersPage, ai: aiPage, pro: proPage, coupons: couponsPage, reviews: reviewsPage, ads: adsPage, site: sitePage, settings: settingsPage, audit: auditPage };
 const DETAIL = { topic: topicPage, track: trackPage, course: coursePage, post: postPage, ad: adPage };
 let seq = 0;
 async function route() {
