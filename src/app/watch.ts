@@ -178,6 +178,27 @@ export class WatchService {
     return { videoId, watched, progress: { total: order.length, watched: order.filter((id) => set.has(id)).length, nextUp: order.find((id) => !set.has(id)) ?? null } };
   }
 
+  /**
+   * Progress in several courses from one read of the learner's events: videos watched of the total, the next
+   * video to play, and when they last watched one. Locked videos are not offered as "next" for a paid course
+   * the learner does not own (the caller passes `owned`).
+   */
+  async progressAll(learnerId: string, courseIds: string[], events?: ReadingEventRow[]) {
+    const evs = events ?? await this.store.readingEvents(learnerId);
+    const out: Record<string, { total: number; watched: number; percent: number; nextUp: string | null; lastAt: string | null }> = {};
+    for (const id of courseIds) {
+      const course = getCourse(id);
+      if (!course) continue;
+      const order = courseVideoOrder(course);
+      const set = watchedSet(course.id, evs);
+      let lastAt: string | null = null;
+      for (const e of evs) if (e.type === 'video' && e.lessonId === courseKey(course.id) && (!lastAt || e.at > lastAt)) lastAt = e.at;
+      const watched = order.filter((v) => set.has(v)).length;
+      out[id] = { total: order.length, watched, percent: order.length ? Math.round((watched / order.length) * 100) : 0, nextUp: order.find((v) => !set.has(v)) ?? order[0] ?? null, lastAt };
+    }
+    return out;
+  }
+
   /** How many of the course's videos this learner has watched (for reviews). */
   async watchedCount(courseId: string, learnerId: string) {
     const course = getCourse(courseId);

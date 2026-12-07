@@ -44,7 +44,7 @@ export class NoticeService {
     const notices = (await this.items(learnerId)).sort((a, b) => String(b.at).localeCompare(String(a.at))).map((n) => {
       const c = n.context;
       const title = (c.courseId && getCourse(c.courseId)?.title[lang]) || c.title;
-      return { id: n.id, text: `${T[lang][n.type] ?? ''}: ${title}`, href: n.type.startsWith('payment_') ? '/dashboard.html' : n.type === 'referral_reward' ? '/dashboard.html#invite' : '/dashboard.html#mc-h', read: Boolean(n.readAt), at: n.at };
+      return { id: n.id, text: `${T[lang][n.type] ?? ''}: ${title}`, href: n.type.startsWith('payment_') ? '/dashboard.html#payments' : n.type === 'referral_reward' ? '/dashboard.html#invite' : '/dashboard.html#classes', read: Boolean(n.readAt), at: n.at };
     });
     return { notices, unread: notices.filter((n) => !n.read).length };
   }

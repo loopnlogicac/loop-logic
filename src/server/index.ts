@@ -41,6 +41,7 @@ import { ReferralService } from '../app/referrals.ts';
 import { JudgeService } from '../app/judge.ts';
 import { ContestService } from '../app/contests.ts';
 import { loadBuiltInProblems } from '../content/problems.ts';
+import { HomeService } from '../app/home.ts';
 import { ReportService } from '../app/reports.ts';
 import { RunnerService, judge0Backend, pistonBackend, type FetchLike as RunFetch } from '../app/runner.ts';
 import { StudyPlanService } from '../app/study-plan.ts';
@@ -154,6 +155,7 @@ const server = createApp({
   referrals,
   judge,
   contests,
+  home: new HomeService({ store, tutorials, watch, orders, judge, contests, classes }),
   reports: new ReportService(store, Object.entries(env).filter(([key]) => /KEY|SECRET|TOKEN|PASSWORD/.test(key)).map(([, value]) => value ?? '').filter((value) => value.length >= 8)),
   runner,
   search,

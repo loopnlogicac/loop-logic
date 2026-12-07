@@ -40,6 +40,7 @@ import type { ReviewService } from '../app/reviews.ts';
 import type { ReferralService } from '../app/referrals.ts';
 import type { JudgeService } from '../app/judge.ts';
 import type { ContestService } from '../app/contests.ts';
+import type { HomeService } from '../app/home.ts';
 import type { ReportService } from '../app/reports.ts';
 import { StaleStateError, type Store } from '../store/store.ts';
 import { AuthError, clearAnonCookie, type Authenticator } from './auth.ts';
@@ -93,6 +94,8 @@ export interface AppDeps {
   /** Practice problems graded by hidden tests, the leaderboard, and contests. */
   judge?: JudgeService;
   contests?: ContestService;
+  /** The top of the student dashboard, gathered in one call. */
+  home?: HomeService;
   reports?: ReportService;
   runner?: RunnerService;
   search?: SearchService;
@@ -429,6 +432,10 @@ export function buildRoutes(d: AppDeps): Route[] {
       return d.studyPlan.plan(learnerId, lang(query.get('lang')), track && topic ? { track, topic } : undefined);
     }, 'learner'),
     route('GET', '/api/dashboard', ({ query, learnerId }) => learner.dashboard(learnerId, lang(query.get('lang')))),
+    route('GET', '/api/dashboard/home', (ctx) => {
+      if (!d.home) throw new AppError('unavailable', 503, 'The dashboard summary is not available on this server.');
+      return d.home.summary(ctx.learnerId, Boolean(ctx.signedIn) || d.auth.mode === 'supabase', lang(ctx.query.get('lang')));
+    }),
     route('GET', '/api/profile', ({ query, learnerId }) => learner.profileView(learnerId, lang(query.get('lang')))),
     route('GET', '/api/profile/export', ({ learnerId }) => learner.exportData(learnerId)),
     route('POST', '/api/profile/reset', ({ body, learnerId }) => learner.reset(learnerId, body.scope)),
