@@ -28,6 +28,19 @@ const bad = (msg: string, bn?: string) => new AppError('bad_input', 400, msg, un
 const DAY = 86_400_000;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => [...randomBytes(8)].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join('').replace(/^(.{4})/, '$1-');
+const ITEM_KINDS = ['read', 'quiz', 'lab', 'custom_quiz', 'problem'];
+
+/** What classes need from the coding judge (judge.ts) and contests (contests.ts). */
+export interface CodingHook {
+  init(): Promise<void>;
+  solved(learnerId: string, problemId: string): boolean;
+  find(id: string): { title: { en: string; bn?: string }; points: number; level: string } | undefined;
+  canAssign(id: string, ownerId: string, admin: boolean): boolean;
+  studentStats(learnerIds: string[]): Promise<Record<string, { handle: string | null; hidden: boolean; points: number; solved: number; monthPoints: number; last: { problemId: string; title: string; verdict: string; at: string } | null }>>;
+  submissionsOf(learnerId: string, limit?: number): Promise<Json[]>;
+  submissionCode(learnerId: string, subId: string): Promise<Json>;
+}
+export interface ClassContests { forClass(classId: string, lang: Lang, all?: boolean): Promise<Json[]> }
 
 export class ClassService {
   private readonly store: Store;
@@ -36,6 +49,10 @@ export class ClassService {
   private readonly minGroup: number;
   private readonly now: () => Date;
   private readonly notices: NoticeService;
+  private coding: CodingHook | null = null;
+  private contests: ClassContests | null = null;
+  /** Coding problems in assignments, class leaderboards and class contests. */
+  setCoding(coding: CodingHook, contests?: ClassContests) { this.coding = coding; this.contests = contests ?? null; }
 
   constructor(store: Store, tutorials: TutorialService, extras: VideoExtrasService, opts: { minGroup?: number; now?: () => Date; notices?: NoticeService } = {}) {
     this.store = store;
@@ -143,15 +160,23 @@ export class ClassService {
     const c = await this.classOr404(classId, staff);
     const title = str(body.title, 140);
     if (!title) throw bad('Give the assignment a title.', 'অ্যাসাইনমেন্টের একটা শিরোনাম দাও।');
-    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 30).map((it: Json) => ({
-      kind: ['read', 'quiz', 'lab', 'custom_quiz'].includes(it?.kind) ? it.kind : 'read', track: str(it?.track, 60) || c.data.track, topic: str(it?.topic, 80), lab: str(it?.lab, 80) || null, questionIds: it?.questionIds,
-    })).filter((it: Json) => it.topic && (it.kind !== 'lab' || it.lab));
-    if (!items.length) throw bad('Add at least one topic, quiz or lab.', 'অন্তত একটা টপিক, কুইজ বা ল্যাব যোগ করো।');
+    const items: Json[] = (Array.isArray(body.items) ? body.items : []).slice(0, 30).map((it: Json): Json => {
+      const kind = ITEM_KINDS.includes(it?.kind) ? it.kind : 'read';
+      // A coding problem keeps its id in `problem` (and `topic`, so older screens that list topics still work).
+      if (kind === 'problem') { const id = str(it?.problem ?? it?.topic, 80); return { kind, track: null, topic: id, lab: null, problem: id }; }
+      return { kind, track: str(it?.track, 60) || c.data.track, topic: str(it?.topic, 80), lab: str(it?.lab, 80) || null, questionIds: it?.questionIds };
+    }).filter((it: Json) => it.topic && (it.kind !== 'lab' || it.lab));
+    if (!items.length) throw bad('Add at least one topic, quiz, lab or coding problem.', 'অন্তত একটা টপিক, কুইজ, ল্যাব বা কোডিং প্রবলেম যোগ করো।');
+    for (const it of items.filter((x: Json) => x.kind === 'problem')) {
+      if (!this.coding) throw bad('Coding problems are not switched on.');
+      await this.coding.init();
+      if (!this.coding.canAssign(it.problem, staff.learnerId, staff.role === 'admin')) throw bad(`"${it.problem}" is not a practice problem or one of your own problems.`, `"${it.problem}" প্র্যাকটিসের প্রবলেম বা তোমার নিজের প্রবলেম না।`);
+    }
     const due = str(body.due, 40);
     if (due && !Number.isFinite(Date.parse(due))) throw bad('Choose a valid due date.', 'জমা দেওয়ার একটা সঠিক তারিখ বেছে নাও।');
     const aid = id ?? randomUUID();
     const prepared = [];
-    for (const item of items) prepared.push(item.kind === 'custom_quiz' ? await new QuestionBankService(this.store, this.tutorials).prepare(staff, classId, aid, item, body.lang === 'bn' ? 'bn' : 'en') : { kind: item.kind, track: item.track, topic: item.topic, lab: item.lab });
+    for (const item of items) prepared.push(item.kind === 'custom_quiz' ? await new QuestionBankService(this.store, this.tutorials).prepare(staff, classId, aid, item, body.lang === 'bn' ? 'bn' : 'en') : item.kind === 'problem' ? item : { kind: item.kind, track: item.track, topic: item.topic, lab: item.lab });
     const data = { classId, title, items: prepared, due: due ? new Date(Date.parse(due)).toISOString() : null, marks: Math.max(0, Math.min(1000, Number(body.marks) || 0)), passMark: Math.max(0, Math.min(100, Number(body.passMark ?? 60))), hintsOnly: body.hintsOnly !== false, createdAt: this.iso(), by: staff.email };
     await this.put('assignment', aid, data);
     if (!id) await this.notices.forClass(classId, 'assignment', aid, title);
@@ -206,7 +231,8 @@ export class ClassService {
     const qs = [...quizzes.values(), ...customQuizzes.values()].filter((q) => q.total);
     return { seen, labs, quizzes, customQuizzes, quizAvg: qs.length ? qs.reduce((n, q) => n + q.score / q.total, 0) / qs.length : null, last: last || null };
   }
-  private itemDone(item: Json, f: ReturnType<ClassService['studentFacts']>, passMark: number) {
+  private itemDone(item: Json, f: ReturnType<ClassService['studentFacts']>, passMark: number, learnerId?: string) {
+    if (item.kind === 'problem') return Boolean(learnerId && this.coding?.solved(learnerId, item.problem));
     if (item.kind === 'read') return f.seen.has(item.topic);
     if (item.kind === 'custom_quiz') { const q = f.customQuizzes.get(item.quizId); return Boolean(q && q.total && 100 * q.score / q.total >= passMark); }
     if (item.kind === 'quiz') { const q = f.quizzes.get(item.topic); return Boolean(q && q.total && (100 * q.score) / q.total >= passMark); }
@@ -228,6 +254,7 @@ export class ClassService {
   /** Everything the instructor dashboard shows for one class. */
   async dashboard(staff: Staff, classId: string, lang: Lang = 'en') {
     const c = await this.classOr404(classId, staff);
+    await this.coding?.init();
     const cls = { id: c.id, ...c.data };
     const [enrols, assignments, posts] = await Promise.all([this.store.listDocs('enrol'), this.store.listDocs('assignment'), this.store.listDocs('classpost')]);
     const mine = enrols.filter((e) => e.data.classId === classId);
@@ -245,7 +272,7 @@ export class ClassService {
     const roster = active.map((e) => {
       const f = this.studentFacts(byStudent.get(e.data.learnerId) ?? [], cls.track);
       const assignmentResults = myAssignments.map((a) => {
-        const done = a.data.items.filter((it: Json) => this.itemDone(it, f, a.data.passMark)).length;
+        const done = a.data.items.filter((it: Json) => this.itemDone(it, f, a.data.passMark, e.data.learnerId)).length;
         const quizTopics = [...new Set(a.data.items.filter((it: Json) => it.kind === 'quiz').map((it: Json) => it.topic as string))];
         const scores = quizTopics.map((topic) => f.quizzes.get(topic)).filter((q) => q && q.total > 0);
         scores.push(...a.data.items.filter((it: Json) => it.kind === 'custom_quiz').map((it: Json) => f.customQuizzes.get(it.quizId)).filter((q: any) => q && q.total > 0));
@@ -341,7 +368,7 @@ export class ClassService {
       },
       pending: mine.filter((e) => e.data.status === 'pending').map((e) => ({ learnerId: e.data.learnerId, email: e.data.email, at: e.data.joinedAt })),
       masteryGain, roster, hardTopics, hardQuestions, asks, heat, labs, videoQuizzes,
-      assignments: myAssignments.map((a) => ({ id: a.id, ...a.data, items: a.data.items.map((it: Json) => ({ ...it, title: titleOf.get(it.topic) ?? it.topic })), submitted: roster.filter((r) => r.assignments.find((x) => x.id === a.id && x.done === x.of)).length })),
+      assignments: myAssignments.map((a) => ({ id: a.id, ...a.data, items: a.data.items.map((it: Json) => ({ ...it, title: it.kind === 'problem' ? this.problemTitle(it.problem, lang) : titleOf.get(it.topic) ?? it.topic })), submitted: roster.filter((r) => r.assignments.find((x) => x.id === a.id && x.done === x.of)).length })),
       posts: posts.filter((p) => p.data.classId === classId).map((p) => ({ id: p.id, ...p.data })).sort((a, b) => Number(b.pinned) - Number(a.pinned) || String(b.at).localeCompare(String(a.at))),
       track: track ? { id: track.id, title: track.title, modules: track.modules.map((m: Json) => ({ id: m.id, title: m.title, topics: m.topics.filter((t: Json) => t.available).map((t: Json) => ({ id: t.id, title: t.title, labs: t.labs })) })) } : null,
     };
@@ -360,10 +387,12 @@ export class ClassService {
   }
 
   // ── students' view ──
-  async studentClasses(learnerId: string) {
-    const enrols = (await this.store.listDocs('enrol')).filter((e) => e.data.learnerId === learnerId);
+  async studentClasses(learnerId: string, lang: Lang = 'en', withCoding = true) {
+    const all = await this.store.listDocs('enrol');
+    const enrols = all.filter((e) => e.data.learnerId === learnerId);
     if (!enrols.length) return { classes: [] };
     const [classes, assignments, posts, events] = await Promise.all([this.store.listDocs('class'), this.store.listDocs('assignment'), this.store.listDocs('classpost'), this.store.readingEvents(learnerId)]);
+    await this.coding?.init();
     const out = [];
     for (const e of enrols) {
       const c = classes.find((x) => x.id === e.data.classId && !x.data.archived);
@@ -375,11 +404,125 @@ export class ClassService {
         posts: e.data.status === 'active' ? posts.filter((p) => p.data.classId === c.id).sort((a, b) => Number(b.data.pinned) - Number(a.data.pinned) || String(b.data.at).localeCompare(String(a.data.at))).slice(0, 5).map((p) => ({ title: p.data.title, body: p.data.body, at: p.data.at, pinned: p.data.pinned })) : [],
         assignments: e.data.status === 'active' ? assignments.filter((a) => a.data.classId === c.id).map((a) => ({
           id: a.id, title: a.data.title, due: a.data.due, marks: a.data.marks, passMark: a.data.passMark,
-          items: a.data.items.map((it: Json) => ({ ...it, title: titleOf(it.topic), done: this.itemDone(it, f, a.data.passMark) })),
+          items: a.data.items.map((it: Json) => ({ ...it, title: it.kind === 'problem' ? this.problemTitle(it.problem, lang) : titleOf(it.topic), done: this.itemDone(it, f, a.data.passMark, learnerId) })),
         })).sort((a, b) => String(a.due ?? 'z').localeCompare(String(b.due ?? 'z'))) : [],
+        ...(withCoding && e.data.status === 'active' ? await this.classCoding(c.id, learnerId, all, lang) : { board: null, contests: [] }),
       });
     }
     return { classes: out };
+  }
+
+  private problemTitle(id: string, lang: Lang) {
+    const p = this.coding?.find(id);
+    return p ? (lang === 'bn' && p.title.bn) || p.title.en : id;
+  }
+
+  /**
+   * The class's coding leaderboard and contests, for its students. Only public names are listed (and not
+   * students who hid themselves); a student without one still sees their own points and place.
+   */
+  private async classCoding(classId: string, learnerId: string, enrols: DocRow[], lang: Lang) {
+    if (!this.coding) return { board: null, contests: [] };
+    const ids = enrols.filter((e) => e.data.classId === classId && e.data.status === 'active').map((e) => e.data.learnerId as string);
+    const stats = await this.coding.studentStats(ids);
+    const rows = ids.map((id) => ({ id, ...stats[id]! })).filter((r) => r.points > 0)
+      .sort((a, b) => b.monthPoints - a.monthPoints || b.points - a.points || a.id.localeCompare(b.id));
+    let rank = 0;
+    const ranked = rows.map((r, i) => {
+      if (i === 0 || r.monthPoints !== rows[i - 1]!.monthPoints || r.points !== rows[i - 1]!.points) rank = i + 1;
+      return { rank, handle: r.handle && !r.hidden ? r.handle : null, monthPoints: r.monthPoints, points: r.points, solved: r.solved, me: r.id === learnerId };
+    });
+    const mine = stats[learnerId];
+    return {
+      board: {
+        rows: ranked.filter((r) => r.handle || r.me).slice(0, 20),
+        me: { rank: ranked.find((r) => r.me)?.rank ?? null, monthPoints: mine?.monthPoints ?? 0, points: mine?.points ?? 0, solved: mine?.solved ?? 0, handle: mine?.handle ?? null },
+        students: ids.length, coding: rows.length,
+      },
+      contests: this.contests ? (await this.contests.forClass(classId, lang)).slice(0, 5).map((c) => ({ id: c.id, title: c.title, start: c.start, end: c.end, state: c.state, problems: c.problems })) : [],
+    };
+  }
+
+  /**
+   * "Needs attention" on the instructor overview: students waiting to join, and assignments due within three
+   * days (or overdue by up to a day) with how many students finished. An admin sees only their own classes here.
+   */
+  async attention(staff: Staff, lang: Lang = 'en') {
+    const mine = (await this.myClasses(staff)).filter((c) => c.mine) as Json[];
+    const now = this.now().getTime();
+    const soon = (await this.store.listDocs('assignment')).filter((a) => mine.some((c) => c.id === a.data.classId) && a.data.due && Date.parse(a.data.due) > now - DAY && Date.parse(a.data.due) < now + 3 * DAY);
+    const due: Json[] = [];
+    for (const classId of new Set(soon.map((a) => a.data.classId as string))) {
+      const d = await this.dashboard(staff, classId, lang);
+      for (const a of d.assignments.filter((x) => soon.some((s) => s.id === x.id)) as Json[]) due.push({ classId, className: (d.class as Json).name, id: a.id, title: a.title, due: a.due, done: a.submitted, students: d.kpis.students, needHelp: d.kpis.needHelp });
+    }
+    return {
+      classes: mine.length,
+      requests: mine.filter((c) => c.pending).map((c) => ({ classId: c.id, className: c.name, count: c.pending })),
+      due: due.sort((a, b) => String(a.due).localeCompare(String(b.due))),
+    };
+  }
+
+  /** Can this student open this problem because one of their classes set it? (judge.ts asks.) */
+  async problemSetFor(problemId: string, learnerId: string) {
+    const active = (await this.store.listDocs('enrol')).filter((e) => e.data.learnerId === learnerId && e.data.status === 'active').map((e) => e.data.classId as string);
+    if (!active.length) return false;
+    return (await this.store.listDocs('assignment')).some((a) => active.includes(a.data.classId) && (a.data.items ?? []).some((it: Json) => it.kind === 'problem' && it.problem === problemId));
+  }
+  /** For class contests (contests.ts). */
+  async owns(staff: { learnerId: string; role: string }, classId: string) {
+    const d = await this.store.getDoc('class', classId);
+    return Boolean(d && !d.data.archived && (staff.role === 'admin' || d.data.ownerId === staff.learnerId));
+  }
+  async member(classId: string, learnerId: string) {
+    return (await this.store.getDoc('enrol', `${classId}:${learnerId}`))?.data.status === 'active';
+  }
+
+  /** The instructor's Coding page for a class: each student's points, problems solved, latest submission and coding assignments. */
+  async codingPage(staff: Staff, classId: string, lang: Lang = 'en') {
+    const c = await this.classOr404(classId, staff);
+    if (!this.coding) return { enabled: false, students: [], problems: [], contests: [] };
+    await this.coding.init();
+    const [enrols, assignments] = await Promise.all([this.store.listDocs('enrol'), this.store.listDocs('assignment')]);
+    const active = enrols.filter((e) => e.data.classId === classId && e.data.status === 'active');
+    const stats = await this.coding.studentStats(active.map((e) => e.data.learnerId));
+    // Every coding problem set in this class's assignments, with how many students solved it.
+    const set = new Map<string, { id: string; title: string; points: number; assignments: string[] }>();
+    for (const a of assignments.filter((x) => x.data.classId === classId)) for (const it of (a.data.items ?? []) as Json[]) {
+      if (it.kind !== 'problem') continue;
+      const p = set.get(it.problem) ?? { id: it.problem, title: this.problemTitle(it.problem, lang), points: this.coding.find(it.problem)?.points ?? 0, assignments: [] as string[] };
+      p.assignments.push(a.data.title);
+      set.set(it.problem, p);
+    }
+    const problems = [...set.values()].map((p) => ({ ...p, solvedBy: active.filter((e) => this.coding!.solved(e.data.learnerId, p.id)).length }));
+    return {
+      enabled: true, class: { id: c.id, name: c.data.name }, students: active.length,
+      roster: active.map((e) => {
+        const s = stats[e.data.learnerId]!;
+        return { learnerId: e.data.learnerId, email: e.data.email, handle: s.handle, points: s.points, monthPoints: s.monthPoints, solved: s.solved, last: s.last, setSolved: problems.filter((p) => this.coding!.solved(e.data.learnerId, p.id)).length };
+      }).sort((a, b) => b.monthPoints - a.monthPoints || b.points - a.points || a.email.localeCompare(b.email)),
+      problems,
+      contests: this.contests ? await this.contests.forClass(classId, lang, true) : [],
+    };
+  }
+  private async studentOf(staff: Staff, classId: string, learnerId: string) {
+    await this.classOr404(classId, staff);
+    const e = await this.store.getDoc('enrol', `${classId}:${learnerId}`);
+    if (!e || e.data.status !== 'active') throw new AppError('not_found', 404, 'This student is not in the class.', undefined, 'এই শিক্ষার্থী ক্লাসে নেই।');
+    return e;
+  }
+  /** One student's recent submissions, for their instructor. */
+  async studentSubmissions(staff: Staff, classId: string, learnerId: string) {
+    const e = await this.studentOf(staff, classId, learnerId);
+    if (!this.coding) return { email: e.data.email, submissions: [] };
+    return { email: e.data.email, submissions: await this.coding.submissionsOf(learnerId, 50) };
+  }
+  /** The code of one of a student's submissions, for their instructor. */
+  async studentCode(staff: Staff, classId: string, learnerId: string, subId: string) {
+    await this.studentOf(staff, classId, learnerId);
+    if (!this.coding) throw new AppError('not_found', 404, 'No such submission.');
+    await this.audit(staff.email, 'class.view_code', classId, { learnerId, subId });
+    return this.coding.submissionCode(learnerId, subId);
   }
 
   // ── exam packs (instructors write them; an admin approves them for Pro) ──

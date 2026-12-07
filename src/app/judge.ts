@@ -54,12 +54,12 @@ export function compareOutput(stdout: string, cases: TestCase[]) {
 
 /** What a contest needs from the judge, and what the judge asks of contests (see contests.ts). */
 export interface ContestGate {
-  /** Throws unless the contest is running and has this problem. Returns minutes since the start. */
-  enter(contestId: string, problemId: string): { minute: number };
+  /** Throws unless the contest is running, has this problem, and (a class contest) the student is in the class. Returns minutes since the start. */
+  enter(contestId: string, problemId: string, learnerId: string): Promise<{ minute: number }>;
   /** Has every contest that uses this contest-only problem ended (so it can join practice)? */
   released(problemId: string): boolean;
-  /** Is this problem in this contest, and has the contest started? */
-  open(problemId: string, contestId: string): boolean;
+  /** Is this problem in this contest, has the contest started, and (a class contest) is the student in the class? */
+  open(problemId: string, contestId: string, learnerId: string): Promise<boolean>;
   record(contestId: string, entry: { learnerId: string; handle: string; problemId: string; verdict: Verdict; at: string; minute: number }): Promise<void>;
 }
 
@@ -113,6 +113,9 @@ export class JudgeService {
   }
 
   setContestGate(gate: ContestGate) { this.gate = gate; }
+  private classAccess: ((problemId: string, learnerId: string) => Promise<boolean>) | null = null;
+  /** Lets a class's students open a problem their teacher set as an assignment (even one not in practice). */
+  setClassAccess(fn: (problemId: string, learnerId: string) => Promise<boolean>) { this.classAccess = fn; }
 
   /** Loads custom problems, solves and public names (once). */
   init() {
@@ -141,17 +144,58 @@ export class JudgeService {
   private all(): Problem[] {
     return [...this.builtIn.map((p) => ({ ...p, hidden: this.hiddenBuiltIn.has(p.id) })), ...this.custom.values()];
   }
+  /** Has this student solved this problem (class assignments)? */
+  solved(learnerId: string, problemId: string) { return this.solves.has(`${learnerId}:${problemId}`); }
+  /** Points, problems solved (all time and this month) and the latest submission, for each of these students (teachers). */
+  async studentStats(learnerIds: string[]) {
+    await this.init();
+    const month = this.dhakaMonth(this.now().toISOString());
+    const out: Record<string, { handle: string | null; hidden: boolean; points: number; solved: number; monthPoints: number; last: { problemId: string; title: string; verdict: Verdict; at: string } | null }> = {};
+    for (const id of learnerIds) out[id] = { handle: this.players.get(id)?.handle ?? null, hidden: this.players.get(id)?.hidden ?? false, points: 0, solved: 0, monthPoints: 0, last: null };
+    for (const s of this.solves.values()) {
+      const r = out[s.learnerId];
+      if (!r) continue;
+      r.points += s.points; r.solved += 1;
+      if (this.dhakaMonth(s.at) === month) r.monthPoints += s.points;
+    }
+    await Promise.all(learnerIds.map(async (id) => {
+      const h = (await this.history(id))[0];
+      if (h) out[id]!.last = { problemId: h.problemId, title: this.find(h.problemId)?.title.en ?? h.problemId, verdict: h.verdict, at: h.at };
+    }));
+    return out;
+  }
+  /** One student's recent submissions (for their teacher). */
+  async submissionsOf(learnerId: string, limit = 30) {
+    return (await this.history(learnerId)).slice(0, limit).map((s) => ({ ...s, title: this.find(s.problemId)?.title.en ?? s.problemId }));
+  }
+  /** May this teacher put this problem in an assignment or class contest? Practice problems and their own. */
+  canAssign(id: string, ownerId: string, admin: boolean) {
+    const p = this.find(id) as (Problem & { ownerId?: string | null }) | undefined;
+    if (!p) return false;
+    return admin ? !p.hidden || p.custom : this.inPractice(p) || (Boolean(p.ownerId) && p.ownerId === ownerId);
+  }
+  /** Practice problems to pick from (assignments, contests). */
+  pickList(lang: Lang, ownerId?: string) {
+    return this.all().filter((p) => this.inPractice(p) || (ownerId && (p as Problem & { ownerId?: string }).ownerId === ownerId))
+      .map((p) => ({ id: p.id, title: pick(p.title, lang), level: p.level, points: p.points, custom: p.custom, contestOnly: p.contestOnly }));
+  }
+
   /** Problems in the practice list, for page titles and the sitemap. */
   publicProblems() { return this.all().filter((p) => this.inPractice(p)).map((p) => ({ id: p.id, title: p.title.en, statement: p.statement.en, level: p.level })); }
   /** Any problem, visible or not (contests and the admin site). */
   find(id: string) { return this.all().find((p) => p.id === id); }
   /** In the practice list: not hidden, and a contest-only problem only after its contests ended. */
   private inPractice(p: Problem) { return !p.hidden && (!p.contestOnly || (this.gate?.released(p.id) ?? false)); }
-  private visible(id: string, contestId?: string | null) {
+  /** In practice, in a contest the student may enter, the teacher's own, or set in one of the student's classes. */
+  private async reachable(id: string, learnerId: string, contestId?: string | null) {
     const p = this.find(id);
     if (!p) return null;
-    if (contestId && this.gate?.open(id, contestId)) return p;
-    return this.inPractice(p) ? p : null;
+    if (contestId && this.gate && await this.gate.open(id, contestId, learnerId)) return p;
+    if (this.inPractice(p)) return p;
+    const q = this.custom.get(id) as (Problem & { ownerId?: string | null }) | undefined;
+    if (!q) return null;
+    if (q.ownerId && q.ownerId === learnerId) return q;
+    return this.classAccess && await this.classAccess(id, learnerId) ? q : null;
   }
   private solvedBy(problemId: string) { let n = 0; for (const s of this.solves.values()) if (s.problemId === problemId) n++; return n; }
 
@@ -172,10 +216,10 @@ export class JudgeService {
 
   async problem(id: string, learnerId: string, signedIn: boolean, lang: Lang, contestId?: string | null) {
     await this.init();
-    const p = this.visible(id, contestId);
+    const p = await this.reachable(id, learnerId, contestId);
     if (!p) throw new AppError('not_found', 404, 'No such problem.', undefined, 'এমন কোনো প্রবলেম নেই।');
     const mine = signedIn ? (await this.history(learnerId)).filter((s) => s.problemId === id).slice(0, 20) : [];
-    const inContest = Boolean(contestId && this.gate?.open(id, contestId));
+    const inContest = Boolean(contestId && this.gate && await this.gate.open(id, contestId, learnerId));
     return {
       id: p.id, title: pick(p.title, lang), level: p.level, difficulty: p.difficulty, points: p.points, tags: p.tags,
       statement: pick(p.statement, lang), input: pick(p.input, lang), output: pick(p.output, lang),
@@ -246,7 +290,7 @@ export class JudgeService {
   async run(id: string, learnerId: string, signedIn: boolean, body: Json, contestId?: string | null) {
     await this.init();
     if (!signedIn) throw new AppError('unauthenticated', 401, 'Sign in to run your code.', undefined, 'কোড চালাতে সাইন ইন করো।');
-    const p = this.visible(id, contestId);
+    const p = await this.reachable(id, learnerId, contestId);
     if (!p) throw new AppError('not_found', 404, 'No such problem.');
     const { language, code } = this.checkCode(body);
     const r = await this.execute(learnerId, language, code, p.sample, `sample:${p.id}:${this.digest(p.sample)}`);
@@ -270,9 +314,9 @@ export class JudgeService {
       if (!this.gate) throw new AppError('not_found', 404, 'No such contest.');
       handle = this.players.get(learnerId)?.handle ?? '';
       if (!handle) throw new AppError('need_handle', 400, 'Choose a public name first. It is shown on the contest standings instead of your email.', undefined, 'আগে একটা পাবলিক নাম বেছে নাও। কনটেস্টের র‍্যাঙ্কিংয়ে তোমার ইমেইলের বদলে এই নাম দেখাবে।');
-      minute = this.gate.enter(contestId, id).minute;
+      minute = (await this.gate.enter(contestId, id, learnerId)).minute;
     }
-    const p = this.visible(id, contestId);
+    const p = await this.reachable(id, learnerId, contestId);
     if (!p) throw new AppError('not_found', 404, 'No such problem.');
     const { language, code } = this.checkCode(body);
     const r = await this.execute(learnerId, language, code, p.tests, `tests:${p.id}:${this.digest(p.tests)}`);
@@ -405,12 +449,13 @@ export class JudgeService {
     return {
       id: d.id, level: x.level, difficulty: x.difficulty, points: x.points, tags: x.tags ?? [], title: x.title, statement: x.statement, input: x.input, output: x.output,
       hint: x.hint?.en ? x.hint : null, starter: {}, sample: x.sample ?? [], tests: x.tests ?? [], custom: true, contestOnly: x.contestOnly === true, hidden: x.published !== true,
-    };
+      ownerId: x.ownerId ?? null, ownerEmail: x.ownerEmail ?? null,
+    } as Problem;
   }
   adminProblems() {
     return {
       builtIn: this.builtIn.map((p) => ({ id: p.id, title: p.title.en, level: p.level, points: p.points, tests: p.tests.length, hidden: this.hiddenBuiltIn.has(p.id), solvedBy: this.solvedBy(p.id) })),
-      custom: [...this.custom.values()].map((p) => ({ ...p, published: !p.hidden, solvedBy: this.solvedBy(p.id) })),
+      custom: [...this.custom.values()].map((p) => ({ ...p, published: !p.hidden, solvedBy: this.solvedBy(p.id), by: (p as Problem & { ownerEmail?: string }).ownerEmail ?? null })),
       judge: this.status(),
     };
   }
@@ -432,8 +477,24 @@ export class JudgeService {
     return ins.map((s, i) => ({ in: s, out: outs[i] ?? '' }));
   }
 
-  async saveProblem(actor: string, body: Json, existingId?: string) {
+  /** Problems an instructor wrote (everything they can edit). */
+  async problemsBy(ownerId: string) {
     await this.init();
+    return [...this.custom.values()].filter((p) => (p as Problem & { ownerId?: string }).ownerId === ownerId).map((p) => ({ ...p, published: !p.hidden, solvedBy: this.solvedBy(p.id) }));
+  }
+  private ownCheck(id: string, owner?: { learnerId: string; admin: boolean }) {
+    const p = this.custom.get(id) as (Problem & { ownerId?: string }) | undefined;
+    if (!p) throw new AppError('not_found', 404, 'No such problem.');
+    if (owner && !owner.admin && p.ownerId !== owner.learnerId) throw new AppError('forbidden', 403, 'This problem belongs to someone else.', undefined, 'এই প্রবলেমটা অন্য কারো।');
+  }
+
+  /**
+   * Saves a problem. `owner` is the instructor writing it (an admin may leave it out): instructors edit only
+   * their own problems, and each problem remembers who wrote it.
+   */
+  async saveProblem(actor: string, body: Json, existingId?: string, owner?: { learnerId: string; email: string; admin: boolean }) {
+    await this.init();
+    if (existingId) this.ownCheck(existingId, owner);
     const bi = (v: Json, max: number): Bi => ({ en: String(v?.en ?? '').trim().slice(0, max), bn: String(v?.bn ?? '').trim().slice(0, max) });
     const title = bi(body.title, 100);
     if (!title.en) throw bad('Give the problem an English title.');
@@ -454,7 +515,10 @@ export class JudgeService {
       const { language, code } = this.checkCode(ref);
       if (!this.backend) throw bad('The code sandbox is not switched on, so answers cannot be filled automatically. Paste them instead.');
       const all = [...sample, ...tests];
-      const r = await this.backend.run(language, code, testFile(all), AbortSignal.timeout(30_000), { maxOutput: MAX_OUTPUT });
+      // An instructor's reference run counts against their hourly and daily runs, like a submission.
+      const undo = owner && !owner.admin ? this.take(owner.learnerId) : null;
+      let r: RunResult;
+      try { r = await this.backend.run(language, code, testFile(all), AbortSignal.timeout(30_000), { maxOutput: MAX_OUTPUT }); } catch (e) { undo?.(); throw e; }
       if (r.status !== 'ok') throw bad(`The reference solution did not run: ${r.status.replace('_', ' ')}. ${clip(r.compileOutput || r.stderr, 400)}`);
       const lines = r.stdout.replace(/\r\n?/g, '\n').split('\n');
       while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop();
@@ -465,11 +529,12 @@ export class JudgeService {
     }
     if ([...sample, ...tests].some((c) => !c.out)) throw bad('Every case needs an answer line (or fill them from a reference solution).');
     const id = existingId ?? this.newId(title.en);
-    if (existingId && !this.custom.has(existingId)) throw new AppError('not_found', 404, 'No such problem.');
     const prev = existingId ? await this.store.getDoc('problem', existingId) : undefined;
     const data = {
       title, statement, input, output, hint: hint.en ? hint : null, level, difficulty, points, tags, sample, tests,
-      contestOnly: body.contestOnly === true, published: body.published === true, createdAt: prev?.data.createdAt ?? this.now().toISOString(),
+      // Only an admin puts a problem in the site-wide practice list; an instructor's problems are for their classes.
+      contestOnly: body.contestOnly === true, published: owner && !owner.admin ? prev?.data.published === true : body.published === true, createdAt: prev?.data.createdAt ?? this.now().toISOString(),
+      ownerId: prev?.data.ownerId ?? owner?.learnerId ?? null, ownerEmail: prev?.data.ownerEmail ?? owner?.email ?? null,
     };
     const row: DocRow = { kind: 'problem', id, data, updatedAt: this.now().toISOString() };
     await this.store.putDoc(row);
@@ -484,9 +549,9 @@ export class JudgeService {
     while (this.find(id)) id = `${base}-${n++}`;
     return id;
   }
-  async deleteProblem(actor: string, id: string) {
+  async deleteProblem(actor: string, id: string, owner?: { learnerId: string; admin: boolean }) {
     await this.init();
-    if (!this.custom.has(id)) throw new AppError('not_found', 404, 'No such problem.');
+    this.ownCheck(id, owner);
     await this.store.deleteDoc('problem', id);
     this.custom.delete(id);
     await this.audit(actor, 'problem.delete', id, {});

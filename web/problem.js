@@ -8,7 +8,7 @@ const T = {
   en: {
     tagline: 'Learn with purpose', foot: 'Loop & Logic · answers come only from reviewed notes and approved websites',
     back: '← All problems', backContest: '← Back to the contest', input: 'Input', output: 'Output', sample: 'Sample', sampleIn: 'Sample input', sampleOut: 'Sample output',
-    hint: 'Show a hint', copy: 'Copy', copied: 'Copied.', pts: (n) => `${n} points`, solvedBy: (n) => `${n} students solved it`, solved: '✓ You solved this',
+    hint: 'Show a hint', copy: 'Copy', copied: 'Copied.', pts: (n) => `${n} points`, solvedBy: (n) => (String(n) === '1' ? '1 student solved it' : `${n} students solved it`), solved: '✓ You solved this',
     lang: 'Language', reset: 'Start over', resetAsk: 'Replace your code with the starting template?', run: 'Run samples', submit: 'Submit', running: 'Checking…',
     signIn: 'Sign in to run and submit your code', off: 'Grading is being set up. You can read the problem and write code; running opens soon.',
     javaNote: 'Java: the class must be called Main.', keys: 'Ctrl + Enter runs the samples',

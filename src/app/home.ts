@@ -61,7 +61,7 @@ export class HomeService {
       Promise.resolve(this.tutorialProgress(events, lang)),
       this.d.judge && signedIn ? this.d.judge.forHome(learnerId, lang) : Promise.resolve(null),
       this.d.contests ? this.d.contests.next(lang) : Promise.resolve(null),
-      this.d.classes && signedIn ? this.assignments(learnerId) : Promise.resolve([]),
+      this.d.classes && signedIn ? this.assignments(learnerId, lang) : Promise.resolve([]),
     ]);
     const card = await this.continueCard(learnerId, events, premium, tutorials, coding, lang);
     return { continue: card, premium, videoCourses: await this.videoCourses(learnerId, events, lang), tutorials, coding, contest, assignments, now: this.now().toISOString() };
@@ -131,8 +131,8 @@ export class HomeService {
   }
 
   // ── class assignments that are not finished ──
-  private async assignments(learnerId: string) {
-    const { classes } = await this.d.classes!.studentClasses(learnerId);
+  private async assignments(learnerId: string, lang: Lang) {
+    const { classes } = await this.d.classes!.studentClasses(learnerId, lang, false);
     const now = this.now().getTime();
     const out = [];
     for (const c of classes) {
@@ -145,7 +145,7 @@ export class HomeService {
         out.push({
           classId: c.id, className: c.name, id: a.id, title: a.title, due: a.due ?? null, done, total: a.items.length,
           overdue: due !== null && due < now, soon: due !== null && due >= now && due - now < 3 * 86_400_000,
-          next: next ? { kind: next.kind, title: next.title, track: next.track ?? null, topic: next.topic ?? null, lab: next.lab ?? null, quizId: next.quizId ?? null } : null,
+          next: next ? { kind: next.kind, title: next.title, track: next.track ?? null, topic: next.topic ?? null, lab: next.lab ?? null, quizId: next.quizId ?? null, problem: next.problem ?? null } : null,
         });
       }
     }

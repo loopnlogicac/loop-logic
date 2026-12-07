@@ -52,6 +52,13 @@ const int = (v: unknown, min: number, max: number, dflt: number) => {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : dflt;
 };
 const bool = (v: unknown) => v === true;
+/** Up to 5 email addresses, from a list or a comma/space separated text. Unusable entries are refused. */
+const emailList = (v: unknown) => {
+  const raw = (Array.isArray(v) ? v : String(v ?? '').split(/[\s,;]+/)).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
+  const bad1 = raw.find((x) => !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(x) || x.length > 200);
+  if (bad1) throw bad(`"${bad1}" is not an email address.`);
+  return [...new Set(raw)].slice(0, 5);
+};
 /** Invite codes (REF-…) and the gift codes they earn (GIFT-…) are made by the site, never typed in as coupons. */
 const RESERVED_PREFIX = /^(REF|GIFT)-/;
 const isoOrNull = (v: unknown) => {
@@ -272,6 +279,15 @@ export class AdminService {
   }
   /** A paid or free course added in the admin site (for checkout). */
   courseDoc(id: string) { return this.doc('course', id)?.data; }
+  /** Premium courses this account teaches (an admin: every Premium course). */
+  coursesTaughtBy(email: string, isAdmin: boolean) {
+    const e = email.toLowerCase();
+    return this.docs('course').filter((d) => d.data.access === 'paid' && (isAdmin || (d.data.instructorEmails ?? []).includes(e))).map((d) => ({ id: d.id, ...d.data }));
+  }
+  teaches(email: string | null | undefined, courseId: string) {
+    const d = this.doc('course', courseId);
+    return Boolean(email && d && d.data.access === 'paid' && (this.isAdmin(email) || (d.data.instructorEmails ?? []).includes(email.toLowerCase())));
+  }
   /** Published premium courses that also unlock Project Lab (set in Admin → Courses; the field keeps its old name, includesOffice). */
   /** Published premium courses that also unlock the full ML interview practice bank. */
   interviewCourses() { return this.docs('course').filter((d) => d.data.access === 'paid' && d.data.published && d.data.includesInterview).map((d) => ({ id: d.id, price: Number(d.data.price) || null })); }
@@ -527,12 +543,16 @@ export class AdminService {
       // Seats in the current batch (null = no limit). Payments approved or being checked since seatsFrom take a seat;
       // "start counting again" (a new batch) moves seatsFrom to now.
       seats: access === 'paid' ? int(body.seats, 0, 100_000, 0) || null : null,
+      // Accounts that teach this course: they see its students, progress and reviews in the instructor panel.
+      instructorEmails: access === 'paid' ? emailList(body.instructorEmails) : [],
       seatsFrom: access === 'paid' ? (body.resetSeats === true ? this.now().toISOString() : prev?.data.seatsFrom ?? null) : null,
       published: body.published === true, syncedAt: this.now().toISOString(), createdAt: prev?.data.createdAt ?? this.now().toISOString(),
       ...(typeof prev?.data.planRank === 'number' ? { planRank: prev.data.planRank } : {}),
     };
     await this.put('course', id, data);
     this.apply();
+    // A course's instructors need the instructor role to open the instructor panel.
+    for (const e of data.instructorEmails) if (this.roleOf(e) === 'learner') { await this.put('role', e, { role: 'instructor' }); await this.audit(actor, 'role.set', e, { role: 'instructor', because: `teaches ${id}` }); }
     await this.audit(actor, existingId ? 'course.update' : 'course.create', id, { access, published: data.published, videos: videos.length, ...(newBatch ? { newBatch: data.batch || imported.playlistId, replaced: prev!.data.playlistId } : {}) });
     return this.getCourse(id);
   }

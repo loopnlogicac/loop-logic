@@ -16,7 +16,10 @@ type Lang = 'en' | 'bn';
 type Json = Record<string, any>;
 const pick = (b: Bi | null | undefined, lang: Lang) => (b ? (lang === 'bn' && b.bn) || b.en : '');
 const bad = (msg: string, bn?: string) => new AppError('bad_input', 400, msg, undefined, bn);
-interface Contest { id: string; title: Bi; about: Bi; start: string; end: string; problems: string[]; published: boolean; penalty: number; createdAt: string }
+interface Contest { id: string; title: Bi; about: Bi; start: string; end: string; problems: string[]; published: boolean; penalty: number; createdAt: string; classId?: string | null; ownerId?: string | null }
+type Staff = { learnerId: string; email: string; role: string };
+/** Who may run contests for a class, and who is in it (see classes.ts). */
+export interface ClassLink { owns(staff: Staff, classId: string): Promise<boolean>; member(classId: string, learnerId: string): Promise<boolean> }
 interface Entry { learnerId: string; handle: string; problemId: string; verdict: Verdict; at: string; minute: number }
 
 export class ContestService implements ContestGate {
@@ -28,6 +31,7 @@ export class ContestService implements ContestGate {
   private logs = new Map<string, Entry[]>();
   private locks = new Map<string, Promise<unknown>>();
   private ready: Promise<void> | null = null;
+  private classLink: ClassLink | null = null;
 
   constructor(store: Store, judge: JudgeService, opts: { now?: () => Date; audit?: (actor: string, action: string, target: string, detail: Json) => Promise<void> } = {}) {
     this.store = store;
@@ -36,6 +40,9 @@ export class ContestService implements ContestGate {
     this.audit = opts.audit ?? (async () => {});
     judge.setContestGate(this);
   }
+
+  /** Lets instructors run contests for one class (only its students can submit). */
+  setClassLink(link: ClassLink) { this.classLink = link; }
 
   init() {
     this.ready ??= (async () => {
@@ -49,21 +56,28 @@ export class ContestService implements ContestGate {
   private live(id: string) { const c = this.contests.get(id); return c && c.published ? c : undefined; }
 
   // ── what the judge asks ──
-  enter(contestId: string, problemId: string) {
+  async enter(contestId: string, problemId: string, learnerId: string) {
     const c = this.live(contestId);
     if (!c || !c.problems.includes(problemId)) throw new AppError('not_found', 404, 'This problem is not in that contest.');
+    if (c.classId && !(await this.inClass(c, learnerId))) throw new AppError('forbidden', 403, 'This contest is for the students of one class. Join the class with its code first.', undefined, 'এই কনটেস্ট একটা ক্লাসের শিক্ষার্থীদের জন্য। আগে ক্লাস কোড দিয়ে ক্লাসে যোগ দাও।');
     const s = this.state(c);
     if (s === 'upcoming') throw bad('The contest has not started yet.', 'কনটেস্ট এখনো শুরু হয়নি।');
     if (s === 'ended') throw new AppError('contest_over', 409, 'The contest is over. You can still solve the problem as practice.', undefined, 'কনটেস্ট শেষ। চাইলে প্রবলেমটা প্র্যাকটিস হিসেবে সমাধান করতে পারো।');
     return { minute: Math.floor((this.t() - Date.parse(c.start)) / 60_000) };
   }
   released(problemId: string) {
-    const using = [...this.contests.values()].filter((c) => c.published && c.problems.includes(problemId));
+    // Class contests only use problems already in practice (or the teacher's own), so they never hold one back.
+    const using = [...this.contests.values()].filter((c) => c.published && !c.classId && c.problems.includes(problemId));
     return using.length > 0 && using.every((c) => this.state(c) === 'ended');
   }
-  open(problemId: string, contestId: string) {
+  async open(problemId: string, contestId: string, learnerId: string) {
     const c = this.live(contestId);
-    return Boolean(c && c.problems.includes(problemId) && this.state(c) !== 'upcoming');
+    return Boolean(c && c.problems.includes(problemId) && this.state(c) !== 'upcoming' && await this.inClass(c, learnerId));
+  }
+  private async inClass(c: Contest, learnerId: string) {
+    if (!c.classId) return true;
+    if (c.ownerId && c.ownerId === learnerId) return true;
+    return Boolean(this.classLink && await this.classLink.member(c.classId, learnerId));
   }
   private async log(id: string) {
     let l = this.logs.get(id);
@@ -91,7 +105,8 @@ export class ContestService implements ContestGate {
   }
   async list(lang: Lang) {
     await this.init();
-    const all = [...this.contests.values()].filter((c) => c.published).sort((a, b) => a.start.localeCompare(b.start));
+    // Class contests are listed inside their class, not here.
+    const all = [...this.contests.values()].filter((c) => c.published && !c.classId).sort((a, b) => a.start.localeCompare(b.start));
     return {
       running: all.filter((c) => this.state(c) === 'running').map((c) => this.summary(c, lang)),
       upcoming: all.filter((c) => this.state(c) === 'upcoming').map((c) => this.summary(c, lang)),
@@ -108,12 +123,12 @@ export class ContestService implements ContestGate {
   async view(id: string, learnerId: string, lang: Lang) {
     await this.init();
     const c = this.live(id);
-    if (!c) throw new AppError('not_found', 404, 'No such contest.', undefined, 'এমন কোনো কনটেস্ট নেই।');
+    if (!c || !(await this.inClass(c, learnerId))) throw new AppError('not_found', 404, 'No such contest.', undefined, 'এমন কোনো কনটেস্ট নেই।');
     const state = this.state(c);
     const standings = state === 'upcoming' ? null : await this.standings(c, learnerId);
     const mine = standings?.rows.find((r) => r.me) ?? null;
     return {
-      ...this.summary(c, lang), about: pick(c.about, lang), penalty: c.penalty, now: this.now().toISOString(),
+      ...this.summary(c, lang), about: pick(c.about, lang), penalty: c.penalty, now: this.now().toISOString(), classOnly: Boolean(c.classId),
       handle: this.judge.handleOf(learnerId),
       problems: state === 'upcoming' ? [] : c.problems.map((pid, i) => {
         const p = this.judge.find(pid);
@@ -157,6 +172,30 @@ export class ContestService implements ContestGate {
     await this.init();
     return [...this.contests.values()].sort((a, b) => b.start.localeCompare(a.start)).map((c) => ({ ...c, state: this.state(c), entries: this.logs.get(c.id)?.length ?? null }));
   }
+  /** Contests of one class, newest first (the instructor panel, and the class's students). */
+  async forClass(classId: string, lang: Lang, all = false) {
+    await this.init();
+    return [...this.contests.values()].filter((c) => c.classId === classId && (all || c.published)).sort((a, b) => b.start.localeCompare(a.start))
+      .map((c) => ({
+        ...this.summary(c, lang), published: c.published, problemIds: c.problems, penalty: c.penalty,
+        minutes: Math.round((Date.parse(c.end) - Date.parse(c.start)) / 60_000), titleBi: c.title, aboutBi: c.about,
+      }));
+  }
+  /** An instructor saves a contest for a class they run. */
+  async saveForClass(staff: Staff, classId: string, body: Json, existingId?: string) {
+    await this.init();
+    if (!this.classLink || !(await this.classLink.owns(staff, classId))) throw new AppError('forbidden', 403, 'This is not your class.', undefined, 'এটা তোমার ক্লাস না।');
+    if (existingId && this.contests.get(existingId)?.classId !== classId) throw new AppError('not_found', 404, 'No such contest.');
+    await this.judge.init();
+    const notMine = (Array.isArray(body.problems) ? body.problems : []).map(String).find((id: string) => this.judge.find(id) && !this.judge.canAssign(id, staff.learnerId, staff.role === 'admin'));
+    if (notMine) throw bad(`"${notMine}" is not a practice problem or one of your own problems.`, `"${notMine}" প্র্যাকটিসের প্রবলেম বা তোমার নিজের প্রবলেম না।`);
+    return this.save(staff.email, { ...body, classId, ownerId: staff.learnerId }, existingId);
+  }
+  async removeForClass(staff: Staff, classId: string, id: string) {
+    await this.init();
+    if (this.contests.get(id)?.classId !== classId || !this.classLink || !(await this.classLink.owns(staff, classId))) throw new AppError('not_found', 404, 'No such contest.');
+    return this.remove(staff.email, id);
+  }
   async save(actor: string, body: Json, existingId?: string) {
     await this.init();
     const bi = (v: Json, max: number): Bi => ({ en: String(v?.en ?? '').trim().slice(0, max), bn: String(v?.bn ?? '').trim().slice(0, max) });
@@ -176,6 +215,8 @@ export class ContestService implements ContestGate {
     const c: Contest = {
       id, title, about: bi(body.about, 2000), start: new Date(start).toISOString(), end: new Date(start + minutes * 60_000).toISOString(),
       problems, published: body.published === true, penalty: Math.max(0, Math.min(60, Math.round(Number(body.penalty ?? 10)) || 0)), createdAt: prev?.createdAt ?? this.now().toISOString(),
+      classId: prev ? prev.classId ?? null : typeof body.classId === 'string' ? body.classId : null,
+      ownerId: prev ? prev.ownerId ?? null : typeof body.ownerId === 'string' ? body.ownerId : null,
     };
     const { id: _id, ...data } = c;
     await this.store.putDoc({ kind: 'contest', id, data, updatedAt: this.now().toISOString() } satisfies DocRow);
