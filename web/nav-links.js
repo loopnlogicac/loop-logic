@@ -1,5 +1,5 @@
 // Top-bar menu (pure, so it can be tested without a browser).
-// Two groups for everyone: Learn (Tutorials, Video courses, Blog) and Career (Project Lab,
+// Two groups for everyone: Learn (Tutorials, Video courses, Coding problems, Blog) and Career (Project Lab,
 // Virtual Office, Interview prep, Verify a certificate). My learning (the dashboard) is a plain
 // link that appears only for a signed-in student, and never when the site has no sign-in at all.
 // Premium courses are the gold button beside the menu (see common.js), and Profile lives in
@@ -11,6 +11,7 @@ const GROUPS = [
     items: [
       { id: 'learn', href: '/learn.html', en: 'Tutorials', bn: 'টিউটোরিয়াল', enDesc: 'Written lessons with runnable code and labs', bnDesc: 'চালানো যায় এমন কোড আর ল্যাবসহ লিখিত পাঠ' },
       { id: 'courses', href: '/courses.html', en: 'Video courses', bn: 'ভিডিও কোর্স', enDesc: 'Free Bangla video courses for every semester', bnDesc: 'প্রতিটি সেমিস্টারের ফ্রি বাংলা ভিডিও কোর্স' },
+      { id: 'problems', href: '/problems.html', en: 'Coding problems', bn: 'কোডিং প্রবলেম', enDesc: 'Solve, get graded in seconds, join monthly contests', bnDesc: 'সমাধান করো, সেকেন্ডেই ফলাফল পাও, মাসিক কনটেস্টে যোগ দাও' },
       { id: 'blog', href: '/blog.html', en: 'Blog', bn: 'ব্লগ', enDesc: 'Guides, news and study tips', bnDesc: 'গাইড, খবর আর পড়ার টিপস' },
     ],
   },

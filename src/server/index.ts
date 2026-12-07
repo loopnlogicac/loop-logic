@@ -38,6 +38,9 @@ import { DeviceGuard } from '../app/devices.ts';
 import { OrderService, PREVIEW_WHILE_PENDING } from '../app/orders.ts';
 import { ReviewService } from '../app/reviews.ts';
 import { ReferralService } from '../app/referrals.ts';
+import { JudgeService } from '../app/judge.ts';
+import { ContestService } from '../app/contests.ts';
+import { loadBuiltInProblems } from '../content/problems.ts';
 import { ReportService } from '../app/reports.ts';
 import { RunnerService, judge0Backend, pistonBackend, type FetchLike as RunFetch } from '../app/runner.ts';
 import { StudyPlanService } from '../app/study-plan.ts';
@@ -107,6 +110,15 @@ const runnerUrl = env.RUNNER_URL || (rapidKey ? 'https://judge0-ce.p.rapidapi.co
 const runBackend = !runnerUrl ? null
   : env.RUNNER_KIND === 'piston' ? pistonBackend({ url: runnerUrl, key: env.RUNNER_KEY || undefined, fetchImpl: runFetch })
   : judge0Backend({ url: runnerUrl, key: rapidKey || env.RUNNER_KEY || undefined, host: rapidKey ? new URL(runnerUrl).host : undefined, fetchImpl: runFetch });
+// Practice problems use the same sandbox: one run per submission (the whole test file at once).
+// JUDGE_DAILY_LIMIT caps grading runs for the whole site per day; on the free RapidAPI plan, keep
+// RUNNER_DAILY_LIMIT + JUDGE_DAILY_LIMIT within the plan's daily quota.
+const judge = new JudgeService(store, runBackend, loadBuiltInProblems(join(here, '../../content-kit')), {
+  siteDaily: Number(env.JUDGE_DAILY_LIMIT ?? (rapidKey ? 40 : 3000)), perHour: Number(env.JUDGE_PER_HOUR ?? 30), perDay: Number(env.JUDGE_PER_DAY ?? 100),
+  audit: (actor, action, target, detail) => admin.logAudit(actor, action, target, detail),
+});
+const contests = new ContestService(store, judge, { audit: (actor, action, target, detail) => admin.logAudit(actor, action, target, detail) });
+await Promise.all([judge.init(), contests.init()]).catch((e) => console.warn(`practice problems: ${(e as Error).message}`));
 const runner = new RunnerService(runBackend, tutorials, { dailyLimit: Number(env.RUNNER_DAILY_LIMIT ?? (rapidKey ? 45 : 2000)), perHour: Number(env.RUNNER_PER_HOUR ?? 30), perDay: Number(env.RUNNER_PER_DAY ?? 80) });
 const search = new SearchService(tutorials, admin);
 await admin.init().catch((e) => console.warn(`admin: could not load admin content: ${(e as Error).message}`));
@@ -140,6 +152,8 @@ const server = createApp({
   orders,
   reviews,
   referrals,
+  judge,
+  contests,
   reports: new ReportService(store, Object.entries(env).filter(([key]) => /KEY|SECRET|TOKEN|PASSWORD/.test(key)).map(([, value]) => value ?? '').filter((value) => value.length >= 8)),
   runner,
   search,
