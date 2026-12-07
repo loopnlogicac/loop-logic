@@ -5,3 +5,7 @@ export declare function fmtDay(iso: string, lang?: 'en' | 'bn', now?: Date): str
 export declare function launchLabel(c: { listPrice?: string | null; offerEnds?: string | null } | null | undefined, lang?: 'en' | 'bn', now?: Date): string | null;
 export declare function batchLine(c: { batchStart?: string | null; batchDays?: string | null } | null | undefined, lang?: 'en' | 'bn', now?: Date): string | null;
 export declare function svgEl(tag: string, cls: string, markup: string): HTMLElement;
+export declare function seatsInfo(seats: { total: number; left: number } | null | undefined, lang?: 'en' | 'bn'): { full: boolean; low: boolean; text: string } | null;
+export declare function ratingInfo(r: { avg: number | null; count: number } | null | undefined, lang?: 'en' | 'bn'): { avg: number; short: string; count: string; label: string } | null;
+export declare function starsEl(value: number, cls?: string): HTMLElement;
+export declare function moneyText(m: { kind: string; value: number } | null | undefined, lang?: 'en' | 'bn'): string;

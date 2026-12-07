@@ -17,6 +17,28 @@ export async function getConfig() {
 export const getLang = () => store.get('ll_lang') ?? 'en';
 export const setLang = (l) => store.set('ll_lang', l);
 
+// ── invite links: /anything?ref=REF-XXXXXX keeps the friend's code for 30 days, for checkout ──
+const REF_DAYS = 30;
+(() => {
+  try {
+    const u = new URL(location.href);
+    const code = (u.searchParams.get('ref') ?? '').trim().toUpperCase();
+    if (!code) return;
+    if (/^REF-[A-HJ-NP-Z2-9]{6}$/.test(code)) store.set('ll_ref', JSON.stringify({ code, at: Date.now() }));
+    u.searchParams.delete('ref');
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash); // keep shared links clean
+  } catch { /* not a browser page */ }
+})();
+/** The invite code a friend's link brought, if it is still fresh. */
+export function savedInvite() {
+  try {
+    const v = JSON.parse(store.get('ll_ref') ?? 'null');
+    if (v?.code && Date.now() - v.at < REF_DAYS * 86_400_000) return v.code;
+  } catch { /* ignore */ }
+  return null;
+}
+export const forgetInvite = () => store.del('ll_ref');
+
 // ── sign-in (Supabase Auth) ──
 // Tokens live in localStorage so a sign-in survives closing the tab; the access token
 // (1 hour) is refreshed with the refresh token shortly before it expires.

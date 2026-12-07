@@ -3,6 +3,7 @@ import { masteryStrings, masteryDashboard } from './mastery.js';
 // Learner dashboard: continue reading, progress, practice, focus areas, receipts.
 import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser, showSignIn, toast, signInGate } from './common.js';
 import { savedStrings, savedList } from './saved.js';
+import { moneyText, fmtDay } from './premium-ui.js';
 
 const T = {
   en: {
@@ -59,7 +60,7 @@ function render(d) {
   const L = t();
   applyI18n(L);
   document.title = `${L.hello} · Loop & Logic`;
-  const nodes = [el('div', { class: 'page-head' }, el('h1', { text: L.hello }), el('p', { text: L.helloSub })), purchasesBox(), classesBox(), savedList(L)];
+  const nodes = [el('div', { class: 'page-head' }, el('h1', { text: L.hello }), el('p', { text: L.helloSub })), purchasesBox(), inviteBox(), classesBox(), savedList(L)];
 
   if (d.isNew) nodes.push(welcome(L));
   nodes.push(masteryDashboard(L));
@@ -209,6 +210,49 @@ function purchasesBox() {
       ...orders.slice(0, 5).map((o) => el('div', { class: 'mc-head' }, el('strong', { text: o.courseTitle }), el('span', { class: `tag ${o.status === 'approved' ? 'live' : ''}`, text: st[o.status] ?? o.status }),
         el('span', { class: 'muted small', text: `৳ ${num(o.total)} · ${ago(o.createdAt)}${o.reason ? ` · ${o.reason}` : ''}` }),
         el('a', { href: o.status === 'approved' ? `/watch.html?course=${encodeURIComponent(o.courseId)}` : `/buy.html?course=${encodeURIComponent(o.courseId)}`, text: o.status === 'approved' ? (bn ? 'দেখো' : 'Watch') : (bn ? 'খোলো' : 'Open') })))));
+  }).catch(() => {});
+  return box;
+}
+
+// ── Invite a friend: the student's invite link, what each side gets, and gift codes earned ──
+const I = {
+  en: {
+    h: 'Invite a friend', p: (off, gift) => `Share your link. Your friend gets ${off} off their first Premium course. When their payment is approved, you get a ${gift} gift code for your next course.`,
+    code: 'Your invite code', link: 'Your invite link', copy: 'Copy link', copied: 'Link copied.', share: 'Share on WhatsApp', msg: (off, url) => `I am learning on Loop & Logic. Use my invite link and get ${off} off your first Premium course: ${url}`,
+    joined: (n) => `${n} friend${n === '1' ? '' : 's'} joined`, waiting: (n) => `${n} waiting for approval`, gifts: 'Your gift codes', off: (m) => `${m} off any Premium course`, until: (d) => `use by ${d}`, used: 'Used', expired: 'Expired',
+    capped: (n) => `You have earned the most gifts (${n}). Thank you for spreading the word!`, rules: (n, d) => `Up to ${n} gift codes. Each works once, for your account only, for ${d} days.`,
+  },
+  bn: {
+    h: 'বন্ধুকে আমন্ত্রণ জানাও', p: (off, gift) => `তোমার লিংক শেয়ার করো। তোমার বন্ধু প্রথম প্রিমিয়াম কোর্সে ${off} ছাড় পাবে। তার পেমেন্ট অনুমোদন হলে তুমি পরের কোর্সের জন্য ${gift} গিফট কোড পাবে।`,
+    code: 'তোমার আমন্ত্রণ কোড', link: 'তোমার আমন্ত্রণ লিংক', copy: 'লিংক কপি করো', copied: 'লিংক কপি হয়েছে।', share: 'হোয়াটসঅ্যাপে শেয়ার করো', msg: (off, url) => `আমি Loop & Logic-এ শিখছি। আমার আমন্ত্রণ লিংক দিয়ে প্রথম প্রিমিয়াম কোর্সে ${off} ছাড় নাও: ${url}`,
+    joined: (n) => `${n} জন বন্ধু যোগ দিয়েছে`, waiting: (n) => `${n}টি অনুমোদনের অপেক্ষায়`, gifts: 'তোমার গিফট কোড', off: (m) => `যেকোনো প্রিমিয়াম কোর্সে ${m} ছাড়`, until: (d) => `${d}-এর মধ্যে ব্যবহার করো`, used: 'ব্যবহৃত', expired: 'মেয়াদ শেষ',
+    capped: (n) => `তুমি সর্বোচ্চ গিফট (${n}টি) পেয়ে গেছ। ছড়িয়ে দেওয়ার জন্য ধন্যবাদ!`, rules: (n, d) => `সর্বোচ্চ ${n}টি গিফট কোড। প্রতিটি একবার, শুধু তোমার অ্যাকাউন্টে, ${d} দিনের জন্য।`,
+  },
+};
+function inviteBox() {
+  const box = el('div');
+  if (!currentUser()) return box;
+  api('GET', '/api/referrals/mine').then((r) => {
+    if (!r.code && !r.rewards?.length) return;
+    const L = I[getLang()];
+    const lang = getLang();
+    const off = moneyText(r.friend, lang), gift = moneyText(r.reward, lang);
+    const url = r.code ? `${location.origin}/paid-courses.html?ref=${r.code}` : null;
+    const copy = url ? el('button', { type: 'button', class: 'btn primary small', text: L.copy, onclick: () => navigator.clipboard?.writeText(url).then(() => toast(L.copied), () => toast(url)) }) : null;
+    box.replaceWith(el('section', { class: 'card invite-card', id: 'invite', 'aria-labelledby': 'invite-h' },
+      el('h2', { id: 'invite-h', text: L.h }),
+      r.code ? el('p', { class: 'muted', text: L.p(off, gift) }) : null,
+      r.code ? el('div', { class: 'invite-link' },
+        el('div', {}, el('span', { class: 'muted small', text: L.code }), el('strong', { class: 'mono', text: r.code })),
+        el('div', { class: 'invite-url' }, el('span', { class: 'muted small', text: L.link }), el('input', { type: 'text', readonly: true, value: url, 'aria-label': L.link, onfocus: (e) => e.target.select() })),
+        el('div', { class: 'invite-btns' }, copy, el('a', { class: 'btn ghost small', href: `https://wa.me/?text=${encodeURIComponent(L.msg(off, url))}`, target: '_blank', rel: 'noopener', text: L.share }))) : null,
+      r.code ? el('p', { class: 'small', text: [L.joined(num(r.joined)), r.waiting ? L.waiting(num(r.waiting)) : null].filter(Boolean).join(' · ') }) : null,
+      r.rewards.length ? el('div', { class: 'invite-gifts' }, el('h3', { text: L.gifts }), ...r.rewards.map((g) => el('div', { class: `invite-gift${g.used || g.expired ? ' done' : ''}` },
+        el('strong', { class: 'mono', text: g.code }), el('span', { text: L.off(moneyText(g, lang)) }),
+        el('span', { class: 'muted small', text: g.used ? L.used : g.expired ? L.expired : g.end ? L.until(fmtDay(g.end, lang)) : '' }),
+        !g.used && !g.expired ? el('a', { class: 'linkish small', href: '/paid-courses.html', text: lang === 'bn' ? 'কোর্স দেখো' : 'See courses' }) : null))) : null,
+      r.capped ? el('p', { class: 'muted small', text: L.capped(num(r.maxRewards)) }) : r.code ? el('p', { class: 'muted small', text: L.rules(num(r.maxRewards), num(r.rewardDays)) }) : null));
+    if (location.hash === '#invite') document.getElementById('invite')?.scrollIntoView();
   }).catch(() => {});
   return box;
 }

@@ -1,6 +1,6 @@
 import type { Store } from '../store/store.ts';
 import { getCourse } from '../content/courses.ts';
-type Kind = 'payment_approved' | 'payment_rejected' | 'assignment' | 'announcement' | 'join_approved';
+type Kind = 'payment_approved' | 'payment_rejected' | 'assignment' | 'announcement' | 'join_approved' | 'referral_reward';
 type Context = { title: string; classId?: string; courseId?: string };
 type Item = { id: string; type: Kind; context: Context; at: string; readAt: string | null };
 /** At most this many notices are kept per learner (newest first). */
@@ -38,13 +38,13 @@ export class NoticeService {
   }
   async list(learnerId: string, lang: 'en' | 'bn') {
     const T = {
-      en: { payment_approved: 'Payment approved', payment_rejected: 'Payment not accepted', assignment: 'New assignment', announcement: 'Class announcement', join_approved: 'Class join approved' },
-      bn: { payment_approved: 'পেমেন্ট অনুমোদিত', payment_rejected: 'পেমেন্ট গ্রহণ করা হয়নি', assignment: 'নতুন অ্যাসাইনমেন্ট', announcement: 'ক্লাসের ঘোষণা', join_approved: 'ক্লাসে যোগ দেওয়া অনুমোদিত' },
+      en: { payment_approved: 'Payment approved', payment_rejected: 'Payment not accepted', assignment: 'New assignment', announcement: 'Class announcement', join_approved: 'Class join approved', referral_reward: 'A friend joined with your invite. Your gift code' },
+      bn: { payment_approved: 'পেমেন্ট অনুমোদিত', payment_rejected: 'পেমেন্ট গ্রহণ করা হয়নি', assignment: 'নতুন অ্যাসাইনমেন্ট', announcement: 'ক্লাসের ঘোষণা', join_approved: 'ক্লাসে যোগ দেওয়া অনুমোদিত', referral_reward: 'তোমার আমন্ত্রণে একজন বন্ধু যোগ দিয়েছে। তোমার গিফট কোড' },
     };
     const notices = (await this.items(learnerId)).sort((a, b) => String(b.at).localeCompare(String(a.at))).map((n) => {
       const c = n.context;
       const title = (c.courseId && getCourse(c.courseId)?.title[lang]) || c.title;
-      return { id: n.id, text: `${T[lang][n.type] ?? ''}: ${title}`, href: n.type.startsWith('payment_') ? '/dashboard.html' : '/dashboard.html#mc-h', read: Boolean(n.readAt), at: n.at };
+      return { id: n.id, text: `${T[lang][n.type] ?? ''}: ${title}`, href: n.type.startsWith('payment_') ? '/dashboard.html' : n.type === 'referral_reward' ? '/dashboard.html#invite' : '/dashboard.html#mc-h', read: Boolean(n.readAt), at: n.at };
     });
     return { notices, unread: notices.filter((n) => !n.read).length };
   }
