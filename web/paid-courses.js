@@ -3,7 +3,7 @@
 // and a payment waiting for the admin shows "Payment under review". Below the courses: the
 // questions students ask before buying, and an email form for news of new subjects
 // (this page replaced the old pricing page, which still redirects here).
-import { api, getLang, applyI18n, mountNav, el, num, errorBox, currentUser, savedInvite } from './common.js';
+import { api, getLang, applyI18n, mountNav, el, num, errorBox, currentUser, savedInvite, savedInviter } from './common.js';
 import { courseAccess, paidCourses } from './course-access.js';
 import { iconKey, iconSvg } from './subject-icons.js';
 import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl, seatsInfo, ratingInfo, starsEl, moneyText } from './premium-ui.js';
@@ -27,6 +27,7 @@ const T = {
     wlH: 'More subjects are on the way', wlLabel: 'Get an email when a new Premium subject opens', wlPh: 'you@example.com', wlBtn: 'Notify me',
     full: 'Join the waitlist',
     inviteSaved: (code, off) => `Your friend's invite code ${code} is saved: ${off} off your first Premium course. It is filled in when you buy.`,
+    invitedBy: (name, off) => `${name} invited you: ${off} off your first Premium course. It is filled in when you buy.`,
     inviteH: 'Invite a friend', inviteP: (off, gift) => `Your friend gets ${off} off their first Premium course. When their payment is approved, you get a ${gift} gift code for your next one.`, inviteBtn: 'Get your invite link',
     wlOk: 'Done. We will email you when a new subject opens.', wlAgain: 'You were already on the list. We will email you when a new subject opens.', wlPrivacy: 'We use your email only for news of new subjects. No spam.',
   },
@@ -48,6 +49,7 @@ const T = {
     wlH: 'আরও বিষয় আসছে', wlLabel: 'নতুন প্রিমিয়াম বিষয় চালু হলে ইমেইল পেতে চাও?', wlPh: 'you@example.com', wlBtn: 'জানিয়ো',
     full: 'ওয়েটলিস্টে যোগ দাও',
     inviteSaved: (code, off) => `তোমার বন্ধুর আমন্ত্রণ কোড ${code} সেভ করা আছে: প্রথম প্রিমিয়াম কোর্সে ${off} ছাড়। কেনার সময় নিজে থেকেই বসে যাবে।`,
+    invitedBy: (name, off) => `${name} তোমাকে আমন্ত্রণ জানিয়েছে: প্রথম প্রিমিয়াম কোর্সে ${off} ছাড়। কেনার সময় নিজে থেকেই বসে যাবে।`,
     inviteH: 'বন্ধুকে আমন্ত্রণ জানাও', inviteP: (off, gift) => `তোমার বন্ধু প্রথম প্রিমিয়াম কোর্সে ${off} ছাড় পাবে। তার পেমেন্ট অনুমোদন হলে তুমি পরের কোর্সের জন্য ${gift} গিফট কোড পাবে।`, inviteBtn: 'তোমার আমন্ত্রণ লিংক নাও',
     wlOk: 'হয়ে গেছে। নতুন বিষয় চালু হলে ইমেইল করব।', wlAgain: 'তুমি আগেই তালিকায় ছিলে। নতুন বিষয় চালু হলে ইমেইল করব।', wlPrivacy: 'তোমার ইমেইল শুধু নতুন বিষয়ের খবর দিতে ব্যবহার করব। কোনো স্প্যাম নয়।',
   },
@@ -132,7 +134,7 @@ async function load() {
     main.replaceChildren(...[
       el('div', { class: 'page-head' }, el('h1', { text: L.title }), el('p', { text: L.sub }),
         el('p', { class: 'small' }, el('a', { href: '/privacy.html#what-we-collect', text: L.privacy }))),
-      saved ? el('p', { class: 'pc-invite-saved', role: 'status', text: L.inviteSaved(saved, money(invite.friend)) }) : null,
+      saved ? el('p', { class: 'pc-invite-saved', role: 'status', text: savedInviter() ? L.invitedBy(savedInviter(), money(invite.friend)) : L.inviteSaved(saved, money(invite.friend)) }) : null,
       list.length
         ? grouped(list, L, mine)
         : el('div', { class: 'card empty' }, el('p', { text: L.empty }), el('a', { class: 'btn primary', href: '/courses.html', text: L.browse })),

@@ -187,6 +187,8 @@ Learner routes identify the learner by cookie (anonymous mode) or
 | `POST /api/sessions` … `/receipt` | Practice loop and sealed check (as in Slice 1) |
 | `GET /api/instructor/overview` | Class patterns; small groups hidden |
 | `POST /api/instructor/seed-demo` | Adds 8 labelled synthetic learners |
+| `GET /i/<name>` · `GET /i/REF-XXXXXX` | Personal invite link: redirects to the Premium page with the friend's code (`?ref=…&by=<name>`); unknown names go to the Premium page without one |
+| `POST /api/referrals/link` `{name}` | A student picks their link name (3–20 letters, digits, `-` or `_`, unique, once a week; an old name works for 30 days); an empty name goes back to the code link |
 | `GET /api/instructor/attention` | "Needs attention": join requests, assignments due soon, new reviews, finished students waiting for a certificate |
 | `GET /api/instructor/courses(/:id)` | Premium courses linked to the instructor (Admin → Courses → Instructor accounts): students and video progress, seats, payments waiting (no payment details), reviews (no emails), certificates |
 | `POST /api/instructor/courses/:id/certificates` `{email, name, note}` | Issue a certificate to one of the course's students |
