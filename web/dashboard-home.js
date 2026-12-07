@@ -17,7 +17,7 @@ export const HOME_T = {
     coding: 'Coding problems', points: 'points', solved: 'solved', rank: 'this month', noRank: 'Choose a public name to get a rank', tryNext: 'Try next', allSolved: 'You solved every problem. Watch for the next contest!', board: 'Leaderboard', problems: 'All problems',
     contest: 'Next contest', live: 'Live now', starts: (s) => `starts in ${s}`, ends: (s) => `ends in ${s}`, openContest: 'Open',
     due: 'Assignments due', dueOn: (d) => `due ${d}`, overdue: 'overdue', soon: 'due soon', noDue: 'no due date', progress: (a, b) => `${a} of ${b} done`, go: 'Do next',
-    item: { read: 'Read', quiz: 'Quiz', lab: 'Lab', custom_quiz: 'Quiz' },
+    item: { read: 'Read', quiz: 'Quiz', lab: 'Lab', custom_quiz: 'Quiz', problem: 'Solve' },
     allCourses: 'All my courses', seeAll: 'See all', videoCourses: 'Video courses you started', noVideo: 'Start any free video course and it shows up here.', browseVideo: 'Browse video courses',
     startH: 'Start here', startP: 'Pick a first step. Your progress shows up here as you go.',
     starts4: [['/learn.html', 'Read a tutorial', 'C, Data Structures, Algorithms and more, with runnable code'], ['/courses.html', 'Watch a video course', 'Free Bangla video courses for every semester'], ['/problems.html', 'Solve a coding problem', 'Get graded in seconds and climb the leaderboard'], ['/paid-courses.html', 'See Premium courses', 'Live classes, projects and a certificate']],
@@ -33,7 +33,7 @@ export const HOME_T = {
     coding: 'কোডিং প্রবলেম', points: 'পয়েন্ট', solved: 'সমাধান', rank: 'এই মাসে', noRank: 'র‍্যাঙ্ক পেতে একটা পাবলিক নাম বেছে নাও', tryNext: 'এরপর চেষ্টা করো', allSolved: 'সব প্রবলেম সমাধান করেছ। পরের কনটেস্টের দিকে চোখ রাখো!', board: 'লিডারবোর্ড', problems: 'সব প্রবলেম',
     contest: 'পরের কনটেস্ট', live: 'এখন চলছে', starts: (s) => `শুরু হবে ${s} পরে`, ends: (s) => `শেষ হবে ${s} পরে`, openContest: 'খোলো',
     due: 'জমা দেওয়ার কাজ', dueOn: (d) => `জমার তারিখ ${d}`, overdue: 'সময় পেরিয়ে গেছে', soon: 'শিগগির জমা', noDue: 'তারিখ নেই', progress: (a, b) => `${b}টির মধ্যে ${a}টি হয়েছে`, go: 'পরেরটা করো',
-    item: { read: 'পড়া', quiz: 'কুইজ', lab: 'ল্যাব', custom_quiz: 'কুইজ' },
+    item: { read: 'পড়া', quiz: 'কুইজ', lab: 'ল্যাব', custom_quiz: 'কুইজ', problem: 'সমাধান' },
     allCourses: 'আমার সব কোর্স', seeAll: 'সব দেখো', videoCourses: 'যে ভিডিও কোর্সগুলো শুরু করেছ', noVideo: 'যেকোনো ফ্রি ভিডিও কোর্স শুরু করলেই এখানে দেখাবে।', browseVideo: 'ভিডিও কোর্স দেখো',
     startH: 'এখান থেকে শুরু করো', startP: 'প্রথম ধাপটা বেছে নাও। যত এগোবে, এখানে অগ্রগতি দেখাবে।',
     starts4: [['/learn.html', 'একটা টিউটোরিয়াল পড়ো', 'C, ডেটা স্ট্রাকচার, অ্যালগরিদমসহ আরও অনেক কিছু, চালানো যায় এমন কোডসহ'], ['/courses.html', 'একটা ভিডিও কোর্স দেখো', 'প্রতিটি সেমিস্টারের ফ্রি বাংলা ভিডিও কোর্স'], ['/problems.html', 'একটা কোডিং প্রবলেম সমাধান করো', 'সেকেন্ডেই ফলাফল, আর লিডারবোর্ডে ওঠো'], ['/paid-courses.html', 'প্রিমিয়াম কোর্স দেখো', 'লাইভ ক্লাস, প্রজেক্ট আর সার্টিফিকেট']],
@@ -111,7 +111,7 @@ export function codingCard(c, contest, L) {
 export function assignmentsCard(all, L, limit = 0) {
   if (!all.length) return null;
   const list = limit ? all.slice(0, limit) : all;
-  const href = (i) => (i.kind === 'custom_quiz' ? `/custom-quiz.html?id=${enc(i.quizId)}` : `/learn.html?track=${enc(i.track ?? '')}&topic=${enc(i.topic ?? '')}${i.lab ? `#lab-${i.lab}` : ''}`);
+  const href = (i) => (i.kind === 'problem' ? `/problem.html?id=${enc(i.problem ?? i.topic)}` : i.kind === 'custom_quiz' ? `/custom-quiz.html?id=${enc(i.quizId)}` : `/learn.html?track=${enc(i.track ?? '')}&topic=${enc(i.topic ?? '')}${i.lab ? `#lab-${i.lab}` : ''}`);
   return el('section', { class: 'card dh-card' },
     el('div', { class: 'dh-head' }, el('h2', { text: L.due }), limit && all.length > limit ? el('a', { class: 'small', href: '#classes', text: `${L.seeAll} (${num(all.length)})` }) : null),
     el('ul', { class: 'dh-due' }, ...list.map((a) => el('li', { class: a.overdue ? 'overdue' : a.soon ? 'soon' : '' },

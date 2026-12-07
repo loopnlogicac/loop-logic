@@ -42,6 +42,7 @@ import { JudgeService } from '../app/judge.ts';
 import { ContestService } from '../app/contests.ts';
 import { loadBuiltInProblems } from '../content/problems.ts';
 import { HomeService } from '../app/home.ts';
+import { TeachingService } from '../app/teaching.ts';
 import { ReportService } from '../app/reports.ts';
 import { RunnerService, judge0Backend, pistonBackend, type FetchLike as RunFetch } from '../app/runner.ts';
 import { StudyPlanService } from '../app/study-plan.ts';
@@ -120,6 +121,10 @@ const judge = new JudgeService(store, runBackend, loadBuiltInProblems(join(here,
 });
 const contests = new ContestService(store, judge, { audit: (actor, action, target, detail) => admin.logAudit(actor, action, target, detail) });
 await Promise.all([judge.init(), contests.init()]).catch((e) => console.warn(`practice problems: ${(e as Error).message}`));
+// Classes: coding problems in assignments, class leaderboards and class-only contests.
+classes.setCoding(judge, contests);
+contests.setClassLink(classes);
+judge.setClassAccess((problemId, learnerId) => classes.problemSetFor(problemId, learnerId));
 const runner = new RunnerService(runBackend, tutorials, { dailyLimit: Number(env.RUNNER_DAILY_LIMIT ?? (rapidKey ? 45 : 2000)), perHour: Number(env.RUNNER_PER_HOUR ?? 30), perDay: Number(env.RUNNER_PER_DAY ?? 80) });
 const search = new SearchService(tutorials, admin);
 await admin.init().catch((e) => console.warn(`admin: could not load admin content: ${(e as Error).message}`));
@@ -156,6 +161,7 @@ const server = createApp({
   judge,
   contests,
   home: new HomeService({ store, tutorials, watch, orders, judge, contests, classes }),
+  teaching: new TeachingService({ store, admin, watch, orders, certificates, classes }),
   reports: new ReportService(store, Object.entries(env).filter(([key]) => /KEY|SECRET|TOKEN|PASSWORD/.test(key)).map(([, value]) => value ?? '').filter((value) => value.length >= 8)),
   runner,
   search,

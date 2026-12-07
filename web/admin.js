@@ -447,6 +447,8 @@ function premiumPageCard(c) {
     field('Seats in this batch (optional)', input(c.seats ?? '', (v) => { c.seats = v; }, { type: 'number', min: '0', placeholder: 'No limit' }),
       `${c.seatsTaken != null ? `${num(c.seatsTaken)} taken so far${c.seatsFrom ? ` (since ${dateOnly(c.seatsFrom)})` : ''}. ` : ''}A payment approved or being checked takes a seat; a rejected one frees it. When none are left, the course shows "This batch is full" and points to the waitlist. Access you give by hand does not take a seat.`),
     c.seatsTaken != null ? check('New batch: start counting seats again from today', c.resetSeats === true, (on) => { c.resetSeats = on; }) : null,
+    field('Instructor accounts (emails)', input(Array.isArray(c.instructorEmails) ? c.instructorEmails.join(', ') : c.instructorEmails ?? '', (v) => { c.instructorEmails = v; }, { placeholder: 'teacher@example.com, assistant@example.com' }),
+      'Up to 5, separated by commas. In the instructor panel they see this course\'s students and their progress, seats, payments waiting (not the payment details), reviews, and can issue certificates. Saving gives them the instructor role if they don\'t have it.'),
     field('Instructor photo', el('div', { class: 'adm-photo-row' }, preview, file, remove), 'A square head-and-shoulders photo. It is shrunk to 160 × 160 before saving. The instructor name is in Course details.'));
 }
 /** A picture file → a centred square JPEG data URL of the given size. */

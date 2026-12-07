@@ -187,6 +187,12 @@ Learner routes identify the learner by cookie (anonymous mode) or
 | `POST /api/sessions` … `/receipt` | Practice loop and sealed check (as in Slice 1) |
 | `GET /api/instructor/overview` | Class patterns; small groups hidden |
 | `POST /api/instructor/seed-demo` | Adds 8 labelled synthetic learners |
+| `GET /api/instructor/attention` | "Needs attention": join requests, assignments due soon, new reviews, finished students waiting for a certificate |
+| `GET /api/instructor/courses(/:id)` | Premium courses linked to the instructor (Admin → Courses → Instructor accounts): students and video progress, seats, payments waiting (no payment details), reviews (no emails), certificates |
+| `POST /api/instructor/courses/:id/certificates` `{email, name, note}` | Issue a certificate to one of the course's students |
+| `GET /api/instructor/classes/:id/coding` | Each student's points, problems solved and latest submission; coding problems set in assignments; class contests |
+| `POST /api/instructor/classes/:id/contests(/:cid)` | A class-only contest (only the class's students can open or submit; not on the public Contests page) |
+| `GET/POST /api/instructor/problems(/:id)` | The instructor's own problems: visible to their classes once set in an assignment or class contest; only an admin adds one to public practice |
 
 ## Rules the code enforces (and the tests check)
 

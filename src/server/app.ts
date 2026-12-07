@@ -41,6 +41,7 @@ import type { ReferralService } from '../app/referrals.ts';
 import type { JudgeService } from '../app/judge.ts';
 import type { ContestService } from '../app/contests.ts';
 import type { HomeService } from '../app/home.ts';
+import type { TeachingService } from '../app/teaching.ts';
 import type { ReportService } from '../app/reports.ts';
 import { StaleStateError, type Store } from '../store/store.ts';
 import { AuthError, clearAnonCookie, type Authenticator } from './auth.ts';
@@ -96,6 +97,8 @@ export interface AppDeps {
   contests?: ContestService;
   /** The top of the student dashboard, gathered in one call. */
   home?: HomeService;
+  /** Instructor panel: the Premium courses an instructor teaches, and "needs attention". */
+  teaching?: TeachingService;
   reports?: ReportService;
   runner?: RunnerService;
   search?: SearchService;
@@ -206,6 +209,7 @@ const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/courses\/[^/]+\/reviews/, 12, 10 * 60_000],
   [/^\/api\/problems\/[^/]+\/(run|submit)$/, 40, 10 * 60_000],
   [/^\/api\/judge\/handle$/, 10, 10 * 60_000],
+  [/^\/api\/instructor\/problems/, 30, 10 * 60_000],
   [/^\/api\/classes\/join$/, 20, 10 * 60_000],
   [/^\/api\/waitlist/, 10, 10 * 60_000],
   [/^\/api\/(ask|selection-help)$|\/simpler$/, 60, 10 * 60_000],
@@ -293,6 +297,10 @@ export function buildRoutes(d: AppDeps): Route[] {
   const cls = () => {
     if (!d.classes) throw new AppError('unavailable', 503, 'Classes are not available on this server.');
     return d.classes;
+  };
+  const teaching = () => {
+    if (!d.teaching) throw new AppError('unavailable', 503, 'Teaching tools are not available on this server.');
+    return d.teaching;
   };
   const reports = () => {
     if (!d.reports) throw new AppError('unavailable', 503, 'Reports are unavailable.');
@@ -673,7 +681,7 @@ export function buildRoutes(d: AppDeps): Route[] {
     // students and classes
     route('POST', '/api/learn-activity', ({ body, learnerId }) => tutorials.recordActivity(learnerId, body)),
     route('POST', '/api/classes/join', ({ body, learnerId, email, signedIn }) => cls().join(learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase', body.code)),
-    route('GET', '/api/my-classes', ({ learnerId }) => cls().studentClasses(learnerId)),
+    route('GET', '/api/my-classes', ({ learnerId, query }) => cls().studentClasses(learnerId, lang(query.get('lang')))),
     route('POST', '/api/classes/:id/leave', ({ params, learnerId }) => cls().leave(learnerId, params.id!)),
 
     // instructor dashboard (signed in, instructor or admin)
@@ -723,6 +731,22 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('DELETE', '/api/instructor/classes/:id/assignments/:aid', ({ params, staff }) => cls().deleteAssignment(staff!, params.id!, params.aid!), 'staff'),
     route('POST', '/api/instructor/classes/:id/posts', ({ params, body, staff }) => cls().post(staff!, params.id!, body), 'staff'),
     route('DELETE', '/api/instructor/classes/:id/posts/:pid', ({ params, staff }) => cls().deletePost(staff!, params.id!, params.pid!), 'staff'),
+    // Coding in classes: each student's points and submissions, class contests, the instructor's own problems.
+    route('GET', '/api/instructor/classes/:id/coding', ({ params, staff, query }) => cls().codingPage(staff!, params.id!, lang(query.get('lang'))), 'staff'),
+    route('GET', '/api/instructor/classes/:id/students/:learner/submissions', ({ params, staff }) => cls().studentSubmissions(staff!, params.id!, params.learner!), 'staff'),
+    route('GET', '/api/instructor/classes/:id/students/:learner/submissions/:sub', ({ params, staff }) => cls().studentCode(staff!, params.id!, params.learner!, params.sub!), 'staff'),
+    route('POST', '/api/instructor/classes/:id/contests', ({ params, body, staff }) => contests().saveForClass(staff!, params.id!, body ?? {}), 'staff'),
+    route('POST', '/api/instructor/classes/:id/contests/:cid', ({ params, body, staff }) => contests().saveForClass(staff!, params.id!, body ?? {}, params.cid!), 'staff'),
+    route('DELETE', '/api/instructor/classes/:id/contests/:cid', ({ params, staff }) => contests().removeForClass(staff!, params.id!, params.cid!), 'staff'),
+    route('GET', '/api/instructor/problems', async ({ staff, query }) => ({ mine: await judge().problemsBy(staff!.learnerId), pick: judge().pickList(lang(query.get('lang')), staff!.learnerId), judge: judge().status() }), 'staff'),
+    route('POST', '/api/instructor/problems', ({ staff, body }) => judge().saveProblem(staff!.email, body ?? {}, undefined, { learnerId: staff!.learnerId, email: staff!.email, admin: staff!.role === 'admin' }), 'staff', 1024 * 1024),
+    route('POST', '/api/instructor/problems/:id', ({ staff, params, body }) => judge().saveProblem(staff!.email, body ?? {}, params.id!, { learnerId: staff!.learnerId, email: staff!.email, admin: staff!.role === 'admin' }), 'staff', 1024 * 1024),
+    route('DELETE', '/api/instructor/problems/:id', ({ staff, params }) => judge().deleteProblem(staff!.email, params.id!, { learnerId: staff!.learnerId, admin: staff!.role === 'admin' }), 'staff'),
+    // Premium courses an instructor teaches, and what needs their attention.
+    route('GET', '/api/instructor/attention', ({ staff, query }) => teaching().attention(staff!, lang(query.get('lang'))), 'staff'),
+    route('GET', '/api/instructor/courses', ({ staff, query }) => teaching().myCourses(staff!, lang(query.get('lang'))), 'staff'),
+    route('GET', '/api/instructor/courses/:id', ({ staff, params, query }) => teaching().course(staff!, params.id!, lang(query.get('lang'))), 'staff'),
+    route('POST', '/api/instructor/courses/:id/certificates', ({ staff, params, body }) => teaching().issueCertificate(staff!, params.id!, body ?? {}), 'staff'),
     route('GET', '/api/instructor/packs', ({ staff }) => cls().packs(staff!), 'staff'),
     route('POST', '/api/instructor/packs', ({ body, staff }) => cls().savePack(staff!, body), 'staff', 128 * 1024),
     route('POST', '/api/instructor/packs/:id', ({ params, body, staff }) => cls().savePack(staff!, body, params.id!), 'staff', 128 * 1024),
