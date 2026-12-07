@@ -2,7 +2,8 @@ import { downloadFile } from './download.js';
 // Admin site (design: "admin site and instructor dashboard" canvas, Admin page).
 // Every number shown here is real; nothing is sample data. Pages are chosen by the
 // URL hash: #overview, #content, #topic/<id|new>, #track/new, #course/<id|new>,
-// #posts, #post/<id|new>, #users, #ai, #pro, #coupons, #reviews, #ads, #ad/<id|new>, #site, #settings, #audit.
+// #posts, #post/<id|new>, #users, #ai, #pro, #coupons, #reviews, #problems, #problem/<id|new>, #contest/<id|new>,
+// #ads, #ad/<id|new>, #site, #settings, #audit.
 import { getLang, api, el, toast, currentUser, showSignIn, num, ago, getConfig, mfa } from './common.js';
 
 const T = {
@@ -21,13 +22,14 @@ const NAV = [
   ['orders', 'Orders', 'M3 6h18M3 12h18M3 18h12M19 16l2 2 4-4'],
   ['coupons', 'Coupons and invites', 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01'],
   ['reviews', 'Reviews', 'M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5L5.5 21l2-7.5L2 9h7zM8 11h8M8 14h5'],
+  ['problems', 'Problems and contests', 'M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12'],
   ['certificates', 'Certificates', 'M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.2 13.9L7 22l5-3 5 3-1.2-8.1'],
   ['ads', 'Ad banners', 'M3 5h18v10H3zM7 19h10M12 15v4'],
   ['site', 'Site and announcements', 'M3 11l15-6v14L3 13zM7 13v5a2 2 0 0 0 4 0v-3'],
   ['settings', 'Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4'],
   ['audit', 'Audit log', 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11'],
 ];
-const PARENT = { topic: 'content', track: 'content', course: 'content', post: 'posts', ad: 'ads' };
+const PARENT = { topic: 'content', track: 'content', course: 'content', post: 'posts', ad: 'ads', problem: 'problems', contest: 'problems' };
 const TINTS = ['#e6efb5', '#d9ecf2', '#f4e3c8', '#e5e0f4', '#f3dcd6', '#dcefe4'];
 const SUBJECTS = [['cse', 'Computer science'], ['math', 'Mathematics'], ['physics', 'Physics'], ['eee', 'Electrical & electronics'], ['business', 'Business'], ['science', 'General science']];
 let me = null;
@@ -702,6 +704,114 @@ function inviteCard({ settings, stats }) {
     table(['Student', 'Friends who bought', 'Gift codes', 'Used'], stats.top.map((r) => [r.email, num(r.joined), num(r.gifts), num(r.used)]), 'Nobody has invited a friend yet.'));
 }
 
+// ── coding problems and contests ──
+const LEVEL_NAMES = [['cc2', 'Code Champs Level 2 · Builder'], ['cc3', 'Code Champs Level 3 · Solver'], ['cc4', 'Code Champs Level 4 · Olympian'], ['open', 'Open (anyone)']];
+const dhakaInput = (iso) => (iso ? new Date(Date.parse(iso) + 6 * 3_600_000).toISOString().slice(0, 16) : '');
+const fromDhakaInput = (v) => (v ? new Date(`${v}:00+06:00`).toISOString() : '');
+async function problemsPage() {
+  setTitle('Problems and contests', 'Coding problems graded on hidden tests, the leaderboard and timed contests');
+  const [d, contests] = await Promise.all([api('GET', '/api/admin/problems'), api('GET', '/api/admin/contests')]);
+  const stateChip = (s) => chip({ upcoming: 'Coming up', running: 'Live now', ended: 'Finished' }[s] ?? s, s === 'running' ? 'ok' : s === 'upcoming' ? 'info' : '');
+  let handle = '';
+  const clear = button('Remove this public name', null, 'danger small');
+  clear.onclick = busy(clear, async () => { if (!confirm(`Remove the public name "${handle}"? The student can choose a new one.`)) return; await api('POST', '/api/admin/handles/clear', { handle }); toast('Removed.'); });
+  return [
+    el('div', { class: 'adm-kpis' }, kpi('Grading', d.judge.enabled ? 'On' : 'Off', d.judge.enabled ? `${d.judge.perDay} per student a day` : 'set JUDGE0_RAPIDAPI_KEY or RUNNER_URL'), kpi('Built-in problems', num(d.builtIn.filter((p) => !p.hidden).length)), kpi('Your problems', num(d.custom.length)), kpi('Contests', num(contests.length))),
+    !d.judge.enabled ? card('', el('p', { class: 'adm-hint', text: 'Students can read every problem, but running and submitting need a code sandbox on the server: JUDGE0_RAPIDAPI_KEY (Judge0 on RapidAPI) or RUNNER_URL (your own Judge0 or Piston). Each submission uses one sandbox run. On the free RapidAPI plan keep RUNNER_DAILY_LIMIT + JUDGE_DAILY_LIMIT under its daily quota; a self-hosted Piston has no quota.' })) : null,
+    card('Contests', el('p', { class: 'adm-hint', text: 'Pick problems and a time. Problems appear when the contest starts; standings are live. A problem marked "contest only" joins the practice list after its contests end.' }),
+      link('+ New contest', '#contest/new', 'primary small'),
+      table(['Contest', 'When (Dhaka)', 'Problems', 'Status', ''], contests.map((c) => [el('strong', { text: c.title.en }), `${dhakaInput(c.start).replace('T', ' ')} → ${dhakaInput(c.end).slice(11)}`, num(c.problems.length), el('span', {}, stateChip(c.state), ' ', c.published ? '' : chip('Draft')), el('span', {}, link('Edit', `#contest/${encodeURIComponent(c.id)}`, 'small line'), ' ', link('Standings ↗', `/contest.html?id=${encodeURIComponent(c.id)}`, 'small line'))]), 'No contests yet.')),
+    card('Your problems', el('p', { class: 'adm-hint', text: 'Write your own problems, for a contest or a class. Students see them once published.' }),
+      link('+ New problem', '#problem/new', 'primary small'),
+      table(['Problem', 'Level', 'Points', 'Tests', 'Solved by', 'Status', ''], d.custom.map((p) => [el('strong', { text: p.title.en }), LEVEL_NAMES.find(([k]) => k === p.level)?.[1] ?? p.level, num(p.points), num(p.tests.length), num(p.solvedBy),
+        el('span', {}, p.published ? chip('Published', 'ok') : chip('Draft'), p.contestOnly ? chip('Contest only', 'info') : ''), link('Edit', `#problem/${encodeURIComponent(p.id)}`, 'small line')]), 'None yet.')),
+    card('Built-in problems', el('p', { class: 'adm-hint', text: 'Made and checked with reference solutions (content-kit/problems). Hide one to take it off the site.' }),
+      table(['Problem', 'Level', 'Points', 'Hidden tests', 'Solved by', ''], d.builtIn.map((p) => [p.title, LEVEL_NAMES.find(([k]) => k === p.level)?.[1] ?? p.level, num(p.points), num(p.tests), num(p.solvedBy),
+        button(p.hidden ? 'Show' : 'Hide', async () => { await api('POST', `/api/admin/problems/${encodeURIComponent(p.id)}/visibility`, { hidden: !p.hidden }); route(); }, p.hidden ? 'small' : 'small line')]))),
+    card('Public names', el('p', { class: 'adm-hint', text: 'Students choose the name shown on the leaderboard and contest standings. Remove one that is rude or shows personal details.' }),
+      row(field('Public name', input('', (v) => { handle = v; }, { placeholder: 'e.g. rafi_codes' })), clear)),
+  ];
+}
+
+async function problemEditPage(id) {
+  const isNew = id === 'new';
+  const all = await api('GET', '/api/admin/problems');
+  const prev = isNew ? null : all.custom.find((p) => p.id === id);
+  if (!isNew && !prev) throw new Error('No such problem.');
+  const casesText = (cases) => cases.map((c) => c.in).join('\n---\n');
+  const answersText = (cases) => cases.map((c) => c.out).join('\n');
+  const p = prev ? { ...prev, hint: prev.hint ?? { en: '', bn: '' }, tags: prev.tags.join(', '), sampleInputs: casesText(prev.sample), sampleAnswers: answersText(prev.sample), testInputs: casesText(prev.tests), testAnswers: answersText(prev.tests) }
+    : { title: { en: '', bn: '' }, statement: { en: '', bn: '' }, input: { en: 'The first line has **T**, the number of test cases. Each test case is …', bn: '' }, output: { en: 'For each test case, print … on its own line.', bn: '' }, hint: { en: '', bn: '' }, level: 'open', difficulty: 'medium', points: 20, tags: '', sampleInputs: '', sampleAnswers: '', testInputs: '', testAnswers: '', contestOnly: false, published: false };
+  const ref = { language: 'cpp', code: '' };
+  setTitle(isNew ? 'New problem' : `Edit: ${p.title.en}`, 'Contest format: the input starts with T, then T test cases; the program prints one line per case');
+  const bi = (label, key, rows = 3) => row(field(`${label} (English)`, area(p[key].en, (v) => { p[key].en = v; }, rows)), field('Bangla (optional)', area(p[key].bn, (v) => { p[key].bn = v; }, rows, { lang: 'bn' })));
+  const save = async (publish) => {
+    const body = { ...p, published: publish ?? p.published, reference: ref.code.trim() ? ref : null };
+    const out = await api('POST', isNew ? '/api/admin/problems' : `/api/admin/problems/${encodeURIComponent(id)}`, body);
+    toast(out.published ? 'Saved. Students can see it.' : 'Saved as a draft.');
+    if (isNew) go(`problem/${out.id}`); else route();
+  };
+  const draftBtn = button('Save draft', null, 'line'); draftBtn.onclick = busy(draftBtn, () => save(false));
+  const pubBtn = button(p.published ? 'Save' : 'Publish', null, 'primary'); pubBtn.onclick = busy(pubBtn, () => save(true));
+  return [el('a', { href: '#problems', class: 'adm-back', text: '← Problems and contests' }), row(
+    el('div', { class: 'adm-col wide' },
+      card('Problem',
+        row(field('Title (English)', input(p.title.en, (v) => { p.title.en = v; })), field('Bangla', input(p.title.bn, (v) => { p.title.bn = v; }, { lang: 'bn' }))),
+        row(field('Level', select(p.level, LEVEL_NAMES, (v) => { p.level = v; })), field('Difficulty', select(p.difficulty, [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], (v) => { p.difficulty = v; })),
+          field('Points', input(p.points, (v) => { p.points = Number(v); }, { type: 'number', min: '1', max: '100' })), field('Tags (comma separated)', input(p.tags, (v) => { p.tags = v; }, { placeholder: 'greedy, sorting' }))),
+        el('p', { class: 'adm-hint', text: 'Write **bold** and `code` with these marks. Keep the contest format: the first input line is T.' }),
+        bi('Statement', 'statement', 5), bi('Input', 'input'), bi('Output', 'output', 2), bi('Hint (optional, not shown in contests)', 'hint', 2)),
+      card('Test cases',
+        el('p', { class: 'adm-hint', text: 'Write each case\'s input without the T line, and separate cases with a line holding only ---. Answers: one line per case, in the same order. Or leave the answers empty and paste a correct reference solution: it runs once in the sandbox and fills every answer.' }),
+        row(field('Sample inputs (shown to students)', area(p.sampleInputs, (v) => { p.sampleInputs = v; }, 6, { class: 'mono' })), field('Sample answers', area(p.sampleAnswers, (v) => { p.sampleAnswers = v; }, 6, { class: 'mono' }))),
+        row(field('Hidden test inputs (at least 3)', area(p.testInputs, (v) => { p.testInputs = v; }, 12, { class: 'mono' })), field('Hidden answers', area(p.testAnswers, (v) => { p.testAnswers = v; }, 12, { class: 'mono' }))),
+        field('Reference language', select(ref.language, [['cpp', 'C++'], ['c', 'C'], ['python', 'Python 3'], ['java', 'Java (class Main)']], (v) => { ref.language = v; })),
+        field('Reference solution (optional: fills the answers)', area('', (v) => { ref.code = v; }, 8, { class: 'mono', placeholder: 'A correct program that reads T and prints one line per case' })))),
+    el('div', { class: 'adm-col' }, card('Publish',
+      check('Contest only: keep it out of practice until its contests end', p.contestOnly, (on) => { p.contestOnly = on; }),
+      el('p', { class: 'adm-hint', text: p.published ? 'Students can see this problem (unless it is contest only and its contest has not ended).' : 'Drafts are only visible here.' }), row(draftBtn, pubBtn),
+      !isNew ? button('Delete problem', async () => { if (!confirm('Delete this problem? Solves already earned stay on the leaderboard.')) return; await api('DELETE', `/api/admin/problems/${encodeURIComponent(id)}`); toast('Deleted.'); go('problems'); }, 'danger small') : null)))];
+}
+
+async function contestEditPage(id) {
+  const isNew = id === 'new';
+  const [list, probs] = await Promise.all([api('GET', '/api/admin/contests'), api('GET', '/api/admin/problems')]);
+  const prev = isNew ? null : list.find((c) => c.id === id);
+  if (!isNew && !prev) throw new Error('No such contest.');
+  const c = prev ? { title: { ...prev.title }, about: { ...prev.about }, start: dhakaInput(prev.start), minutes: Math.round((Date.parse(prev.end) - Date.parse(prev.start)) / 60_000), problems: [...prev.problems], penalty: prev.penalty, published: prev.published }
+    : { title: { en: 'Monthly contest', bn: 'মাসিক কনটেস্ট' }, about: { en: '', bn: '' }, start: '', minutes: 120, problems: [], penalty: 10, published: false };
+  setTitle(isNew ? 'New contest' : `Edit: ${c.title.en}`, 'Problems appear when it starts; standings rank by points, then penalty time');
+  const options = [...probs.custom.map((p) => [p.id, `${p.title.en} · yours${p.contestOnly ? ' · contest only' : ''}${p.published ? '' : ' · draft'}`, p.points]), ...probs.builtIn.filter((p) => !p.hidden).map((p) => [p.id, `${p.title} · built-in`, p.points])];
+  const picked = el('div', { class: 'adm-list' });
+  const drawPicked = () => picked.replaceChildren(...(c.problems.length ? c.problems.map((pid, i) => el('div', { class: 'adm-list-row' },
+    el('strong', { text: String.fromCharCode(65 + i) }), el('span', { text: options.find(([k]) => k === pid)?.[1] ?? pid }),
+    button('↑', () => { if (i) { [c.problems[i - 1], c.problems[i]] = [c.problems[i], c.problems[i - 1]]; drawPicked(); } }, 'icon'),
+    button('Remove', () => { c.problems.splice(i, 1); drawPicked(); }, 'small line'))) : [el('p', { class: 'adm-empty', text: 'No problems yet.' })]));
+  drawPicked();
+  let choice = options[0]?.[0] ?? '';
+  const save = async (publish) => {
+    const body = { ...c, start: fromDhakaInput(c.start), published: publish ?? c.published };
+    const out = await api('POST', isNew ? '/api/admin/contests' : `/api/admin/contests/${encodeURIComponent(id)}`, body);
+    toast(out.published ? 'Saved. The contest is listed.' : 'Saved as a draft.');
+    if (isNew) go(`contest/${out.id}`); else route();
+  };
+  const draftBtn = button('Save draft', null, 'line'); draftBtn.onclick = busy(draftBtn, () => save(false));
+  const pubBtn = button(c.published ? 'Save' : 'Publish', null, 'primary'); pubBtn.onclick = busy(pubBtn, () => save(true));
+  return [el('a', { href: '#problems', class: 'adm-back', text: '← Problems and contests' }), row(
+    el('div', { class: 'adm-col wide' },
+      card('Contest',
+        row(field('Name (English)', input(c.title.en, (v) => { c.title.en = v; })), field('Bangla', input(c.title.bn, (v) => { c.title.bn = v; }, { lang: 'bn' }))),
+        row(field('Starts (Dhaka time)', input(c.start, (v) => { c.start = v; }, { type: 'datetime-local' })), field('Length (minutes)', input(c.minutes, (v) => { c.minutes = Number(v); }, { type: 'number', min: '15' })),
+          field('Penalty per wrong try (minutes)', input(c.penalty, (v) => { c.penalty = Number(v); }, { type: 'number', min: '0', max: '60' }))),
+        row(field('About (English, optional)', area(c.about.en, (v) => { c.about.en = v; }, 3)), field('Bangla', area(c.about.bn, (v) => { c.about.bn = v; }, 3, { lang: 'bn' })))),
+      card('Problems (in contest order)', picked,
+        row(field('Add a problem', select(choice, options.map(([k, label, pts]) => [k, `${label} · ${pts} pts`]), (v) => { choice = v; })), button('Add', () => { if (choice && !c.problems.includes(choice)) { c.problems.push(choice); drawPicked(); } }, 'small')),
+        el('p', { class: 'adm-hint', text: 'Use your own "contest only" problems so nobody has seen them before; built-in problems are already public.' }))),
+    el('div', { class: 'adm-col' }, card('Publish', el('p', { class: 'adm-hint', text: c.published ? 'Listed on the Contests page.' : 'Drafts are only visible here.' }), row(draftBtn, pubBtn),
+      !isNew ? link('Open standings ↗', `/contest.html?id=${encodeURIComponent(id)}`, 'line small') : null,
+      !isNew ? button('Delete contest', async () => { if (!confirm('Delete this contest and its standings?')) return; await api('DELETE', `/api/admin/contests/${encodeURIComponent(id)}`); toast('Deleted.'); go('problems'); }, 'danger small') : null)))];
+}
+
 // ── reviews (written only by a course's own students; admins can hide the words, never the stars) ──
 async function reviewsPage() {
   setTitle('Reviews', 'What students say about each course');
@@ -935,8 +1045,8 @@ async function auditPage() {
 }
 
 // ── router ──
-const PAGES = { overview, content: contentPage, orders: ordersPage, certificates: certificatesPage, posts: postsPage, users: usersPage, ai: aiPage, pro: proPage, coupons: couponsPage, reviews: reviewsPage, ads: adsPage, site: sitePage, settings: settingsPage, audit: auditPage };
-const DETAIL = { topic: topicPage, track: trackPage, course: coursePage, post: postPage, ad: adPage };
+const PAGES = { overview, content: contentPage, orders: ordersPage, certificates: certificatesPage, posts: postsPage, users: usersPage, ai: aiPage, pro: proPage, coupons: couponsPage, reviews: reviewsPage, problems: problemsPage, ads: adsPage, site: sitePage, settings: settingsPage, audit: auditPage };
+const DETAIL = { topic: topicPage, track: trackPage, course: coursePage, post: postPage, ad: adPage, problem: problemEditPage, contest: contestEditPage };
 let seq = 0;
 async function route() {
   const [name, arg] = (location.hash.slice(1) || 'overview').split('/');

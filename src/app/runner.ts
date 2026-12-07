@@ -27,15 +27,19 @@ export interface RunResult {
 
 export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>;
 
+export interface RunOptions {
+  /** Output kept, in characters (default LIMITS.output). Grading a whole test file needs more. */
+  maxOutput?: number;
+}
 export interface RunBackend {
   name: string;
-  run(language: RunLanguage, code: string, stdin: string, signal: AbortSignal): Promise<RunResult>;
+  run(language: RunLanguage, code: string, stdin: string, signal: AbortSignal, opts?: RunOptions): Promise<RunResult>;
 }
 
 export const LIMITS = { code: 20_000, stdin: 4_000, output: 10_000 };
-const clip = (s: unknown) => {
+const clip = (s: unknown, max = LIMITS.output) => {
   const v = typeof s === 'string' ? s : '';
-  return v.length > LIMITS.output ? `${v.slice(0, LIMITS.output)}\n… (output cut at ${LIMITS.output} characters)` : v;
+  return v.length > max ? `${v.slice(0, max)}\n… (output cut at ${max} characters)` : v;
 };
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 const unb64 = (s: unknown) => (typeof s === 'string' && s ? Buffer.from(s, 'base64').toString('utf8') : '');
@@ -77,7 +81,8 @@ export function judge0Backend(opts: { url: string; key?: string; host?: string; 
 
   return {
     name: 'judge0',
-    async run(lang, code, stdin, signal) {
+    async run(lang, code, stdin, signal, ro = {}) {
+      const max = ro.maxOutput ?? LIMITS.output;
       const language_id = await languageId(lang, signal);
       const res = await opts.fetchImpl(`${base}/submissions?base64_encoded=true&wait=true`, {
         method: 'POST', headers, signal,
@@ -89,7 +94,7 @@ export function judge0Backend(opts: { url: string; key?: string; host?: string; 
       const sid = Number(r.status?.id ?? 0);
       const status: RunStatus = sid === 3 ? 'ok' : sid === 5 ? 'timeout' : sid === 6 ? 'compile_error' : sid >= 7 && sid <= 12 ? 'runtime_error' : sid === 4 ? 'ok' : 'error';
       return {
-        status, stdout: clip(unb64(r.stdout)), stderr: clip(unb64(r.stderr) || (status === 'error' ? unb64(r.message) : '')), compileOutput: clip(unb64(r.compile_output)),
+        status, stdout: clip(unb64(r.stdout), max), stderr: clip(unb64(r.stderr) || (status === 'error' ? unb64(r.message) : '')), compileOutput: clip(unb64(r.compile_output)),
         exitCode: typeof r.exit_code === 'number' ? r.exit_code : null,
         timeMs: r.time ? Math.round(Number(r.time) * 1000) : null, memoryKb: typeof r.memory === 'number' ? r.memory : null,
       };
@@ -108,7 +113,8 @@ export function pistonBackend(opts: { url: string; key?: string; fetchImpl: Fetc
   let runtimes: { language: string; version: string; aliases?: string[] }[] | null = null;
   return {
     name: 'piston',
-    async run(lang, code, stdin, signal) {
+    async run(lang, code, stdin, signal, ro = {}) {
+      const max = ro.maxOutput ?? LIMITS.output;
       if (!runtimes) {
         const res = await opts.fetchImpl(`${base}/runtimes`, { method: 'GET', headers, signal });
         if (!res.ok) throw new Error(`runtimes ${res.status}`);
@@ -129,7 +135,7 @@ export function pistonBackend(opts: { url: string; key?: string; fetchImpl: Fetc
       }
       const killed = run.signal === 'SIGKILL';
       const status: RunStatus = killed ? 'timeout' : run.code === 0 ? 'ok' : 'runtime_error';
-      return { status, stdout: clip(run.stdout), stderr: clip(run.stderr), compileOutput: clip(compile?.stderr ?? ''), exitCode: typeof run.code === 'number' ? run.code : null, timeMs: null, memoryKb: null };
+      return { status, stdout: clip(run.stdout, max), stderr: clip(run.stderr), compileOutput: clip(compile?.stderr ?? ''), exitCode: typeof run.code === 'number' ? run.code : null, timeMs: null, memoryKb: null };
     },
   };
 }

@@ -24,7 +24,7 @@ test('top bar: Learn and Career groups for everyone, My learning only for signed
   assert.deepEqual(ids({ signedIn: true }), [...all, 'dashboard'], 'before the config arrives');
   const en = menu({ signedIn: true, authMode: 'hybrid' });
   assert.deepEqual(en.map((l) => l.label), ['Learn', 'Career', 'My learning']);
-  assert.deepEqual(en[0]!.items!.map((x) => [x.label, x.href]), [['Tutorials', '/learn.html'], ['Video courses', '/courses.html'], ['Blog', '/blog.html']]);
+  assert.deepEqual(en[0]!.items!.map((x) => [x.label, x.href]), [['Tutorials', '/learn.html'], ['Video courses', '/courses.html'], ['Coding problems', '/problems.html'], ['Blog', '/blog.html']]);
   assert.deepEqual(en[1]!.items!.map((x) => [x.label, x.href]), [['Project Lab', '/project-lab.html'], ['Virtual Office', '/virtual-office.html'], ['Interview prep', '/interview.html'], ['Verify a certificate', '/certificate.html']]);
   assert.ok(en.flatMap((e) => e.items ?? []).every((x) => x.desc.length > 10), 'every menu link has a one-line description');
   assert.ok(!en.some((e) => e.id === 'home'), 'no Home link: the logo goes home');

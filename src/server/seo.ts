@@ -9,7 +9,9 @@ import type { SearchService } from '../app/search.ts';
 import { allCourses, getCourse } from '../content/courses.ts';
 import { getVideo } from '../content/videos.ts';
 
-export interface SeoDeps { tutorials: TutorialService; admin?: AdminService; search: SearchService }
+/** Practice problems a page can be titled after (see src/app/judge.ts). */
+export interface SeoProblems { publicProblems(): { id: string; title: string; statement: string; level: string }[] }
+export interface SeoDeps { tutorials: TutorialService; admin?: AdminService; search: SearchService; problems?: SeoProblems }
 
 const SITE = 'Loop & Logic';
 const DEFAULT_DESC = 'Free C, Data Structures, Algorithms, Java, Python, DBMS, Compiler Design and Machine Learning tutorials in Bangla and English, with interactive labs, quizzes and video courses for university students in Bangladesh.';
@@ -33,6 +35,9 @@ const STATIC: Record<string, { title: string; description: string }> = {
   '/interview.html': { title: `ML interview and exam practice · ${SITE}`, description: '150 machine learning interview and exam questions in English and Bangla: instant-feedback practice by topic, a timed mock exam and model answers for explain-it questions.' },
   '/certificate.html': { title: `Check a certificate · ${SITE}`, description: 'Check that a Loop & Logic certificate of completion is real by typing its code.' },
   '/terms.html': { title: `Terms of use · ${SITE}`, description: 'The terms for using Loop & Logic.' },
+  '/problems.html': { title: `Coding problems with an online judge · ${SITE}`, description: 'Contest-style programming problems in English and Bangla, from first programs to dynamic programming and graphs. Submit in C, C++, Java or Python and get graded on hidden tests in seconds.' },
+  '/leaderboard.html': { title: `Leaderboard · ${SITE}`, description: 'Who solved the most Loop & Logic coding problems this month and of all time.' },
+  '/contest.html': { title: `Programming contests · ${SITE}`, description: 'Timed Loop & Logic programming contests with live standings, including the monthly contest for school and university students.' },
 };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -62,6 +67,7 @@ export function sitemapXml(base: string, d: SeoDeps) {
     add(`/course.html?id=${encodeURIComponent(c.id)}`, '0.7');
     for (const v of d.search.watchableVideos(c)) add(`/watch.html?course=${encodeURIComponent(c.id)}&v=${encodeURIComponent(v)}`, '0.5');
   }
+  for (const p of d.problems?.publicProblems() ?? []) add(`/problem.html?id=${encodeURIComponent(p.id)}`, '0.6');
   if (d.admin) for (const p of d.admin.publicPosts('en').posts) add(`/post.html?slug=${encodeURIComponent(p.slug)}`, '0.6', String(p.publishedAt ?? '').slice(0, 10) || undefined);
   const seen = new Set<string>();
   const body = urls.filter((u) => !seen.has(u.loc) && seen.add(u.loc)).map((u) => `  <url><loc>${esc(u.loc)}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}<priority>${u.priority}</priority></url>`).join('\n');
@@ -101,6 +107,14 @@ export function pageMeta(pathname: string, query: URLSearchParams, base: string,
         }
       } else meta.noindex = true;
     }
+  } else if (path === '/problem.html') {
+    const p = d.problems?.publicProblems().find((x) => x.id === query.get('id'));
+    if (p && !query.get('contest')) {
+      meta.canonical = `${base}/problem.html?id=${encodeURIComponent(p.id)}`;
+      meta.title = `${p.title} · Coding problem · ${SITE}`;
+      meta.description = short(`${p.statement.replace(/[*`]/g, '')} Solve it in C, C++, Java or Python and get graded on hidden tests.`);
+      meta.ld.push({ '@context': 'https://schema.org', '@type': 'LearningResource', name: p.title, description: meta.description, url: meta.canonical, inLanguage: ['en', 'bn'], learningResourceType: 'Exercise', provider: org, isAccessibleForFree: true });
+    } else meta.noindex = true;
   } else if (path === '/course.html') {
     const c = getCourse(query.get('id') ?? '');
     if (c) {

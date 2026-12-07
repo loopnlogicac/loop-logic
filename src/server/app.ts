@@ -38,6 +38,8 @@ import type { ClassService, Staff } from '../app/classes.ts';
 import type { OrderService } from '../app/orders.ts';
 import type { ReviewService } from '../app/reviews.ts';
 import type { ReferralService } from '../app/referrals.ts';
+import type { JudgeService } from '../app/judge.ts';
+import type { ContestService } from '../app/contests.ts';
 import type { ReportService } from '../app/reports.ts';
 import { StaleStateError, type Store } from '../store/store.ts';
 import { AuthError, clearAnonCookie, type Authenticator } from './auth.ts';
@@ -88,6 +90,9 @@ export interface AppDeps {
   reviews?: ReviewService;
   /** Invite codes: a friend's discount, and a gift code for the student who invited them. */
   referrals?: ReferralService;
+  /** Practice problems graded by hidden tests, the leaderboard, and contests. */
+  judge?: JudgeService;
+  contests?: ContestService;
   reports?: ReportService;
   runner?: RunnerService;
   search?: SearchService;
@@ -196,6 +201,8 @@ const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/coupons\/check$/, 20, 10 * 60_000],
   [/^\/api\/buy\//, 20, 10 * 60_000],
   [/^\/api\/courses\/[^/]+\/reviews/, 12, 10 * 60_000],
+  [/^\/api\/problems\/[^/]+\/(run|submit)$/, 40, 10 * 60_000],
+  [/^\/api\/judge\/handle$/, 10, 10 * 60_000],
   [/^\/api\/classes\/join$/, 20, 10 * 60_000],
   [/^\/api\/waitlist/, 10, 10 * 60_000],
   [/^\/api\/(ask|selection-help)$|\/simpler$/, 60, 10 * 60_000],
@@ -304,6 +311,15 @@ export function buildRoutes(d: AppDeps): Route[] {
     if (!d.referrals) throw new AppError('unavailable', 503, 'Invite codes are not available on this server.');
     return d.referrals;
   };
+  const judge = () => {
+    if (!d.judge) throw new AppError('unavailable', 503, 'Practice problems are not available on this server.');
+    return d.judge;
+  };
+  const contests = () => {
+    if (!d.contests) throw new AppError('unavailable', 503, 'Contests are not available on this server.');
+    return d.contests;
+  };
+  const isIn = (ctx: Ctx) => Boolean(ctx.signedIn) || d.auth.mode === 'supabase';
   /** Seats left (Premium courses with a batch limit) and the students' rating, added to course cards. */
   const withStats = async <T extends { id: string; access: string }>(courses: T[]) => {
     const [seats, ratings] = await Promise.all([
@@ -623,6 +639,27 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('GET', '/api/admin/referrals', async () => ({ settings: adm().referralSettings(), stats: await refs().stats() }), 'admin'),
     route('POST', '/api/admin/referrals', ({ body, email }) => adm().saveReferralSettings(email!, body), 'admin'),
     route('GET', '/api/admin/reviews', () => rev().adminList(), 'admin'),
+    // practice problems, leaderboard and contests
+    route('GET', '/api/problems', async (ctx) => ({ ...(await judge().list(ctx.learnerId, isIn(ctx), lang(ctx.query.get('lang')))), contest: d.contests ? await d.contests.next(lang(ctx.query.get('lang'))) : null })),
+    route('GET', '/api/problems/:id', (ctx) => judge().problem(ctx.params.id!, ctx.learnerId, isIn(ctx), lang(ctx.query.get('lang')), ctx.query.get('contest'))),
+    route('POST', '/api/problems/:id/run', (ctx) => judge().run(ctx.params.id!, ctx.learnerId, isIn(ctx), ctx.body ?? {}, typeof ctx.body?.contest === 'string' ? ctx.body.contest : null)),
+    route('POST', '/api/problems/:id/submit', (ctx) => judge().submit(ctx.params.id!, ctx.learnerId, isIn(ctx), ctx.body ?? {})),
+    route('GET', '/api/my-submissions', (ctx) => judge().mySubmissions(ctx.learnerId, isIn(ctx))),
+    route('GET', '/api/my-submissions/:id', (ctx) => judge().submissionCode(ctx.learnerId, ctx.params.id!)),
+    route('POST', '/api/judge/handle', (ctx) => judge().setHandle(ctx.learnerId, isIn(ctx), ctx.body ?? {})),
+    route('GET', '/api/leaderboard', (ctx) => judge().leaderboard(ctx.learnerId, { period: ctx.query.get('period'), level: ctx.query.get('level') })),
+    route('GET', '/api/contests', (ctx) => contests().list(lang(ctx.query.get('lang')))),
+    route('GET', '/api/contests/:id', (ctx) => contests().view(ctx.params.id!, ctx.learnerId, lang(ctx.query.get('lang')))),
+    route('GET', '/api/admin/problems', () => judge().adminProblems(), 'admin'),
+    route('POST', '/api/admin/problems', ({ body, email }) => judge().saveProblem(email!, body ?? {}), 'admin', 1024 * 1024),
+    route('POST', '/api/admin/problems/:id', ({ params, body, email }) => judge().saveProblem(email!, body ?? {}, params.id!), 'admin', 1024 * 1024),
+    route('DELETE', '/api/admin/problems/:id', ({ params, email }) => judge().deleteProblem(email!, params.id!), 'admin'),
+    route('POST', '/api/admin/problems/:id/visibility', ({ params, body, email }) => judge().setBuiltInHidden(email!, params.id!, body.hidden === true), 'admin'),
+    route('POST', '/api/admin/handles/clear', ({ body, email }) => judge().clearHandle(email!, body.handle), 'admin'),
+    route('GET', '/api/admin/contests', () => contests().adminList(), 'admin'),
+    route('POST', '/api/admin/contests', ({ body, email }) => contests().save(email!, body ?? {}), 'admin'),
+    route('POST', '/api/admin/contests/:id', ({ params, body, email }) => contests().save(email!, body ?? {}, params.id!), 'admin'),
+    route('DELETE', '/api/admin/contests/:id', ({ params, email }) => contests().remove(email!, params.id!), 'admin'),
     route('POST', '/api/admin/reviews/:course/:learner/hide', ({ params, body, email }) => rev().setHidden(email!, params.course!, params.learner!, body.hidden !== false, (a, act, t, det) => adm().logAudit(a, act, t, det)), 'admin'),
     route('POST', '/api/admin/payments', ({ body, email }) => adm().savePaymentSettings(email!, body), 'admin'),
 
@@ -718,7 +755,7 @@ export function createApp(d: AppDeps) {
     const versioned = /^\/v\/[a-z0-9]+(\/.+)$/.exec(pathname);
     if (versioned) pathname = versioned[1]!;
     const base = siteBase(req.headers, d.config.siteUrl);
-    const seo = { tutorials: d.tutorials, admin: d.admin, search: d.search! };
+    const seo = { tutorials: d.tutorials, admin: d.admin, search: d.search!, problems: d.judge };
     if (pathname === '/robots.txt' || pathname === '/sitemap.xml') {
       const text = pathname === '/robots.txt' ? robotsTxt(base) : sitemapXml(base, seo);
       res.writeHead(200, { 'content-type': pathname === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
