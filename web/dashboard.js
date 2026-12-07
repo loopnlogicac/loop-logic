@@ -4,12 +4,13 @@ import { masteryStrings, masteryDashboard } from './mastery.js';
 import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser, showSignIn, toast, signInGate } from './common.js';
 import { savedStrings, savedList } from './saved.js';
 import { moneyText, fmtDay } from './premium-ui.js';
+import { dashboardHome } from './dashboard-home.js';
 
 const T = {
   en: {
     ...savedStrings.en,
     tagline: 'Learn with purpose', foot: 'Loop & Logic · answers come only from reviewed notes and approved websites',
-    hello: 'Your learning', helloSub: 'Pick up where you left off. Everything here comes from what you did on Loop & Logic.',
+    hi: (n) => `Hi ${n}, welcome back`, hello: 'Your learning', helloSub: 'Pick up where you left off. Everything here comes from what you did on Loop & Logic.',
     welcome: 'Welcome to Loop & Logic', welcomeSub: 'Start with a five-minute lesson. Select any line you don’t understand — you’ll get a short answer with its source.',
     tryMl: 'Machine-learning lesson', tryBiz: 'Accounting lesson', browse: 'Browse all courses',
     continue: 'Continue reading', contWatch: 'Continue watching', watchedN: (a, b) => `${a} of ${b} videos watched`, play: 'Play next', read: (p) => `${p}% read`, resume: 'Continue', last: 'last read',
@@ -27,7 +28,7 @@ const T = {
   bn: {
     ...savedStrings.bn,
     tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে',
-    hello: 'তোমার শেখা', helloSub: 'যেখানে থেমেছিলে সেখান থেকে শুরু করো। এখানের সবকিছু লুপ অ্যান্ড লজিকে তোমার কাজ থেকে।',
+    hi: (n) => `${n}, আবার স্বাগতম`, hello: 'তোমার শেখা', helloSub: 'যেখানে থেমেছিলে সেখান থেকে শুরু করো। এখানের সবকিছু লুপ অ্যান্ড লজিকে তোমার কাজ থেকে।',
     welcome: 'লুপ অ্যান্ড লজিকে স্বাগতম', welcomeSub: 'পাঁচ মিনিটের একটা পাঠ দিয়ে শুরু করো। যে লাইন বোঝোনি তা সিলেক্ট করো — উৎসসহ ছোট উত্তর পাবে।',
     tryMl: 'মেশিন লার্নিং পাঠ', tryBiz: 'অ্যাকাউন্টিং পাঠ', browse: 'সব কোর্স দেখো',
     continue: 'পড়া চালিয়ে যাও', contWatch: 'দেখা চালিয়ে যাও', watchedN: (a, b) => `${b}টির মধ্যে ${a}টি ভিডিও দেখা হয়েছে`, play: 'পরেরটি চালাও', read: (p) => `${p}% পড়া হয়েছে`, resume: 'চালিয়ে যাও', last: 'শেষ পড়া',
@@ -60,33 +61,11 @@ function render(d) {
   const L = t();
   applyI18n(L);
   document.title = `${L.hello} · Loop & Logic`;
-  const nodes = [el('div', { class: 'page-head' }, el('h1', { text: L.hello }), el('p', { text: L.helloSub })), purchasesBox(), inviteBox(), classesBox(), savedList(L)];
+  const name = currentUser()?.name?.split(/\s+/)[0];
+  const nodes = [el('div', { class: 'page-head' }, el('h1', { text: name ? `${L.hi(name)}` : L.hello }), el('p', { text: L.helloSub })), dashboardHome(), purchasesBox(), inviteBox(), classesBox(), savedList(L)];
 
   if (d.isNew) nodes.push(welcome(L));
   nodes.push(masteryDashboard(L));
-
-  if (d.continueReading) {
-    const c = d.continueReading;
-    nodes.push(el('section', { class: 'continue', 'aria-label': L.continue },
-      el('div', {},
-        el('p', { class: 'kicker', style: 'color:#d9e8a6', text: [L.continue, c.courseTitle].filter(Boolean).join(' · ') }),
-        el('h2', { text: c.title }),
-        el('p', { text: `${L.read(num(c.percent))}${c.lastAt ? ` · ${L.last} ${ago(c.lastAt)}` : ''}` }),
-        el('div', { class: 'progress' }, el('i', { style: `width:${c.percent}%` }))),
-      el('a', { class: 'btn primary', href: `/lesson.html?id=${encodeURIComponent(c.lessonId)}`, text: L.resume })));
-  }
-
-  if (d.continueWatching) {
-    const w = d.continueWatching;
-    const pct = Math.round((w.watched / w.total) * 100);
-    nodes.push(el('section', { class: 'continue', 'aria-label': L.contWatch },
-      el('div', {},
-        el('p', { class: 'kicker', style: 'color:#d9e8a6', text: `${L.contWatch} · ${w.courseTitle}` }),
-        el('h2', { text: w.title }),
-        el('p', { text: `${L.watchedN(num(w.watched), num(w.total))} · ${w.duration}` }),
-        el('div', { class: 'progress' }, el('i', { style: `width:${pct}%` }))),
-      el('a', { class: 'btn primary', href: `/watch.html?course=${encodeURIComponent(w.courseId)}&v=${encodeURIComponent(w.videoId)}`, text: `▶ ${L.play}` })));
-  }
 
   if (!d.isNew) {
     nodes.push(el('div', { class: 'stat-row' },
@@ -153,7 +132,7 @@ function render(d) {
   nodes.push(el('div', { class: 'dash-grid' },
     el('div', { style: 'display:grid;gap:20px' }, lessons, practice),
     el('div', { style: 'display:grid;gap:20px' }, focus, receipts)));
-  nodes.splice(1, 0, studyPlan(L));
+  nodes.splice(2, 0, studyPlan(L)); // below the dashboard top
   main.replaceChildren(...nodes);
 }
 

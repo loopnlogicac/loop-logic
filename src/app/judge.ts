@@ -375,6 +375,30 @@ export class JudgeService {
     return { period, level, month, rows: ranked.slice(0, 100), me: ranked.find((r) => r.me) ?? null, total: ranked.length, you: this.meSummary(learnerId) };
   }
 
+  /**
+   * For the student dashboard: points, problems solved, rank this month (only with a public name), the last
+   * submission, and a next problem to try: the first unsolved one at the highest level they have reached.
+   */
+  async forHome(learnerId: string, lang: Lang) {
+    await this.init();
+    const me = this.meSummary(learnerId);
+    const board = me.handle && !me.hidden ? await this.leaderboard(learnerId, { period: 'month' }) : null;
+    const list = this.all().filter((p) => this.inPractice(p));
+    const solved = new Set([...this.solves.values()].filter((x) => x.learnerId === learnerId).map((x) => x.problemId));
+    const order: ProblemLevel[] = ['cc2', 'cc3', 'cc4', 'open'];
+    const reached = Math.max(0, ...list.filter((p) => solved.has(p.id)).map((p) => order.indexOf(p.level)));
+    const last = (await this.history(learnerId))[0] ?? null;
+    // The problem they were last stuck on already has its own "continue" card, so suggest a different one.
+    const unsolved = [...order.slice(reached), ...order.slice(0, reached)].flatMap((lv) => list.filter((p) => p.level === lv && !solved.has(p.id)));
+    const next = unsolved.find((p) => p.id !== last?.problemId) ?? unsolved[0] ?? null;
+    const lastP = last ? this.find(last.problemId) : null;
+    return {
+      ...me, total: list.length, rank: board?.me?.rank ?? null, ranked: board?.total ?? null,
+      next: next ? { id: next.id, title: pick(next.title, lang), level: next.level, points: next.points, difficulty: next.difficulty } : null,
+      last: last && lastP ? { problemId: last.problemId, title: pick(lastP.title, lang), verdict: last.verdict, at: last.at, solved: solved.has(last.problemId), contestId: last.contestId } : null,
+    };
+  }
+
   // ── admin ──
   private fromDoc(d: DocRow): Problem {
     const x = d.data;
