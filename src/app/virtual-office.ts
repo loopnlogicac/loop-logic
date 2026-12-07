@@ -284,6 +284,9 @@ export class VirtualOfficeService {
   private compose(p: Person, text: string, salt: number): { text: string; unlocks: string[] } | null {
     if (THANKS.test(text)) return null;
     if (SMALL_TALK.test(text)) return p.ignoresSmallTalk || !p.greeting ? null : { text: p.greeting, unlocks: [] };
+    // Some facts answer a statement too, e.g. a developer replying to a bug report that asks nothing.
+    const said = p.knows.filter((f) => f.statement && f.match.some((r) => r.test(text))).slice(0, 1);
+    if (said.length && !ASKS.test(text)) return { text: said[0]!.reply, unlocks: [said[0]!.id] };
     // A status update gets an acknowledgement (or nothing), not the answers to questions it didn't ask.
     if (!ASKS.test(text)) return p.ack?.length ? { text: p.ack[salt % p.ack.length]!, unlocks: [] } : null;
     const facts = p.knows.filter((f) => f.match.some((r) => r.test(text))).slice(0, 2);

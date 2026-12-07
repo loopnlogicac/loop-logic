@@ -13,11 +13,15 @@
 
 import { dataScience } from './virtual-office-data.ts';
 import { machineLearning } from './virtual-office-ml.ts';
+import { softwareQa } from './virtual-office-qa.ts';
 
 export type Status = 'meeting' | 'lunch' | 'leave' | 'away' | 'focus';
 export interface Block { from: string; to: string; status: Status; label: string }
-/** Something a person can tell the intern. `match` is tried against the intern's message. */
-export interface Fact { id: string; match: RegExp[]; reply: string }
+/**
+ * Something a person can tell the intern. `match` is tried against the intern's message.
+ * `statement`: also answers a message that isn't a question (a developer replying to a bug report).
+ */
+export interface Fact { id: string; match: RegExp[]; reply: string; statement?: boolean }
 export interface Person {
   id: string;
   name: string;
@@ -676,11 +680,10 @@ def round_up(dt, step=5):
   },
 };
 
-export const SCENARIOS: Scenario[] = [nodiCourier, dataScience, machineLearning];
+export const SCENARIOS: Scenario[] = [nodiCourier, softwareQa, dataScience, machineLearning];
 export const getScenario = (id: string) => SCENARIOS.find((s) => s.id === id);
 
 /** Departments on the lobby that don't have a scenario yet. */
 export const COMING_SOON = [
-  { department: 'Software QA', title: 'Release testing for Nodi Shop checkout', summary: 'Test a coupon checkout before Thursday’s release: write a test plan, file bug reports, and push back when a developer says “works on my machine”.' },
   { department: 'DevOps', title: 'Get nodi-courier to staging', summary: 'Write the Dockerfile and CI workflow for an existing service while the only person with server access is on leave.' },
 ];
