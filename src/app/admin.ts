@@ -865,7 +865,7 @@ export class AdminService {
     const a = this.announcementAdmin() as Json;
     return {
       announcement: a?.on ? { text: (lang === 'bn' && a.text.bn) || a.text.en, linkText: (lang === 'bn' && a.linkText?.bn) || a.linkText?.en || null, href: a.href, everyPage: a.everyPage, version: a.version } : null,
-      hubTabs: hubTabList(this.settings().hubTabs)?.length ? hubTabList(this.settings().hubTabs)! : ['tutorials', 'courses', 'labs', 'premium'],
+      hubTabs: hubTabList(this.settings().hubTabs)?.length ? hubTabList(this.settings().hubTabs)! : ['tutorials', 'courses', 'labs'], // Premium has its own strip on the home page; an admin can add the tab back
     };
   }
   async saveHubTabs(actor: string, tabs: unknown) {
