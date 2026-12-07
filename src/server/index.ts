@@ -27,6 +27,7 @@ import { LiveSearch } from '../library/live.ts';
 import { anonymousAuth, hybridAuth, supabaseAuth } from './auth.ts';
 import { createApp } from './app.ts';
 import { AdminService } from '../app/admin.ts';
+import { YoutubeSync } from '../app/youtube-sync.ts';
 import { NoticeService } from '../app/notices.ts';
 import { ClassService } from '../app/classes.ts';
 import { QuestionBankService } from '../app/question-bank.ts';
@@ -101,6 +102,9 @@ const runBackend = !runnerUrl ? null
 const runner = new RunnerService(runBackend, tutorials, { dailyLimit: Number(env.RUNNER_DAILY_LIMIT ?? (rapidKey ? 45 : 2000)), perHour: Number(env.RUNNER_PER_HOUR ?? 30), perDay: Number(env.RUNNER_PER_DAY ?? 80) });
 const search = new SearchService(tutorials, admin);
 await admin.init().catch((e) => console.warn(`admin: could not load admin content: ${(e as Error).message}`));
+// Subscribers, video and playlist counts, and the built-in course playlists, kept live from YouTube.
+const youtube = new YoutubeSync(store, { youtubeKey: env.YOUTUBE_API_KEY || null, notify: (text) => alerts.send(text) });
+await youtube.init().catch((e) => console.warn(`youtube sync: ${(e as Error).message}`));
 
 const server = createApp({
   learning,
@@ -115,6 +119,7 @@ const server = createApp({
   tutorials,
   mastery: new MasteryService(store, tutorials),
   admin,
+  youtube,
   classes,
   questionBank: new QuestionBankService(store, tutorials),
   // PROJECT_REVIEWS_DAILY: AI reviews of uploaded projects per learner per day (default 6); checks-only reviews are unlimited.
@@ -165,7 +170,7 @@ server.listen(port, host, () => {
   console.log(`  tutorials:   ${tutorials.list('en').totals.topics} topics, ${tutorials.list('en').totals.labs} labs`);
   console.log(`  live search: ${live.enabled ? 'on (approved sites only)' : 'off'}`);
   console.log(`  instructor:  ${env.INSTRUCTOR_KEY ? 'key required' : 'open (set INSTRUCTOR_KEY before sharing)'}`);
-  console.log(`  admin:       ${(env.ADMIN_EMAILS ?? '').split(',').filter((e) => e.trim()).length} email(s) in ADMIN_EMAILS; YouTube import ${env.YOUTUBE_API_KEY ? 'on' : 'off (set YOUTUBE_API_KEY)'}`);
+  console.log(`  admin:       ${(env.ADMIN_EMAILS ?? '').split(',').filter((e) => e.trim()).length} email(s) in ADMIN_EMAILS; YouTube import and live numbers ${env.YOUTUBE_API_KEY ? 'on' : 'off (set YOUTUBE_API_KEY)'}`);
   console.log(`  alerts:      ${alerts.enabled ? [alerts.channels.telegram ? 'Telegram' : null, alerts.channels.webhook ? 'webhook' : null].filter(Boolean).join(' + ') : 'off (set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, or ALERT_WEBHOOK_URL)'}`);
   if (alerts.enabled) void alerts.send(`✅ Server started (${store.kind} data, ${auth.mode} sign-in).`);
   // Build the AI Teacher's search index now, so the first question doesn't wait for it.

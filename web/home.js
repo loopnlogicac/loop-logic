@@ -10,7 +10,7 @@ import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl } from './premium-u
 const T = {
   en: {
     tagline: 'Learn with purpose',
-    follow: 'learners follow Loop & Logic on YouTube', vh: (n, h) => `${n} videos · ${h} h`,
+    follow: (v, p) => `subscribers · ${v} videos · ${p} playlists on YouTube`, vh: (n, h) => `${n} videos · ${h} h`,
     h1: 'One place to learn CSE, one clear step at a time.',
     lead: 'Written tutorials, free Bangla video courses, interactive labs and an AI teacher that answers from checked sources, all in one place.',
     start: 'Start learning for free', explorePro: 'See Premium courses',
@@ -45,7 +45,7 @@ const T = {
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা',
-    follow: 'শিক্ষার্থী ইউটিউবে Loop & Logic ফলো করে', vh: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা`,
+    follow: (v, p) => `সাবস্ক্রাইবার · ইউটিউবে ${v}টি ভিডিও · ${p}টি প্লেলিস্ট`, vh: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা`,
     h1: 'CSE শেখার এক জায়গা, এক একটি পরিষ্কার ধাপে।',
     lead: 'লিখিত টিউটোরিয়াল, ফ্রি বাংলা ভিডিও কোর্স, ইন্টারঅ্যাকটিভ ল্যাব আর যাচাই করা উৎস থেকে উত্তর দেওয়া এআই শিক্ষক, সব এক জায়গায়।',
     start: 'ফ্রিতে শেখা শুরু করো', explorePro: 'প্রিমিয়াম কোর্স দেখো',
@@ -98,7 +98,7 @@ function hero(L) {
   const stat = (v, label) => el('div', { class: 'hh-stat' }, el('strong', { text: num(v) }), el('span', { text: label }));
   return el('section', { class: 'hh wrap', 'aria-labelledby': 'hh-title' },
     el('div', { class: 'hh-text' },
-      subs ? el('a', { class: 'hh-follow', href: catalog.channel.url, target: '_blank', rel: 'noopener' }, el('strong', { text: `${num(subs)}+` }), ` ${L.follow}`) : null,
+      subs ? el('a', { class: 'hh-follow', href: catalog.channel.url, target: '_blank', rel: 'noopener' }, el('strong', { text: `${num(subs)}+` }), ` ${L.follow(num(catalog.channel.videos), num(catalog.channel.playlists))}`) : null,
       el('h1', { id: 'hh-title', text: L.h1 }),
       el('p', { class: 'hh-lead', text: L.lead }),
       el('div', { class: 'hh-cta' },

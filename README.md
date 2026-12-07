@@ -124,7 +124,7 @@ Copy `.env.example` to `.env`. Never commit it or paste keys in chat.
 | `TRUSTED_PROXY_HOPS` · `TRUST_CLOUDFLARE` | How the real visitor IP is found for rate limits (Render: 1 hop, set automatically; Cloudflare only if all traffic goes through it) | Socket address |
 | `PROJECT_REVIEWS_DAILY` | AI reviews of uploaded Project Lab work per learner per day (default 6) | — |
 | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` · `ALERT_WEBHOOK_URL` | Alerts: server errors, new payments, AI allowance at 80%/100%, restarts, a daily summary at 9 pm | No alerts |
-| `YOUTUBE_API_KEY` | Admins add courses from a playlist link | Manual video entry |
+| `YOUTUBE_API_KEY` | Admins add courses from a playlist link; subscribers, channel videos and playlists stay live (every 3 hours), and the built-in course playlists re-sync daily, so new YouTube videos join their course (Admin → Content → Video courses shows the sync and a Sync now button) | Manual video entry; the numbers and playlists stay as the snapshot in the code |
 
 ### Supabase setup (once)
 

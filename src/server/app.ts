@@ -28,6 +28,7 @@ import type { LabService } from '../app/labs.ts';
 import type { TutorialService } from '../app/tutorials.ts';
 import type { MasteryService } from '../app/mastery.ts';
 import type { AdminService } from '../app/admin.ts';
+import type { YoutubeSync } from '../app/youtube-sync.ts';
 import type { QuestionBankService } from '../app/question-bank.ts';
 import type { ProjectLabService, ProjectLabAccess } from '../app/project-lab.ts';
 import { SUBMIT_MAX_BODY } from '../app/uploads.ts';
@@ -69,6 +70,8 @@ export interface AppDeps {
   tutorials: TutorialService;
   mastery?: MasteryService;
   admin?: AdminService;
+  /** Live YouTube numbers and course playlists (optional; the snapshot is used without it). */
+  youtube?: YoutubeSync;
   classes?: ClassService;
   questionBank?: QuestionBankService;
   projectLab?: ProjectLabService;
@@ -562,6 +565,8 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('POST', '/api/admin/roles', ({ body, email }) => adm().setRole(email!, body.email, body.role), 'admin'),
     route('GET', '/api/admin/waitlist', async () => ({ waitlist: await adm().waitlist(), count: await d.store!.waitlistCount() }), 'admin'),
     route('POST', '/api/admin/waitlist/export', async ({ email }) => ({ csv: await adm().waitlistCsv(email!) }), 'admin'),
+    route('GET', '/api/admin/youtube', () => d.youtube?.status() ?? { enabled: false }, 'admin'),
+    route('POST', '/api/admin/youtube/sync', async () => (d.youtube ? d.youtube.syncNow() : { enabled: false }), 'admin'),
     route('GET', '/api/admin/ai', async () => ({ ...(await adm().ai()), budget: await reading.aiBudget.today(), chat: reading.chatStats() }), 'admin'),
     route('GET', '/api/admin/audit', () => adm().auditLog(), 'admin'),
 

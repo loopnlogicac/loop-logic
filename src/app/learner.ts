@@ -15,7 +15,7 @@ import { getLab } from '../content/labs.ts';
 import { labProgress } from './labs.ts';
 import { WatchService, courseVideoOrder } from './watch.ts';
 import { getVideo } from '../content/videos.ts';
-import { CHANNEL, allCourses, SUBJECTS, getCourse, courseForLesson, coursePlaylistUrl, type Course } from '../content/courses.ts';
+import { channelInfo, allCourses, SUBJECTS, getCourse, courseForLesson, coursePlaylistUrl, type Course } from '../content/courses.ts';
 
 const DIAGNOSIS_NAMES: Record<string, Bi> = {
   ai_over_reliance: { en: 'Followed the AI without checking', bn: 'যাচাই না করে এআই-এর কথা মেনেছ' },
@@ -84,7 +84,7 @@ export class LearnerService {
   catalog(lang: Lang) {
     const courses = allCourses().map((c) => this.courseCard(c, lang));
     return {
-      channel: CHANNEL,
+      channel: channelInfo(),
       totals: WatchService.totals(),
       subjects: Object.entries(SUBJECTS).map(([id, name]) => ({ id, name: name[lang], count: courses.filter((c) => c.subject === id).length })).filter((s) => s.count > 0),
       courses,
