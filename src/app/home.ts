@@ -64,7 +64,7 @@ export class HomeService {
       this.d.classes && signedIn ? this.assignments(learnerId) : Promise.resolve([]),
     ]);
     const card = await this.continueCard(learnerId, events, premium, tutorials, coding, lang);
-    return { continue: card, premium, tutorials, coding, contest, assignments, now: this.now().toISOString() };
+    return { continue: card, premium, videoCourses: await this.videoCourses(learnerId, events, lang), tutorials, coding, contest, assignments, now: this.now().toISOString() };
   }
 
   // ── Premium courses ──
@@ -86,6 +86,19 @@ export class HomeService {
         batchStart: facts.batchStart, batchDays: facts.batchDays, instructor: facts.instructor,
       };
     }).sort((a, b) => String(b.lastAt ?? '').localeCompare(String(a.lastAt ?? '')));
+  }
+
+  // ── free video courses the student has started, most recent first ──
+  private async videoCourses(learnerId: string, events: ReadingEventRow[], lang: Lang) {
+    const ids = [...new Set(events.filter((e) => e.type === 'video' && e.lessonId?.startsWith('course:')).map((e) => e.lessonId!.slice('course:'.length)))]
+      .filter((id) => getCourse(id) && getCourse(id)!.access !== 'paid');
+    if (!ids.length) return [];
+    const progress = await this.d.watch.progressAll(learnerId, ids, events);
+    return ids.map((id) => {
+      const c = getCourse(id)!;
+      const p = progress[id]!;
+      return { id, title: c.title[lang] || c.title.en, code: c.code ?? null, subject: c.subject, tint: c.tint ?? null, total: p.total, watched: p.watched, percent: p.percent, nextUp: p.nextUp, lastAt: p.lastAt };
+    }).filter((c) => c.total).sort((a, b) => String(b.lastAt ?? '').localeCompare(String(a.lastAt ?? ''))).slice(0, 12);
   }
 
   // ── tutorials: topics read (opened) of the topics written so far, and what comes next ──

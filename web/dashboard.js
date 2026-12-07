@@ -4,7 +4,8 @@ import { masteryStrings, masteryDashboard } from './mastery.js';
 import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser, showSignIn, toast, signInGate } from './common.js';
 import { savedStrings, savedList } from './saved.js';
 import { moneyText, fmtDay } from './premium-ui.js';
-import { dashboardHome } from './dashboard-home.js';
+import { HOME_T, loadHome, continueCard, premiumSection, tutorialsCard, codingCard, assignmentsCard, videoCoursesSection, startHere } from './dashboard-home.js';
+import { handleBox } from './judge-ui.js';
 
 const T = {
   en: {
@@ -57,16 +58,111 @@ function welcome(L) {
       el('a', { class: 'btn ghost', href: '/courses.html', text: L.browse })));
 }
 
+// ── layout: a sidebar of views (a scrollable tab bar on phones); the hash picks the view ──
+const VIEWS = ['overview', 'courses', 'tutorials', 'coding', 'classes', 'certificates', 'payments', 'saved', 'invite', 'practice'];
+const ALIAS = { 'mc-h': 'classes' }; // older links
+const ICON = {
+  overview: 'M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5', courses: 'M3 5h18v12H3zM8 21h8M12 17v4', tutorials: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM20 17v4H6.5',
+  coding: 'M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14', classes: 'M16 21v-2a4 4 0 0 0-8 0v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM20 21v-2a4 4 0 0 0-3-3.9M4 21v-2a4 4 0 0 1 3-3.9',
+  certificates: 'M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.2 13.9L7 22l5-3 5 3-1.2-8.1', payments: 'M3 6h18v12H3zM3 10h18M7 15h4', saved: 'M6 3h12v18l-6-4-6 4z',
+  invite: 'M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H8a2.5 2.5 0 1 1 0-5c3 0 4 5 4 5zM12 7h4a2.5 2.5 0 1 0 0-5c-3 0-4 5-4 5z', practice: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+};
+const NAV = {
+  en: { overview: 'Overview', courses: 'My courses', tutorials: 'Tutorials', coding: 'Coding', classes: 'Classes', certificates: 'Certificates', payments: 'Payments', saved: 'Saved', invite: 'Invite friends', practice: 'More practice', menu: 'Dashboard sections',
+    due: (n) => `${n} due`, late: (n) => `${n} late`, checking: (n) => `${n} checking`, certNone: 'No certificates yet. Finish every video of a course, then get your certificate from the course page.', certH: 'My certificates', revoked: 'revoked',
+    payNone: 'No payments yet. When you buy a Premium course, its payment shows here.', subsH: 'Your recent submissions', subsNone: 'No submissions yet.', board: 'See the leaderboard' },
+  bn: { overview: 'সারসংক্ষেপ', courses: 'আমার কোর্স', tutorials: 'টিউটোরিয়াল', coding: 'কোডিং', classes: 'ক্লাস', certificates: 'সার্টিফিকেট', payments: 'পেমেন্ট', saved: 'সেভ করা', invite: 'বন্ধুদের আমন্ত্রণ', practice: 'আরও অনুশীলন', menu: 'ড্যাশবোর্ডের অংশ',
+    due: (n) => `${n}টি বাকি`, late: (n) => `${n}টি দেরি`, checking: (n) => `${n}টি যাচাই`, certNone: 'এখনো কোনো সার্টিফিকেট নেই। একটি কোর্সের সব ভিডিও শেষ করলে কোর্স পেজ থেকে সার্টিফিকেট নিতে পারবে।', certH: 'আমার সার্টিফিকেট', revoked: 'বাতিল',
+    payNone: 'এখনো কোনো পেমেন্ট নেই। প্রিমিয়াম কোর্স কিনলে তার পেমেন্ট এখানে দেখাবে।', subsH: 'সম্প্রতি জমা দেওয়া', subsNone: 'এখনো কিছু জমা দাওনি।', board: 'লিডারবোর্ড দেখো' },
+};
+const icon = (d) => { const s = el('span', { class: 'db-ico', 'aria-hidden': 'true' }); s.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`; return s; };
+const viewFromHash = () => { const h = location.hash.slice(1); const v = ALIAS[h] ?? h; return VIEWS.includes(v) ? v : 'overview'; };
+let dash = null; // /api/dashboard (the older practice data)
+let content = null;
+let side = null;
+
+function sidebar(home) {
+  const N = NAV[getLang()];
+  const due = home?.assignments ?? [];
+  const late = due.filter((a) => a.overdue).length;
+  const checking = (home?.premium ?? []).filter((c) => c.state === 'pending').length;
+  const badge = { classes: late ? [N.late(num(late)), 'bad'] : due.length ? [N.due(num(due.length)), 'warn'] : null, payments: checking ? [N.checking(num(checking)), 'warn'] : null, courses: home?.premium?.length ? [num(home.premium.length), ''] : null };
+  const current = viewFromHash();
+  return el('nav', { class: 'db-side', 'aria-label': N.menu }, el('ul', {}, ...VIEWS.map((v) => el('li', {},
+    el('a', { href: `#${v}`, class: v === current ? 'on' : '', 'aria-current': v === current ? 'page' : null }, icon(ICON[v]), el('span', { class: 'db-label', text: N[v] }),
+      badge[v] ? el('span', { class: `db-badge ${badge[v][1]}`, text: badge[v][0] }) : null)))));
+}
+
+async function viewNodes(v) {
+  const L = t(), H = HOME_T[getLang()], N = NAV[getLang()];
+  if (v === 'practice') return practiceView(dash, L);
+  if (v === 'classes') return [classesBox()];
+  if (v === 'payments') { const box = purchasesBox(N.payNone); return [box]; }
+  if (v === 'saved') return [savedList(L)];
+  if (v === 'invite') return [inviteBox(true)];
+  if (v === 'certificates') {
+    const { certificates } = await api('GET', `/api/certificates/mine?lang=${getLang()}`).catch(() => ({ certificates: [] }));
+    const bn = getLang() === 'bn';
+    return [el('section', { class: 'card dh-card' }, el('h2', { text: N.certH }), certificates.length
+      ? el('ul', { class: 'db-certs' }, ...certificates.map((c) => el('li', {}, el('span', { class: 'db-cert-ico', 'aria-hidden': 'true', text: '🎓' }), el('div', {}, el('a', { href: c.url, text: c.course }),
+        el('span', { class: 'muted small', text: `${new Date(c.issuedAt).toLocaleDateString(bn ? 'bn-BD' : 'en-GB')} · ${c.code}${c.status === 'revoked' ? ` · ${N.revoked}` : ''}` })))))
+      : el('p', { class: 'muted small', text: N.certNone }))];
+  }
+  const home = await loadHome();
+  if (v === 'courses') return [premiumSection(home.premium, H), videoCoursesSection(home.videoCourses, H)];
+  if (v === 'tutorials') return [tutorialsCard(home.tutorials, H), masteryDashboard(L), studyPlan(L)];
+  if (v === 'coding') {
+    const subs = await api('GET', '/api/my-submissions').catch(() => ({ submissions: [] }));
+    const V = { accepted: '✓', wrong_answer: '✗', time_limit: '⏱', runtime_error: '!', compile_error: '⚠' };
+    return [el('div', { class: 'dh-two' }, codingCard(home.coding, home.contest, H), handleBox(home.coding ? { handle: home.coding.handle, hidden: home.coding.hidden } : null)),
+      el('section', { class: 'card dh-card' }, el('div', { class: 'dh-head' }, el('h2', { text: N.subsH }), el('a', { class: 'small', href: '/leaderboard.html', text: N.board })),
+        subs.submissions.length ? el('ul', { class: 'db-subs' }, ...subs.submissions.slice(0, 15).map((s) => el('li', { class: s.verdict === 'accepted' ? 'v-ok' : 'v-bad' },
+          el('span', { class: 'db-v', 'aria-hidden': 'true', text: V[s.verdict] ?? '•' }), el('a', { href: `/problem.html?id=${encodeURIComponent(s.problemId)}`, text: s.title }),
+          el('span', { class: 'muted small', text: `${s.verdict.replace('_', ' ')} · ${ago(s.at)}${s.contestId ? ' · contest' : ''}` })))) : el('p', { class: 'muted small', text: N.subsNone }))];
+  }
+  // overview: short on purpose; each part links to its own view for more
+  const empty = !home.continue && !home.premium.length && !home.tutorials.length && !home.videoCourses.length && !(home.coding?.solved);
+  return [
+    continueCard(home.continue, H),
+    empty ? startHere(H) : null,
+    home.premium.length ? premiumSection(home.premium, H, 3) : null,
+    el('div', { class: 'dh-two' }, tutorialsCard(home.tutorials, H, 3), codingCard(home.coding, home.contest, H)),
+    assignmentsCard(home.assignments, H, 3),
+  ].filter(Boolean);
+}
+
+async function show() {
+  if (!content) return;
+  const v = viewFromHash();
+  side?.querySelectorAll('a').forEach((a) => { const on = a.getAttribute('href') === `#${v}`; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  side?.querySelector('a.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  content.replaceChildren(el('div', { class: 'skeleton' }));
+  try { const nodes = await viewNodes(v); if (viewFromHash() === v) content.replaceChildren(...nodes.filter(Boolean)); }
+  catch (e) { errorBox(content, e.message, show); }
+}
+
 function render(d) {
   const L = t();
   applyI18n(L);
   document.title = `${L.hello} · Loop & Logic`;
+  dash = d;
   const name = currentUser()?.name?.split(/\s+/)[0];
-  const nodes = [el('div', { class: 'page-head' }, el('h1', { text: name ? `${L.hi(name)}` : L.hello }), el('p', { text: L.helloSub })), dashboardHome(), purchasesBox(), inviteBox(), classesBox(), savedList(L)];
+  side = sidebar(null);
+  content = el('div', { class: 'db-content', 'aria-live': 'polite' });
+  main.replaceChildren(el('div', { class: 'page-head' }, el('h1', { text: name ? L.hi(name) : L.hello }), el('p', { text: L.helloSub })), el('div', { class: 'db-layout' }, side, content));
+  Promise.all([loadHome(true), api('GET', '/api/referrals/info').catch(() => ({ on: false }))]).then(([home, inv]) => {
+    const next = sidebar(home);
+    if (!inv.on) next.querySelector('a[href="#invite"]')?.parentElement?.remove();
+    side.replaceWith(next); side = next;
+  }).catch(() => {});
+  show();
+}
+window.addEventListener('hashchange', () => { show(); window.scrollTo({ top: 0 }); });
 
+/** The first prototype's practice: adaptive lessons, the AI-coworker check, focus areas and evidence receipts. */
+function practiceView(d, L) {
+  const nodes = [];
   if (d.isNew) nodes.push(welcome(L));
-  nodes.push(masteryDashboard(L));
-
   if (!d.isNew) {
     nodes.push(el('div', { class: 'stat-row' },
       stat(L.sLessons, `${num(d.stats.lessonsStarted)} / ${num(d.lessons.length)}`),
@@ -132,8 +228,7 @@ function render(d) {
   nodes.push(el('div', { class: 'dash-grid' },
     el('div', { style: 'display:grid;gap:20px' }, lessons, practice),
     el('div', { style: 'display:grid;gap:20px' }, focus, receipts)));
-  nodes.splice(2, 0, studyPlan(L)); // below the dashboard top
-  main.replaceChildren(...nodes);
+  return nodes;
 }
 
 // ── My classes: join with the code from your instructor; see posts and assignments ──
@@ -178,15 +273,15 @@ function classesBox() {
 }
 
 /** Payments for paid courses, while any is waiting or recently decided. */
-function purchasesBox() {
+function purchasesBox(emptyText) {
   const bn = getLang() === 'bn';
   const box = el('div');
   if (!currentUser()) return box;
   api('GET', '/api/my-orders').then(({ orders }) => {
-    if (!orders.length) return;
+    if (!orders.length) { if (emptyText) box.replaceWith(el('section', { class: 'card dh-card' }, el('h2', { text: bn ? 'আমার কেনাকাটা' : 'My purchases' }), el('p', { class: 'muted small', text: emptyText }))); return; }
     const st = { pending: bn ? 'যাচাই চলছে' : 'Being checked', approved: bn ? 'অনুমোদিত' : 'Approved', rejected: bn ? 'গ্রহণ করা হয়নি' : 'Not accepted', cancelled: bn ? 'বাতিল' : 'Cancelled' };
     box.replaceWith(el('section', { class: 'card my-classes' }, el('h2', { text: bn ? 'আমার কেনাকাটা' : 'My purchases' }),
-      ...orders.slice(0, 5).map((o) => el('div', { class: 'mc-head' }, el('strong', { text: o.courseTitle }), el('span', { class: `tag ${o.status === 'approved' ? 'live' : ''}`, text: st[o.status] ?? o.status }),
+      ...orders.slice(0, 30).map((o) => el('div', { class: 'mc-head' }, el('strong', { text: o.courseTitle }), el('span', { class: `tag ${o.status === 'approved' ? 'live' : ''}`, text: st[o.status] ?? o.status }),
         el('span', { class: 'muted small', text: `৳ ${num(o.total)} · ${ago(o.createdAt)}${o.reason ? ` · ${o.reason}` : ''}` }),
         el('a', { href: o.status === 'approved' ? `/watch.html?course=${encodeURIComponent(o.courseId)}` : `/buy.html?course=${encodeURIComponent(o.courseId)}`, text: o.status === 'approved' ? (bn ? 'দেখো' : 'Watch') : (bn ? 'খোলো' : 'Open') })))));
   }).catch(() => {});

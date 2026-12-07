@@ -5,7 +5,7 @@ import { iconKey, iconSvg } from './subject-icons.js';
 import { svgEl, batchLine } from './premium-ui.js';
 import { LEVELS, when, span } from './judge-ui.js';
 
-const T = {
+export const HOME_T = {
   en: {
     cont: 'Continue where you left off', kinds: { tutorial: 'Tutorial', video: 'Video course', premium: 'Premium course', problem: 'Coding problem' },
     nextTopic: 'Next topic', reopen: 'Open again', watchNext: 'Play next', tryAgain: 'Try again', lastTry: { wrong_answer: 'Last try: wrong answer', time_limit: 'Last try: too slow', runtime_error: 'Last try: runtime error', compile_error: 'Last try: did not compile' },
@@ -18,6 +18,9 @@ const T = {
     contest: 'Next contest', live: 'Live now', starts: (s) => `starts in ${s}`, ends: (s) => `ends in ${s}`, openContest: 'Open',
     due: 'Assignments due', dueOn: (d) => `due ${d}`, overdue: 'overdue', soon: 'due soon', noDue: 'no due date', progress: (a, b) => `${a} of ${b} done`, go: 'Do next',
     item: { read: 'Read', quiz: 'Quiz', lab: 'Lab', custom_quiz: 'Quiz' },
+    allCourses: 'All my courses', seeAll: 'See all', videoCourses: 'Video courses you started', noVideo: 'Start any free video course and it shows up here.', browseVideo: 'Browse video courses',
+    startH: 'Start here', startP: 'Pick a first step. Your progress shows up here as you go.',
+    starts4: [['/learn.html', 'Read a tutorial', 'C, Data Structures, Algorithms and more, with runnable code'], ['/courses.html', 'Watch a video course', 'Free Bangla video courses for every semester'], ['/problems.html', 'Solve a coding problem', 'Get graded in seconds and climb the leaderboard'], ['/paid-courses.html', 'See Premium courses', 'Live classes, projects and a certificate']],
   },
   bn: {
     cont: 'যেখানে থেমেছিলে সেখান থেকে', kinds: { tutorial: 'টিউটোরিয়াল', video: 'ভিডিও কোর্স', premium: 'প্রিমিয়াম কোর্স', problem: 'কোডিং প্রবলেম' },
@@ -31,13 +34,16 @@ const T = {
     contest: 'পরের কনটেস্ট', live: 'এখন চলছে', starts: (s) => `শুরু হবে ${s} পরে`, ends: (s) => `শেষ হবে ${s} পরে`, openContest: 'খোলো',
     due: 'জমা দেওয়ার কাজ', dueOn: (d) => `জমার তারিখ ${d}`, overdue: 'সময় পেরিয়ে গেছে', soon: 'শিগগির জমা', noDue: 'তারিখ নেই', progress: (a, b) => `${b}টির মধ্যে ${a}টি হয়েছে`, go: 'পরেরটা করো',
     item: { read: 'পড়া', quiz: 'কুইজ', lab: 'ল্যাব', custom_quiz: 'কুইজ' },
+    allCourses: 'আমার সব কোর্স', seeAll: 'সব দেখো', videoCourses: 'যে ভিডিও কোর্সগুলো শুরু করেছ', noVideo: 'যেকোনো ফ্রি ভিডিও কোর্স শুরু করলেই এখানে দেখাবে।', browseVideo: 'ভিডিও কোর্স দেখো',
+    startH: 'এখান থেকে শুরু করো', startP: 'প্রথম ধাপটা বেছে নাও। যত এগোবে, এখানে অগ্রগতি দেখাবে।',
+    starts4: [['/learn.html', 'একটা টিউটোরিয়াল পড়ো', 'C, ডেটা স্ট্রাকচার, অ্যালগরিদমসহ আরও অনেক কিছু, চালানো যায় এমন কোডসহ'], ['/courses.html', 'একটা ভিডিও কোর্স দেখো', 'প্রতিটি সেমিস্টারের ফ্রি বাংলা ভিডিও কোর্স'], ['/problems.html', 'একটা কোডিং প্রবলেম সমাধান করো', 'সেকেন্ডেই ফলাফল, আর লিডারবোর্ডে ওঠো'], ['/paid-courses.html', 'প্রিমিয়াম কোর্স দেখো', 'লাইভ ক্লাস, প্রজেক্ট আর সার্টিফিকেট']],
   },
 };
 const enc = encodeURIComponent;
 const bar = (pct, label) => el('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-label': label }, el('i', { style: `width:${pct}%` }));
 const day = (iso) => new Intl.DateTimeFormat(getLang() === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Dhaka' }).format(new Date(iso));
 
-function continueCard(c, L) {
+export function continueCard(c, L) {
   if (!c) return null;
   const meta = c.kind === 'problem' ? (L.lastTry[c.context] ?? '') : c.kind === 'tutorial' ? `${c.isNext ? `${L.nextTopic} · ` : ''}${c.context}` : c.context;
   const progress = c.kind === 'problem' ? null : c.percent;
@@ -51,8 +57,9 @@ function continueCard(c, L) {
     el('a', { class: 'btn primary', href: c.href }, action, el('span', { 'aria-hidden': 'true', text: ' →' })));
 }
 
-function premiumSection(list, L) {
-  const head = el('div', { class: 'dh-head' }, el('h2', { text: L.myCourses }), el('a', { class: 'small', href: '/paid-courses.html', text: L.browse }));
+export function premiumSection(all, L, limit = 0) {
+  const list = limit ? all.slice(0, limit) : all;
+  const head = el('div', { class: 'dh-head' }, el('h2', { text: L.myCourses }), limit && all.length > limit ? el('a', { class: 'small', href: '#courses', text: `${L.allCourses} (${num(all.length)})` }) : el('a', { class: 'small', href: '/paid-courses.html', text: L.browse }));
   if (!list.length) return el('section', { class: 'dh-section' }, head, el('div', { class: 'dh-empty' }, el('p', { text: L.noCourses }), el('a', { class: 'btn secondary small', href: '/paid-courses.html', text: L.browse })));
   return el('section', { class: 'dh-section' }, head, el('div', { class: 'dh-courses' }, ...list.map((c) => {
     const when = batchLine(c, getLang());
@@ -72,16 +79,17 @@ function premiumSection(list, L) {
   })));
 }
 
-function tutorialsCard(list, L) {
+export function tutorialsCard(all, L, limit = 0) {
+  const list = limit ? all.slice(0, limit) : all;
   return el('section', { class: 'card dh-card' },
-    el('div', { class: 'dh-head' }, el('h2', { text: L.tutorials }), el('a', { class: 'small', href: '/learn.html', text: L.startTut })),
+    el('div', { class: 'dh-head' }, el('h2', { text: L.tutorials }), limit && all.length > limit ? el('a', { class: 'small', href: '#tutorials', text: L.seeAll }) : el('a', { class: 'small', href: '/learn.html', text: L.startTut })),
     list.length ? el('ul', { class: 'dh-tracks' }, ...list.map((t) => el('li', {},
       el('div', { class: 'dh-track-head' }, el('a', { href: `/learn.html?track=${enc(t.track)}`, text: t.title }), el('span', { class: 'small muted', text: L.readOf(num(t.read), num(t.total)) })),
       bar(t.percent, L.readOf(t.read, t.total)),
       t.next ? el('a', { class: 'dh-next small', href: `/learn.html?track=${enc(t.track)}&topic=${enc(t.next.id)}` }, el('b', { text: `${L.next}: ` }), t.next.title, ' →') : el('span', { class: 'small dh-done', text: `✓ ${L.allRead}` })))) : el('p', { class: 'muted small', text: L.noTutorials }));
 }
 
-function codingCard(c, contest, L) {
+export function codingCard(c, contest, L) {
   if (!c) return null;
   const lang = getLang();
   const now = Date.now();
@@ -100,28 +108,39 @@ function codingCard(c, contest, L) {
       el('span', { class: 'small', text: contest.state === 'running' ? L.ends(span(Date.parse(contest.end) - now)) : `${when(contest.start)} · ${L.starts(span(Date.parse(contest.start) - now))}` })) : null);
 }
 
-function assignmentsCard(list, L) {
-  if (!list.length) return null;
+export function assignmentsCard(all, L, limit = 0) {
+  if (!all.length) return null;
+  const list = limit ? all.slice(0, limit) : all;
   const href = (i) => (i.kind === 'custom_quiz' ? `/custom-quiz.html?id=${enc(i.quizId)}` : `/learn.html?track=${enc(i.track ?? '')}&topic=${enc(i.topic ?? '')}${i.lab ? `#lab-${i.lab}` : ''}`);
   return el('section', { class: 'card dh-card' },
-    el('div', { class: 'dh-head' }, el('h2', { text: L.due })),
+    el('div', { class: 'dh-head' }, el('h2', { text: L.due }), limit && all.length > limit ? el('a', { class: 'small', href: '#classes', text: `${L.seeAll} (${num(all.length)})` }) : null),
     el('ul', { class: 'dh-due' }, ...list.map((a) => el('li', { class: a.overdue ? 'overdue' : a.soon ? 'soon' : '' },
       el('div', {}, el('strong', { text: a.title }), el('span', { class: 'small muted', text: `${a.className} · ${L.progress(num(a.done), num(a.total))}` })),
       el('span', { class: `dh-chip${a.overdue ? ' bad' : a.soon ? ' warn' : ''}`, text: a.due ? `${a.overdue ? `${L.overdue} · ` : a.soon ? `${L.soon} · ` : ''}${L.dueOn(day(a.due))}` : L.noDue }),
       a.next ? el('a', { class: 'btn secondary small', href: href(a.next) }, `${L.item[a.next.kind] ?? ''}: ${a.next.title}`) : null))));
 }
 
-/** Builds the dashboard top; fills itself in when the summary arrives. */
-export function dashboardHome() {
-  const L = T[getLang()];
-  const box = el('div', { class: 'dh' }, el('div', { class: 'skeleton' }));
-  api('GET', `/api/dashboard/home?lang=${getLang()}`).then((d) => {
-    box.replaceChildren(...[
-      continueCard(d.continue, L),
-      premiumSection(d.premium, L),
-      el('div', { class: 'dh-two' }, tutorialsCard(d.tutorials, L), codingCard(d.coding, d.contest, L)),
-      assignmentsCard(d.assignments, L),
-    ].filter(Boolean));
-  }).catch(() => box.remove());
-  return box;
+/** Free video courses the student started. */
+export function videoCoursesSection(list, L) {
+  const head = el('div', { class: 'dh-head' }, el('h2', { text: L.videoCourses }), el('a', { class: 'small', href: '/courses.html', text: L.browseVideo }));
+  if (!list.length) return el('section', { class: 'dh-section' }, head, el('p', { class: 'muted small', text: L.noVideo }));
+  return el('section', { class: 'dh-section' }, head, el('div', { class: 'dh-courses' }, ...list.map((c) => el('article', { class: 'dh-course' },
+    el('div', { class: 'dh-course-top' },
+      el('span', { class: 'dh-tile', style: `background:${c.tint ?? '#d9ecf2'}` }, svgEl('span', 'dh-tile-ico', iconSvg(iconKey(c), 22))),
+      el('div', {}, el('a', { class: 'dh-course-title', href: `/course.html?id=${enc(c.id)}`, text: c.title }))),
+    el('div', { class: 'dh-prog' }, bar(c.percent, L.watchedOf(c.watched, c.total)), el('span', { class: 'small muted', text: c.watched === c.total ? L.done : L.watchedOf(num(c.watched), num(c.total)) })),
+    el('a', { class: 'btn secondary small', href: `/watch.html?course=${enc(c.id)}${c.nextUp ? `&v=${enc(c.nextUp)}` : ''}`, text: L.continueBtn })))));
+}
+
+/** For a brand-new student: four first steps. */
+export function startHere(L) {
+  return el('section', { class: 'card dh-card dh-start' }, el('h2', { text: L.startH }), el('p', { class: 'muted', style: 'margin:0', text: L.startP }),
+    el('div', { class: 'dh-start-grid' }, ...L.starts4.map(([href, title, desc]) => el('a', { href }, el('strong', { text: title }), el('span', { class: 'small muted', text: desc })))));
+}
+
+let cached = null;
+/** The dashboard summary (/api/dashboard/home), fetched once per page view unless `fresh`. */
+export function loadHome(fresh = false) {
+  if (!cached || fresh) cached = api('GET', `/api/dashboard/home?lang=${getLang()}`);
+  return cached;
 }
