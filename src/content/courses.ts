@@ -57,6 +57,30 @@ export interface Course {
   dynamic?: boolean;
   /** Premium courses moved to a new batch playlist: new video id → the ids it replaced (progress carries over). */
   aliases?: Record<string, string[]>;
+  /** Premium page section: University CSE core, AI/ML and data careers, Juniors (Class 3–12), Research, or other. */
+  group?: PremiumGroup | null;
+  /** Next batch: first class (YYYY-MM-DD) and the class days and time, e.g. "Fri & Sat, 8 pm". */
+  batchStart?: string | null;
+  batchDays?: Bi | null;
+  /** Last day of the launch price (YYYY-MM-DD); none = the offer has no set end. */
+  offerEnds?: string | null;
+  instructor?: string | null;
+  /** Served by the app (/api/courses/:id/instructor-photo?v=…); uploaded in the admin site. */
+  instructorPhoto?: string | null;
+}
+
+export type PremiumGroup = 'cse' | 'career' | 'juniors' | 'research' | 'other';
+export const PREMIUM_GROUPS: PremiumGroup[] = ['cse', 'career', 'juniors', 'research', 'other'];
+
+/** The Premium page section for a paid course: the one an admin chose, else worked out from its ready-made outline or subject. */
+export function premiumGroup(c: { group?: unknown; outlineTemplate?: unknown; subject?: unknown }): PremiumGroup {
+  if (PREMIUM_GROUPS.includes(c.group as PremiumGroup)) return c.group as PremiumGroup;
+  const t = String(c.outlineTemplate ?? '');
+  if (t.startsWith('cse-')) return 'cse';
+  if (t.startsWith('junior-')) return 'juniors';
+  if (t.startsWith('research')) return 'research';
+  if (/^(ml-|data-|prompts-|deep-)/.test(t)) return 'career';
+  return c.subject === 'cse' ? 'cse' : 'other';
 }
 
 const pl = (id: string, title: string, videos: number): Playlist => ({ id, title, videos });

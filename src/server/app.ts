@@ -370,6 +370,11 @@ export function buildRoutes(d: AppDeps): Route[] {
 
     // catalog, dashboard, profile
     route('GET', '/api/courses', ({ query }) => learner.catalog(lang(query.get('lang'))), 'none'),
+    route('GET', '/api/courses/:id/instructor-photo', ({ params }) => {
+      const p = d.admin?.instructorPhoto(params.id!);
+      if (!p) throw new AppError('not_found', 404, 'No photo.');
+      return new Download(p.body, p.mime, 'instructor', { inline: true, cacheSeconds: 86_400 }); // the URL changes with the photo
+    }),
     route('GET', '/api/courses/:id', ({ params, query, learnerId }) => learner.course(params.id!, learnerId, lang(query.get('lang')))),
     route('GET', '/api/study-plan', ({ learnerId, query }) => {
       if (!d.studyPlan) throw new AppError('unavailable', 503, 'Study plans are unavailable.');
@@ -788,7 +793,7 @@ export function createApp(d: AppDeps) {
       const body = await readJson(req, match.r.maxBody);
       const result = await match.r.handler({ req, params, query: url.searchParams, body, learnerId, email, anonId, signedIn, headers, staff, ip });
       if (result instanceof Download) {
-        res.writeHead(200, { ...headers, 'content-type': result.contentType, 'content-disposition': `attachment; filename="${result.filename}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+        res.writeHead(200, { ...headers, 'content-type': result.contentType, 'content-disposition': `${result.inline ? 'inline' : 'attachment'}; filename="${result.filename}"`, 'cache-control': result.cacheSeconds ? `public, max-age=${result.cacheSeconds}` : 'no-store', 'x-content-type-options': 'nosniff' });
         return res.end(result.body);
       }
       send(res, req.method === 'POST' && url.pathname === '/api/sessions' ? 201 : 200, result, headers);

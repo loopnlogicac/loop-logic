@@ -7,13 +7,13 @@
 import { parseOutline } from '../content/course-outline.ts';
 import { OUTLINE_TEMPLATES, getOutlineTemplate } from '../content/outline-templates.ts';
 import { PLANNED_COURSES } from '../content/planned-courses.ts';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { AppError } from './service.ts';
 import { viewerCode } from './devices.ts';
 import type { DocRow, Store } from '../store/store.ts';
 import type { TutorialService, CustomTopicDef, CustomTrackDef } from './tutorials.ts';
 import type { WatchService } from './watch.ts';
-import { COURSES, allCourses, isBuiltInCourse, setExtraCourses, SUBJECTS, type Course, type CourseSubject } from '../content/courses.ts';
+import { COURSES, allCourses, isBuiltInCourse, setExtraCourses, SUBJECTS, PREMIUM_GROUPS, premiumGroup, type Course, type CourseSubject, type PremiumGroup } from '../content/courses.ts';
 import { setExtraVideos, formatDuration, VIDEOS, type ChannelPlaylist, type ChannelVideo } from '../content/videos.ts';
 import { markdownToHtml, markdownText, slugify } from './markdown.ts';
 import { cleanHtml } from './tutorials.ts';
@@ -59,6 +59,18 @@ const isoOrNull = (v: unknown) => {
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 };
 const bad = (msg: string) => new AppError('bad_input', 400, msg);
+/** "2027-01-15" or null. */
+const dayOrNull = (v: unknown) => {
+  const s = str(v, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(`${s}T00:00:00Z`)) ? s : null;
+};
+/** An instructor photo from the admin site: a small JPEG, PNG or WebP as a data URL (the page shrinks it to 160 px first). */
+const PHOTO = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
+const photoOrNull = (v: unknown) => {
+  if (typeof v !== 'string' || !v) return null;
+  if (v.length > 90_000 || !PHOTO.test(v)) throw bad('The instructor photo must be a JPEG, PNG or WebP picture under 60 KB.');
+  return v;
+};
 const TINTS = ['#e6efb5', '#d9ecf2', '#f4e3c8', '#e5e0f4', '#f3dcd6', '#dcefe4'];
 const mask = (email: string) => {
   const [u, d] = email.split('@');
@@ -171,6 +183,11 @@ export class AdminService {
         accessMonths: c.access === 'paid' ? c.accessMonths ?? 0 : null,
         sampleIds: shown.filter((v: Json) => v.sample).map((v: Json) => v.id), tint: c.tint ?? null, dynamic: true,
         aliases: c.access === 'paid' && c.aliases ? c.aliases : undefined,
+        ...(c.access === 'paid' ? {
+          group: premiumGroup(c), batchStart: c.batchStart ?? null, batchDays: c.batchDays ?? null, offerEnds: c.offerEnds ?? null,
+          instructor: c.instructor || null,
+          instructorPhoto: c.instructorPhoto ? `/api/courses/${encodeURIComponent(d.id)}/instructor-photo?v=${createHash('sha256').update(c.instructorPhoto).digest('hex').slice(0, 10)}` : null,
+        } : {}),
       });
     }
     setExtraVideos(playlists, videos);
@@ -278,7 +295,9 @@ export class AdminService {
       if (v?.on === true && !/^01\d{9}$/.test(number)) throw bad('Enter an 11-digit Bangladeshi mobile number starting with 01.');
       return { number, type: v?.type === 'merchant' ? 'merchant' : v?.type === 'agent' ? 'agent' : 'personal', on: v?.on === true };
     };
-    const data = { bkash: one(body.bkash), nagad: one(body.nagad), note: bi(body.note, 500) };
+    const support = str(body.support, 200);
+    if (support && !/^https:\/\/(wa\.me|api\.whatsapp\.com|m\.me|www\.facebook\.com|facebook\.com|t\.me)\/[\w./?=&%-]+$/.test(support)) throw bad('The help link must be a WhatsApp (https://wa.me/…), Messenger (https://m.me/…), Facebook or Telegram link.');
+    const data = { bkash: one(body.bkash), nagad: one(body.nagad), note: bi(body.note, 500), support };
     await this.put('site', 'payments', data);
     await this.audit(actor, 'payments.save', 'payments', { bkash: data.bkash.on, nagad: data.nagad.on });
     return data;
@@ -420,6 +439,13 @@ export class AdminService {
       return { ...t, usedBy: d ? { id: d.id, title: d.data.title?.en ?? d.id, published: d.data.published === true } : null };
     });
   }
+  /** The instructor photo of a published paid course, for /api/courses/:id/instructor-photo. */
+  instructorPhoto(id: string): { mime: string; body: Buffer } | null {
+    const d = this.doc('course', id);
+    const m = d?.data.published && typeof d.data.instructorPhoto === 'string' ? PHOTO.exec(d.data.instructorPhoto) : null;
+    return m ? { mime: `image/${m[1]}`, body: Buffer.from(m[2]!, 'base64') } : null;
+  }
+
   private courseOut(d: DocRow) {
     const c = d.data;
     const shown = (c.videos ?? []).filter((v: Json) => !v.hidden);
@@ -490,6 +516,12 @@ export class AdminService {
       listPrice: listPrice || null, outlineText, outline: outlineText ? parseOutline(outlineText) : null,
       outlineTemplate: access === 'paid' ? (getOutlineTemplate(str(body.outlineTemplate, 60))?.id ?? prev?.data.outlineTemplate ?? null) : null,
       batch: access === 'paid' ? str(body.batch, 40) : '', batches: access === 'paid' ? batches : [], aliases: access === 'paid' ? aliases : {},
+      // Premium page: section (null = worked out automatically), next batch, launch-price end and instructor photo
+      group: access === 'paid' && PREMIUM_GROUPS.includes(body.group as PremiumGroup) ? body.group : null,
+      batchStart: access === 'paid' ? dayOrNull(body.batchStart) : null,
+      batchDays: access === 'paid' && (str(body.batchDays?.en, 80) || str(body.batchDays?.bn, 80)) ? bi(body.batchDays, 80) : null,
+      offerEnds: access === 'paid' && listPrice ? dayOrNull(body.offerEnds) : null,
+      instructorPhoto: access === 'paid' ? (body.instructorPhoto === undefined ? prev?.data.instructorPhoto ?? null : photoOrNull(body.instructorPhoto)) : null,
       published: body.published === true, syncedAt: this.now().toISOString(), createdAt: prev?.data.createdAt ?? this.now().toISOString(),
       ...(typeof prev?.data.planRank === 'number' ? { planRank: prev.data.planRank } : {}),
     };
@@ -835,7 +867,7 @@ export class AdminService {
     const a = this.announcementAdmin() as Json;
     return {
       announcement: a?.on ? { text: (lang === 'bn' && a.text.bn) || a.text.en, linkText: (lang === 'bn' && a.linkText?.bn) || a.linkText?.en || null, href: a.href, everyPage: a.everyPage, version: a.version } : null,
-      hubTabs: hubTabList(this.settings().hubTabs)?.length ? hubTabList(this.settings().hubTabs)! : ['tutorials', 'courses', 'labs', 'premium'],
+      hubTabs: hubTabList(this.settings().hubTabs)?.length ? hubTabList(this.settings().hubTabs)! : ['tutorials', 'courses', 'labs'], // Premium has its own strip on the home page; an admin can add the tab back
     };
   }
   async saveHubTabs(actor: string, tabs: unknown) {

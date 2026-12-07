@@ -12,12 +12,16 @@ import { NoticeService } from './notices.ts';
 import { AppError } from './service.ts';
 import type { DocRow, Store } from '../store/store.ts';
 import type { AdminService } from './admin.ts';
+import { allCourses } from '../content/courses.ts';
+import { courseVideoOrder } from './watch.ts';
 
 type Json = Record<string, any>;
 type Lang = 'en' | 'bn';
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const bad = (msg: string) => new AppError('bad_input', 400, msg);
 const MAX_PENDING = 3;
+/** While a payment is being checked, this many videos after the free demos open, so a student can start at once. */
+export const PREVIEW_WHILE_PENDING = 5;
 
 export class OrderService {
   private readonly store: Store;
@@ -44,6 +48,28 @@ export class OrderService {
     if (!c || !c.published || c.access !== 'paid') throw new AppError('not_found', 404, 'This course is not for sale.');
     return c;
   }
+  /**
+   * True while this student has a payment waiting for this course and none was ever rejected for it (so a made-up
+   * TrxID opens a few videos once, until an admin looks). Cached for a minute; every order change clears it.
+   */
+  private readonly previewCache = new Map<string, { at: number; ok: boolean }>();
+  async previewWhilePending(learnerId: string, courseId: string) {
+    const key = `${learnerId}:${courseId}`;
+    const hit = this.previewCache.get(key);
+    if (hit && this.now().getTime() - hit.at < 60_000) return hit.ok;
+    const mine = await this.orders((o) => o.learnerId === learnerId && o.courseId === courseId);
+    const ok = mine.some((o) => o.status === 'pending') && !mine.some((o) => o.status === 'rejected');
+    this.previewCache.set(key, { at: this.now().getTime(), ok });
+    return ok;
+  }
+
+  /** How many videos open early for this course: up to PREVIEW_WHILE_PENDING, never more than it has beyond the free demos. */
+  earlyCount(courseId: string) {
+    const c = allCourses().find((x) => x.id === courseId);
+    if (!c || c.access !== 'paid') return 0;
+    return Math.min(PREVIEW_WHILE_PENDING, Math.max(0, courseVideoOrder(c).length - (c.sampleIds ?? []).length));
+  }
+
   private async orders(filter: (o: Json) => boolean = () => true) {
     return (await this.store.listDocs('order')).map((d): Json => ({ id: d.id, ...d.data })).filter(filter).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
@@ -67,7 +93,7 @@ export class OrderService {
       const inUse = await this.orders((o) => o.coupon === code && o.status === 'pending');
       if ((coupon.used ?? 0) + inUse.length >= coupon.maxUses) return no('This code has been used up.');
     }
-    if (coupon.waitlistOnly && !(await this.store.listWaitlist(5000)).some((w) => w.email === (email ?? '').toLowerCase())) return no('This code is for people on the Pro waitlist.');
+    if (coupon.waitlistOnly && !(await this.store.listWaitlist(5000)).some((w) => w.email === (email ?? '').toLowerCase())) return no('This code is for people on the waitlist.');
     const discount = check.kind === 'percent' ? Math.round((price * check.value) / 100) : Math.min(price, check.value);
     if (discount >= price && price > 0 && !coupon.maxUses) return no('This code has no use limit, so it cannot make a course free. Ask us for a new code.');
     return { price, discount, total: Math.max(0, price - discount), coupon: { code, ok: true, kind: check.kind, value: check.value } };
@@ -86,9 +112,10 @@ export class OrderService {
         price: Number(c.price) || 0, listPrice: Number(c.listPrice) > Number(c.price) ? Number(c.listPrice) : null, accessMonths: c.accessMonths ?? 0, videos: shown.length, samples: shown.filter((v: Json) => v.sample).length,
         hours: Math.round(shown.reduce((n: number, v: Json) => n + (v.seconds || 0), 0) / 360) / 10, couponsAllowed: c.couponsAllowed !== false, tint: c.tint ?? null,
       },
-      owned, signedIn, email, methods, note: (lang === 'bn' && pay.note?.bn) || pay.note?.en || '',
+      owned, signedIn, email, methods, note: (lang === 'bn' && pay.note?.bn) || pay.note?.en || '', support: pay.support || null,
       reference: OrderService.reference(learnerId, courseId),
       orders: signedIn ? (await this.orders((o) => o.learnerId === learnerId && o.courseId === courseId)).map((o) => this.publicOrder(o)) : [],
+      previewVideos: signedIn && !owned && this.earlyCount(courseId) && await this.previewWhilePending(learnerId, courseId) ? this.earlyCount(courseId) : 0,
     };
   }
 
@@ -152,11 +179,14 @@ export class OrderService {
    * (approved order or a manual grant) and courses with a payment under review. Nobody else's.
    */
   async myAccess(learnerId: string, signedIn: boolean, courseIds: string[]) {
-    if (!signedIn) return { owned: [] as string[], pending: [] as string[] };
+    if (!signedIn) return { owned: [] as string[], pending: [] as string[], preview: {} as Record<string, number> };
     const owned: string[] = [];
     for (const id of courseIds) if (await this.admin.hasAccess(learnerId, id)) owned.push(id);
     const pending = [...new Set((await this.orders((o) => o.learnerId === learnerId && o.status === 'pending')).map((o) => String(o.courseId)))].filter((id) => !owned.includes(id));
-    return { owned, pending };
+    // Pending courses whose next few videos are open while the payment is checked (none after a rejection): id → how many.
+    const preview: Record<string, number> = {};
+    for (const id of pending) if (this.earlyCount(id) && await this.previewWhilePending(learnerId, id)) preview[id] = this.earlyCount(id);
+    return { owned, pending, preview };
   }
 
   // ── admin ──
@@ -200,7 +230,10 @@ export class OrderService {
   }
   async pendingCount() { return (await this.orders((o) => o.status === 'pending')).length; }
 
-  private async put(id: string, data: Json) { await this.store.putDoc({ kind: 'order', id, data, updatedAt: this.now().toISOString() }); }
+  private async put(id: string, data: Json) {
+    await this.store.putDoc({ kind: 'order', id, data, updatedAt: this.now().toISOString() });
+    this.previewCache.delete(`${data.learnerId}:${data.courseId}`);
+  }
 }
 
 export type { DocRow };

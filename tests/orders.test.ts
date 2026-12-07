@@ -8,7 +8,7 @@ import { MemoryStore } from '../src/store/store.ts';
 import { TutorialService } from '../src/app/tutorials.ts';
 import { WatchService } from '../src/app/watch.ts';
 import { AdminService, type YtFetch } from '../src/app/admin.ts';
-import { OrderService } from '../src/app/orders.ts';
+import { OrderService, PREVIEW_WHILE_PENDING } from '../src/app/orders.ts';
 
 const kit = join(import.meta.dirname, '..', 'content-kit');
 const yt: YtFetch = async (url) => {
@@ -119,12 +119,57 @@ test('the Paid courses page sees only the signed-in student’s own access: owne
   const { admin, orders, course } = await setup();
   await admin.savePaymentSettings('boss@example.com', { bkash: { on: true, number: '01712345678' } });
   const ids = [course.id];
-  assert.deepEqual(await orders.myAccess('s-1', false, ids), { owned: [], pending: [] }, 'guests get nothing');
+  assert.deepEqual(await orders.myAccess('s-1', false, ids), { owned: [], pending: [], preview: {} }, 'guests get nothing');
   const o = await orders.submit('s-1', 'rafi@gmail.com', true, course.id, { method: 'bkash', trxId: 'PAIDPAGE01', senderLast4: '4321' });
-  assert.deepEqual(await orders.myAccess('s-1', true, ids), { owned: [], pending: [course.id] });
-  assert.deepEqual(await orders.myAccess('s-2', true, ids), { owned: [], pending: [] }, 'another student sees none of it');
+  assert.deepEqual(await orders.myAccess('s-1', true, ids), { owned: [], pending: [course.id], preview: { [course.id]: 2 } }, '4 videos, 2 demos: the other 2 open early');
+  assert.deepEqual(await orders.myAccess('s-2', true, ids), { owned: [], pending: [], preview: {} }, 'another student sees none of it');
   await orders.decide('boss@example.com', o.id, true, null, o.total);
-  assert.deepEqual(await orders.myAccess('s-1', true, ids), { owned: [course.id], pending: [] });
+  assert.deepEqual(await orders.myAccess('s-1', true, ids), { owned: [course.id], pending: [], preview: {} });
+});
+
+test('while a payment is checked the next videos after the free demos open; not after a rejection', async () => {
+  const store = new MemoryStore();
+  const tutorials = new TutorialService(store, kit);
+  const watch = new WatchService(store);
+  // a 9-video course: the first 2 are free demos
+  const nine: YtFetch = async (url) => {
+    const u = new URL(url);
+    const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+    if (u.pathname.endsWith('/playlists')) return ok({ items: [{ snippet: { title: 'Algo', channelId: 'UC1' } }] });
+    if (u.pathname.endsWith('/playlistItems')) return ok({ items: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((x) => ({ contentDetails: { videoId: `vidalgo000${x}` }, status: { privacyStatus: 'unlisted' } })) });
+    return ok({ items: (u.searchParams.get('id') ?? '').split(',').map((id) => ({ id, snippet: { title: id, channelId: 'UC1' }, contentDetails: { duration: 'PT10M' } })) });
+  };
+  const admin = new AdminService(store, tutorials, watch, { adminEmails: ['boss@example.com'], youtubeKey: 'k', fetchImpl: nine, timers: false });
+  await admin.init();
+  const course = await admin.saveCourse('boss@example.com', { access: 'paid', title: { en: 'Algorithms Premium' }, price: 1200, playlist: 'PLalgo00000001', published: true });
+  let clock = new Date('2026-12-07T10:00:00Z');
+  const orders = new OrderService(store, admin, { now: () => clock });
+  watch.setPendingPreview((l, c) => orders.previewWhilePending(l, c), PREVIEW_WHILE_PENDING);
+  await admin.savePaymentSettings('boss@example.com', { bkash: { on: true, number: '01712345678' }, support: 'https://wa.me/8801712345678' });
+  const open = async (who: string) => (await watch.view(course.id, who, 'en')).sections.flatMap((x: any) => x.items).filter((v: any) => !v.locked).map((v: any) => v.id);
+  assert.deepEqual(await open('s-1'), ['vidalgo0001', 'vidalgo0002'], 'before paying: the free demos only');
+
+  const o = await orders.submit('s-1', 'rafi@gmail.com', true, course.id, { method: 'bkash', trxId: 'PREVIEW001', senderLast4: '4321' });
+  assert.deepEqual(await open('s-1'), ['vidalgo0001', 'vidalgo0002', 'vidalgo0003', 'vidalgo0004', 'vidalgo0005', 'vidalgo0006', 'vidalgo0007'], 'payment sent: 5 more open at once');
+  assert.deepEqual(await open('s-2'), ['vidalgo0001', 'vidalgo0002'], 'nobody else');
+  await assert.rejects(watch.mark(course.id, 's-1', { videoId: 'vidalgo0009', watched: true }), /Buy the course/, 'the rest stay locked on the server');
+  const early = await watch.view(course.id, 's-1', 'en', 'vidalgo0005', { email: 'rafi@gmail.com' } as any);
+  assert.ok(early.current?.embedUrl && early.protect, 'an early video plays with the watermark');
+  const page = await orders.page('s-1', 'rafi@gmail.com', true, course.id, 'en');
+  assert.equal(page.previewVideos, 5);
+  assert.equal(page.support, 'https://wa.me/8801712345678');
+
+  await orders.decide('boss@example.com', o.id, false, 'No payment with this TrxID');
+  assert.deepEqual(await open('s-1'), ['vidalgo0001', 'vidalgo0002'], 'rejected: back to the demos');
+  clock = new Date(clock.getTime() + 2 * 60_000);
+  await orders.submit('s-1', 'rafi@gmail.com', true, course.id, { method: 'bkash', trxId: 'PREVIEW002', senderLast4: '4321' });
+  assert.deepEqual(await open('s-1'), ['vidalgo0001', 'vidalgo0002'], 'after a rejection, a new payment opens nothing early');
+
+  const o3 = await orders.submit('s-3', 'mim@gmail.com', true, course.id, { method: 'bkash', trxId: 'PREVIEW003', senderLast4: '1111' });
+  assert.equal((await open('s-3')).length, 7);
+  await orders.cancel('s-3', o3.id);
+  assert.deepEqual(await open('s-3'), ['vidalgo0001', 'vidalgo0002'], 'cancelled: closed again');
+  await assert.rejects(admin.savePaymentSettings('boss@example.com', { bkash: { on: false }, support: 'javascript:alert(1)' }), /WhatsApp/);
 });
 
 test('Project Lab unlocks for staff and for students who bought a course that includes it', async () => {

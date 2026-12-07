@@ -1,5 +1,6 @@
 // One course: adaptive lessons (with progress), practice, and the video course (played in the site).
 import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser, toast } from './common.js';
+import { launchLabel, batchLine } from './premium-ui.js';
 
 const T = {
   en: {
@@ -9,9 +10,10 @@ const T = {
     noLessons: 'Adaptive lessons for this course are on the way.', noLessonsSub: 'Until then, watch the full video course here, in Bangla.',
     practiceH: 'Judge the AI coworker', practiceP: 'Decide whether an AI’s pricing advice is right, see why you went wrong, then take a sealed check with no help.', practiceCta: 'Open practice',
     watch: 'Watch on YouTube', startWatching: 'Start watching', keepWatching: 'Continue watching', rewatch: 'Watch again', vcourse: 'Video course', watchedN: (a, b) => `${a} of ${b} watched`, hm: (h, m) => (h ? `${h} h ${m} min` : `${m} min`), by: (b) => `by ${b}`, ytLink: 'Playlist on YouTube ↗', adaptiveTag: 'Lessons + labs', videoTag: 'Video playlists', notFound: 'Course not found.', back: 'Back to courses',
-    enroll: (p) => `Enroll now · ${p}`, enrollShort: 'Enroll now', off: (n) => `Save ${n}%`, offer: 'Limited-time offer', premium: 'Premium course',
+    enroll: (p) => `Enroll now · ${p}`, enrollShort: 'Enroll now', nextBatch: 'Next batch', instructorFact: 'Instructor', off: (n) => `Save ${n}%`, offer: 'Limited-time offer', premium: 'Premium course',
     ownedNote: 'You own this course.', continueBtn: 'Continue learning', pending: 'Payment under review',
     pendingNote: 'We are checking your payment. The course unlocks as soon as an admin approves it, usually within a day.',
+    pendingOpen: (n) => `We are checking your payment, usually within a day. Meanwhile the next ${n} videos after the free demos are open.`, watchOpen: 'Watch the open videos',
     trust: 'Pay with bKash or Nagad. An admin checks the payment and unlocks the course, usually within a day.',
     access: (m) => (m ? `Access for ${m} months` : 'Lifetime access'), samples: (n) => `${n} free demo videos`, modulesN: (n) => `${n} modules, each with an assignment and a project`,
     outlineH: 'Course outline', modulesH: 'Module by module', assignment: 'Assignment', project: 'Project', assessH: 'How you are assessed',
@@ -24,9 +26,10 @@ const T = {
     noLessons: 'এই কোর্সের অ্যাডাপটিভ পাঠ আসছে।', noLessonsSub: 'ততদিন পুরো ভিডিও কোর্স এখানেই বাংলায় দেখো।',
     practiceH: 'এআই সহকর্মীর পরামর্শ যাচাই', practiceP: 'এআই-এর দামের পরামর্শ ঠিক কি না সিদ্ধান্ত নাও, কোথায় ভুল হলো দেখো, তারপর সাহায্য ছাড়া বন্ধ যাচাই দাও।', practiceCta: 'অনুশীলন খোলো',
     watch: 'ইউটিউবে দেখো', startWatching: 'দেখা শুরু করো', keepWatching: 'দেখা চালিয়ে যাও', rewatch: 'আবার দেখো', vcourse: 'ভিডিও কোর্স', watchedN: (a, b) => `${b}টির মধ্যে ${a}টি দেখা হয়েছে`, hm: (h, m) => (h ? `${h} ঘণ্টা ${m} মিনিট` : `${m} মিনিট`), by: (b) => `${b}-এর ভিডিও`, ytLink: 'ইউটিউবে প্লেলিস্ট ↗', adaptiveTag: 'পাঠ + ল্যাব', videoTag: 'ভিডিও প্লেলিস্ট', notFound: 'কোর্স পাওয়া যায়নি।', back: 'কোর্সে ফিরে যাও',
-    enroll: (p) => `এখনই ভর্তি হও · ${p}`, enrollShort: 'এখনই ভর্তি হও', off: (n) => `${n}% ছাড়`, offer: 'সীমিত সময়ের অফার', premium: 'প্রিমিয়াম কোর্স',
+    enroll: (p) => `এখনই ভর্তি হও · ${p}`, enrollShort: 'এখনই ভর্তি হও', nextBatch: 'পরের ব্যাচ', instructorFact: 'শিক্ষক', off: (n) => `${n}% ছাড়`, offer: 'সীমিত সময়ের অফার', premium: 'প্রিমিয়াম কোর্স',
     ownedNote: 'কোর্সটা তোমার কেনা আছে।', continueBtn: 'শেখা চালিয়ে যাও', pending: 'পেমেন্ট যাচাই চলছে',
     pendingNote: 'তোমার পেমেন্ট যাচাই হচ্ছে। অ্যাডমিন অনুমোদন দিলেই কোর্স খুলে যাবে, সাধারণত এক দিনের মধ্যে।',
+    pendingOpen: (n) => `তোমার পেমেন্ট যাচাই হচ্ছে, সাধারণত এক দিনের মধ্যে। ততক্ষণ ফ্রি ডেমোর পরের ${n}টি ভিডিও খোলা।`, watchOpen: 'খোলা ভিডিওগুলো দেখো',
     trust: 'bKash বা Nagad দিয়ে পেমেন্ট করো। একজন অ্যাডমিন পেমেন্ট মিলিয়ে কোর্স খুলে দেন, সাধারণত এক দিনের মধ্যে।',
     access: (m) => (m ? `${m} মাসের অ্যাক্সেস` : 'আজীবন অ্যাক্সেস'), samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও`, modulesN: (n) => `${n}টি মডিউল, প্রতিটিতে অ্যাসাইনমেন্ট আর প্রজেক্ট`,
     outlineH: 'কোর্স আউটলাইন', modulesH: 'মডিউল ধরে ধরে', assignment: 'অ্যাসাইনমেন্ট', project: 'প্রজেক্ট', assessH: 'মূল্যায়ন কীভাবে হবে',
@@ -111,11 +114,11 @@ function priceLine(c, L) {
   return el('div', { class: 'price-line' },
     el('span', { class: 'price-now', text: c.price }),
     c.listPrice ? el('span', { class: 'price-was' }, el('span', { class: 'sr-only', text: getLang() === 'bn' ? 'আগের দাম ' : 'Regular price ' }), c.listPrice) : null,
-    c.percentOff ? el('span', { class: 'save-badge', text: L.off(num(c.percentOff)) }) : null);
+    c.listPrice ? el('span', { class: 'launch', text: launchLabel(c, getLang()) }) : null);
 }
 
 let buyBarWatch = null;
-function renderPaid(c, v, L, pending, nodes) {
+function renderPaid(c, v, L, pending, nodes, preview = null) {
   const owned = v.course.owned;
   const buyHref = `/buy.html?course=${enc(c.id)}`;
   const watchHref = v.progress.nextUp ? `/watch.html?course=${enc(c.id)}&v=${enc(v.progress.nextUp)}` : '#videos';
@@ -125,18 +128,22 @@ function renderPaid(c, v, L, pending, nodes) {
       ? el('a', { class: 'btn ghost', href: buyHref, text: L.pending })
       : el('a', { class: 'btn enroll', href: buyHref }, L.enroll(c.price), el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }));
   const o = c.outline;
+  const when = batchLine(c, getLang());
   const facts = [
+    when ? `${L.nextBatch}: ${when}` : null,
+    c.instructor ? `${L.instructorFact}: ${c.instructor}` : null,
     ...(o?.facts ?? []).slice(0, 4).map((f) => `${f.label}: ${f.value}`),
     o?.modules?.length ? L.modulesN(num(o.modules.length)) : null,
     c.samples ? L.samples(num(c.samples)) : null,
     L.access(c.accessMonths ? num(c.accessMonths) : 0),
   ].filter(Boolean);
   const panel = el('aside', { class: 'card buy-panel', 'aria-label': L.premium },
-    el('p', { class: 'panel-kicker', text: c.percentOff ? L.offer : L.premium }),
+    el('p', { class: 'panel-kicker', text: L.premium }),
     priceLine(c, L),
     owned ? el('p', { class: 'owned-note', text: L.ownedNote }) : null,
     cta,
-    pending && !owned ? el('p', { class: 'trust', text: L.pendingNote }) : null,
+    pending && !owned ? el('p', { class: 'trust', text: preview ? L.pendingOpen(num(preview)) : L.pendingNote }) : null,
+    pending && !owned && preview ? el('a', { class: 'btn primary', href: `/watch.html?course=${encodeURIComponent(c.id)}`, text: L.watchOpen }) : null,
     el('ul', { class: 'facts' }, ...facts.map((f) => el('li', { text: f }))),
     owned || pending ? null : el('p', { class: 'trust', text: L.trust }));
   const videos = v.progress.total > 0
@@ -150,7 +157,7 @@ function renderPaid(c, v, L, pending, nodes) {
   if (!owned && !pending) {
     const bar = el('div', { class: 'buy-bar' },
       el('div', {}, el('div', { class: 'price-line' }, el('span', { class: 'price-now', text: c.price }), c.listPrice ? el('span', { class: 'price-was', text: c.listPrice }) : null),
-        c.percentOff ? el('span', { class: 'save-badge', text: L.off(num(c.percentOff)) }) : null),
+        c.listPrice ? el('span', { class: 'launch', text: launchLabel(c, getLang()) }) : null),
       el('a', { class: 'btn enroll small', href: buyHref }, L.enrollShort, el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' })));
     document.body.append(bar);
     // The bar repeats the panel's Enroll button, so it shows only while that button is off screen (phones put the panel first).
@@ -177,7 +184,7 @@ function render(c, v, tut, mine) {
         el('p', { text: c.blurb })),
       c.access === 'paid' ? el('span', { class: 'tag live', text: L.premium }) : el('span', { class: `tag ${c.adaptive ? 'live' : ''}`, text: c.adaptive ? L.adaptiveTag : L.videoTag })),
   ];
-  if (c.access === 'paid') return renderPaid(c, v, L, mine.pending.includes(c.id), nodes);
+  if (c.access === 'paid') return renderPaid(c, v, L, mine.pending.includes(c.id), nodes, mine.preview?.[c.id] ?? null);
   const tr = tut?.tracks?.find((x) => x.course === c.id && x.available);
   if (tr) {
     const bn = getLang() === 'bn';
@@ -225,7 +232,7 @@ function render(c, v, tut, mine) {
 async function load() {
   try {
     const [c, v, tut] = await Promise.all([api('GET', `/api/courses/${encodeURIComponent(id)}?lang=${getLang()}`), api('GET', `/api/courses/${encodeURIComponent(id)}/videos?lang=${getLang()}`), api('GET', `/api/learn?lang=${getLang()}`).catch(() => null)]);
-    const mine = c.access === 'paid' && currentUser() ? await api('GET', '/api/my-course-access').catch(() => ({ owned: [], pending: [] })) : { owned: [], pending: [] };
+    const mine = c.access === 'paid' && currentUser() ? await api('GET', '/api/my-course-access').catch(() => ({ owned: [], pending: [], preview: {} })) : { owned: [], pending: [], preview: {} };
     render(c, v, tut, mine);
   } catch (e) {
     if (e.status === 404) {

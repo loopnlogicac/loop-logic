@@ -34,7 +34,7 @@ import { ProjectLabService } from '../app/project-lab.ts';
 import { VirtualOfficeService } from '../app/virtual-office.ts';
 import { TutorialStyleService } from '../app/tutorial-style.ts';
 import { DeviceGuard } from '../app/devices.ts';
-import { OrderService } from '../app/orders.ts';
+import { OrderService, PREVIEW_WHILE_PENDING } from '../app/orders.ts';
 import { ReportService } from '../app/reports.ts';
 import { RunnerService, judge0Backend, pistonBackend, type FetchLike as RunFetch } from '../app/runner.ts';
 import { StudyPlanService } from '../app/study-plan.ts';
@@ -86,6 +86,7 @@ const classes = new ClassService(store, tutorials, extras, { minGroup: Number(en
 // Alerts to the team's phone (Telegram and/or a webhook); off until the variables are set.
 const alerts = new AlertService({ telegramToken: env.TELEGRAM_BOT_TOKEN || null, telegramChatId: env.TELEGRAM_CHAT_ID || null, webhookUrl: env.ALERT_WEBHOOK_URL || null, site: env.SITE_NAME || 'Loop & Logic' });
 const orders = new OrderService(store, admin, { notices, onSubmit: (o) => alerts.payment(o) });
+watch.setPendingPreview((learnerId, courseId) => orders.previewWhilePending(learnerId, courseId), PREVIEW_WHILE_PENDING);
 const certificates = new CertificateService({ store, watch, ruleFor: (id) => admin.certificateRule(id) });
 const interview = new InterviewService(store);
 // Code runner (an outside sandbox; student code never runs on this server):

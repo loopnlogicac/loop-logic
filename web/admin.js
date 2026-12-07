@@ -369,6 +369,7 @@ async function coursePage(id) {
         check('Coupon codes can be used', c.couponsAllowed !== false, (on) => { c.couponsAllowed = on; }),
         check('Also unlocks Project Lab (all premium internship projects)', c.includesOffice === true, (on) => { c.includesOffice = on; }),
         check('Also unlocks the full ML interview practice bank (150 questions and mock exams)', c.includesInterview === true, (on) => { c.includesInterview = on; })) : null,
+      c.access === 'paid' ? premiumPageCard(c) : null,
       card('Certificates',
         field('How students get a certificate', select(c.certificate ?? 'watch', [['watch', 'Automatically, after watching every video'], ['manual', 'Issued by an admin (e.g. after projects and a final exam)'], ['off', 'No certificate']], (v) => { c.certificate = v; })),
         el('p', { class: 'adm-hint', text: 'Every certificate has a code anyone can check at /certificate.html. Issue or revoke them in Admin → Certificates.' })),
@@ -399,6 +400,37 @@ async function coursePage(id) {
     !isNew ? button('Delete course', async () => { if (!confirm('Delete this course? Learners lose access to it.')) return; await api('DELETE', `/api/admin/courses/${encodeURIComponent(id)}`); toast('Deleted.'); go('content'); }, 'danger small') : null)];
   if (!isNew && c.access === 'paid') side.push(await accessCard(id));
   return [el('a', { href: '#content', class: 'adm-back', text: '← Content' }), row(el('div', { class: 'adm-col wide' }, host), el('div', { class: 'adm-col' }, ...side))];
+}
+
+/** Premium page details: section, next batch, launch-price end and the instructor's photo. */
+const PREMIUM_GROUPS = [['', 'Automatic (from the outline or subject)'], ['cse', 'University CSE core'], ['career', 'AI, ML and data careers'], ['juniors', 'Juniors (Class 3–12)'], ['research', 'Research'], ['other', 'Other']];
+function premiumPageCard(c) {
+  c.batchDays ??= { en: '', bn: '' };
+  const preview = el('img', { class: 'adm-photo', alt: '', hidden: !c.instructorPhoto, src: c.instructorPhoto || null });
+  const file = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', 'aria-label': 'Instructor photo' });
+  const remove = button('Remove photo', () => { c.instructorPhoto = ''; preview.hidden = true; preview.removeAttribute('src'); file.value = ''; }, 'line small');
+  file.onchange = async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    try { c.instructorPhoto = await squarePhoto(f, 160); preview.src = c.instructorPhoto; preview.hidden = false; }
+    catch { toast('That picture could not be read. Try a JPEG or PNG.'); }
+  };
+  return card('Premium page',
+    el('p', { class: 'adm-hint', text: 'How this course appears on the Premium courses page. Dates are shown only while they are still ahead.' }),
+    row(field('Section', select(c.group ?? '', PREMIUM_GROUPS, (v) => { c.group = v || null; })),
+      field('Next batch starts', input(c.batchStart ?? '', (v) => { c.batchStart = v; }, { type: 'date' }))),
+    row(field('Class days and time (English)', input(c.batchDays.en, (v) => { c.batchDays.en = v; }, { placeholder: 'Fri & Sat, 8 pm' })),
+      field('Bangla', input(c.batchDays.bn, (v) => { c.batchDays.bn = v; }, { lang: 'bn', placeholder: 'শুক্র ও শনি, রাত ৮টা' }))),
+    field('Launch price ends (optional)', input(c.offerEnds ?? '', (v) => { c.offerEnds = v; }, { type: 'date' }), 'Shown as "Launch price until …" when a regular price is set. Leave empty if the offer has no end date.'),
+    field('Instructor photo', el('div', { class: 'adm-photo-row' }, preview, file, remove), 'A square head-and-shoulders photo. It is shrunk to 160 × 160 before saving. The instructor name is in Course details.'));
+}
+/** A picture file → a centred square JPEG data URL of the given size. */
+async function squarePhoto(file, size) {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height);
+  const cv = document.createElement('canvas'); cv.width = size; cv.height = size;
+  cv.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+  return cv.toDataURL('image/jpeg', 0.82);
 }
 
 async function accessCard(courseId) {
@@ -593,6 +625,7 @@ async function ordersPage() {
       el('p', { class: 'adm-hint', text: 'Students send money to these numbers with a reference code, then enter the transaction ID. Only switch on a method you check every day.' }),
       methodRow('bkash', 'bKash'), methodRow('nagad', 'Nagad'),
       row(field('Extra note on the buy page (English)', input(p.note?.en, (v) => { p.note = { ...p.note, en: v }; }, { placeholder: 'e.g. Payments are checked between 9am and 11pm.' })), field('Bangla', input(p.note?.bn, (v) => { p.note = { ...p.note, bn: v }; }, { lang: 'bn' }))),
+      field('Help link for payment questions (optional)', input(p.support ?? '', (v) => { p.support = v; }, { placeholder: 'https://wa.me/8801XXXXXXXXX or https://m.me/yourpage' }), 'Shown to a student whose payment is being checked. A WhatsApp or Messenger link works well.'),
       savePay),
   ];
 }

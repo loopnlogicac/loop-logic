@@ -8,7 +8,7 @@ const T = {
     tagline: 'Learn with purpose', foot: 'Loop & Logic · answers come only from reviewed notes and approved websites',
     title: 'Courses', sub: (n, v) => `${n} university courses with ${v} Bangla video lessons. Courses marked “Lessons + labs” also have adaptive lessons with select-to-ask help and a hands-on lab.`,
     search: 'Search courses, e.g. “OS”, “MAT-101”, “ডেটা”', all: 'All', adaptiveOnly: 'With lessons and labs only',
-    adaptive: 'Lessons + labs', videoOnly: 'Video course', videos: 'videos', lessonsLabs: (l, b) => `${l} lessons · ${b} labs`,
+    adaptive: 'Lessons + labs', videoOnly: 'Video course', videos: 'videos', lessonsLabs: (l, b) => `${l} ${l === '1' ? 'lesson' : 'lessons'} · ${b} ${b === '1' ? 'lab' : 'labs'}`,
     none: 'No course matches that search.', clear: 'Clear filters', count: (n) => `${n} courses`,
     access: 'Price', accessAll: 'All', free: 'Free', paid: 'Premium', buy: 'Buy', samples: 'Free demos',
     noPaid: 'Premium courses are coming soon. Meanwhile, all our video courses and tutorials are free.',
