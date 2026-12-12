@@ -18,6 +18,12 @@ const T = {
     confirmReading: 'Reset your reading profile? Lessons go back to the standard version and your reading history is deleted. This can’t be undone.',
     confirmPractice: 'Delete all practice sessions and evidence receipts? This can’t be undone.',
     doneReading: 'Reading profile reset.', donePractice: 'Practice history deleted.', saved: 'Saved',
+    age: 'Age and guardian consent', ageSub: 'Learners under 18 get personalised lessons and topic estimates only with a parent or guardian’s consent. Everything else works the same.',
+    ageGroup: 'Your age group', bands: { under13: 'Under 13', '13to17': '13 to 17', '18plus': '18 or older' }, ageNotStated: 'Please tell us your age group.',
+    profilingOn: 'Personalisation is on.', profilingOff: 'Personalisation is off until a parent or guardian gives consent.',
+    makeLink: 'Create a link for my guardian', linkSub: 'Send this link to your parent or guardian. They open it on their own phone, read what we keep, and decide. It works for 14 days.',
+    copy: 'Copy link', copied: 'Link copied', given: (g) => `Consent given by ${g.name} (${g.relation.replace(/_/g, ' ')}) on ${g.date}.`, withdraw: 'Withdraw consent',
+    confirmWithdraw: 'Withdraw consent? Personalisation stops now. Your lessons and progress stay.', doneWithdraw: 'Consent withdrawn.',
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে',
@@ -35,6 +41,12 @@ const T = {
     confirmReading: 'পড়ার প্রোফাইল রিসেট করবে? পাঠ সাধারণ সংস্করণে ফিরবে আর পড়ার ইতিহাস মুছে যাবে। এটা ফেরানো যাবে না।',
     confirmPractice: 'সব অনুশীলন সেশন আর প্রমাণপত্র মুছে ফেলবে? এটা ফেরানো যাবে না।',
     doneReading: 'পড়ার প্রোফাইল রিসেট হয়েছে।', donePractice: 'অনুশীলনের ইতিহাস মুছে ফেলা হয়েছে।', saved: 'সেভ হয়েছে',
+    age: 'বয়স আর অভিভাবকের সম্মতি', ageSub: '১৮ বছরের কম বয়সী শিক্ষার্থী শুধু বাবা-মা বা অভিভাবকের সম্মতি থাকলে ব্যক্তিগত পাঠ আর টপিকের অনুমান পায়। বাকি সব একই রকম চলে।',
+    ageGroup: 'তোমার বয়সের দল', bands: { under13: '১৩-র কম', '13to17': '১৩ থেকে ১৭', '18plus': '১৮ বা বেশি' }, ageNotStated: 'তোমার বয়সের দল জানাও।',
+    profilingOn: 'ব্যক্তিগতকরণ চালু।', profilingOff: 'বাবা-মা বা অভিভাবক সম্মতি না দেওয়া পর্যন্ত ব্যক্তিগতকরণ বন্ধ।',
+    makeLink: 'অভিভাবকের জন্য লিংক বানাও', linkSub: 'লিংকটি বাবা-মা বা অভিভাবককে পাঠাও। তাঁরা নিজের ফোনে খুলে দেখবেন আমরা কী রাখি, তারপর সিদ্ধান্ত নেবেন। লিংক ১৪ দিন কাজ করবে।',
+    copy: 'লিংক কপি করো', copied: 'লিংক কপি হয়েছে', given: (g) => `${g.name} (${g.relation.replace(/_/g, ' ')}) ${g.date} তারিখে সম্মতি দিয়েছেন।`, withdraw: 'সম্মতি তুলে নাও',
+    confirmWithdraw: 'সম্মতি তুলে নেবে? ব্যক্তিগতকরণ এখনই বন্ধ হবে। পাঠ আর অগ্রগতি থাকবে।', doneWithdraw: 'সম্মতি তুলে নেওয়া হয়েছে।',
   },
 };
 const t = () => T[getLang()];
@@ -69,7 +81,37 @@ function confirmButton(label, question, action) {
 }
 
 let certList = [];
+let consentState = null;
+let guardianLink = null;
+
+function consentCard(L) {
+  const c = consentState;
+  const box = el('section', { class: 'card', id: 'consent' }, el('div', { class: 'card-head' }, el('h2', { text: L.age })), el('p', { class: 'muted small', text: L.ageSub }));
+  if (!c) return box;
+  const pick = async (v) => { try { consentState = await api('POST', '/api/consent/age', { ageBand: v }); guardianLink = null; toast(L.saved); await load(); } catch (e) { toast(e.message); } };
+  box.append(row(L.ageGroup, c.ageBand ? '' : L.ageNotStated, seg(Object.entries(L.bands), c.ageBand, pick, L.ageGroup)));
+  if (c.needsGuardian) {
+    box.append(el('p', { class: c.profiling ? 'small' : 'alert small', text: c.profiling ? L.profilingOn : L.profilingOff }));
+    if (c.guardian) {
+      box.append(el('p', { class: 'small', text: L.given({ ...c.guardian, date: new Date(c.guardian.consentedAt).toLocaleDateString(getLang() === 'bn' ? 'bn-BD' : 'en-GB') }) }),
+        confirmButton(L.withdraw, L.confirmWithdraw, async () => { await api('POST', '/api/consent/withdraw'); toast(L.doneWithdraw); await load(); }));
+    } else {
+      box.append(el('p', { class: 'muted small', text: L.linkSub }));
+      if (guardianLink) {
+        const url = `${location.origin}${guardianLink}`;
+        box.append(el('div', { class: 'row' }, el('input', { type: 'text', readonly: true, value: url, 'aria-label': L.makeLink, style: 'flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit' }),
+          el('button', { type: 'button', class: 'btn secondary', text: L.copy, onclick: async () => { try { await navigator.clipboard.writeText(url); toast(L.copied); } catch { /* select manually */ } } })));
+      } else {
+        box.append(el('button', { type: 'button', class: 'btn', text: L.makeLink, onclick: async () => { try { guardianLink = (await api('POST', '/api/consent/link')).path; render(lastProfile); } catch (e) { toast(e.message); } } }));
+      }
+    }
+  }
+  return box;
+}
+
+let lastProfile = null;
 function render(p) {
+  lastProfile = p;
   const L = t();
   applyI18n(L);
   document.title = `${L.title} · Loop & Logic`;
@@ -117,7 +159,7 @@ function render(p) {
       ? el('ul', { class: 'cert-list' }, ...certList.map((c) => el('li', {}, el('a', { href: c.url, text: c.course }), el('span', { class: 'muted small', text: ` · ${new Date(c.issuedAt).toLocaleDateString(bn ? 'bn-BD' : 'en-GB')} · ${c.code}${c.status === 'revoked' ? (bn ? ' · বাতিল' : ' · revoked') : ''}` }))))
       : el('p', { class: 'muted small', style: 'margin:0', text: bn ? 'এখনো কোনো সার্টিফিকেট নেই। একটি কোর্সের সব ভিডিও শেষ করলে কোর্স পেজ থেকে সার্টিফিকেট নিতে পারবে।' : 'No certificates yet. Finish every video of a course, then get your certificate from the course page.' }),
     el('p', { class: 'small', style: 'margin:10px 0 0' }, el('a', { href: '/interview.html', text: bn ? 'এমএল ইন্টারভিউ প্র্যাকটিস →' : 'ML interview practice →' })));
-  main.replaceChildren(el('div', { class: 'page-head' }, el('h1', { text: L.title }), el('p', { text: L.sub })), account, certs, prefs, learned, data);
+  main.replaceChildren(el('div', { class: 'page-head' }, el('h1', { text: L.title }), el('p', { text: L.sub })), account, consentCard(L), certs, prefs, learned, data);
 }
 
 async function download() {
@@ -139,6 +181,7 @@ async function load() {
   try {
     [cfg, me] = await Promise.all([getConfig(), api('GET', '/api/me')]);
     certList = (await api('GET', `/api/certificates/mine?lang=${getLang()}`).catch(() => ({ certificates: [] }))).certificates;
+    consentState = await api('GET', '/api/consent').catch(() => null);
     render(await api('GET', `/api/profile?lang=${getLang()}`));
   } catch (e) { errorBox(main, e.message, load); }
 }

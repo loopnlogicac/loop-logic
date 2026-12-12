@@ -20,7 +20,7 @@ test('backup groups every doc kind, redacts credentials recursively and leaves s
   await put(store, '__proto__', 'safe', { visible: true });
   const r = await new ReportService(store, [configured]).backup();
   assert.deepEqual(Object.keys(r.docs).sort(), ['__proto__', 'future_kind', 'note', 'site']);
-  assert.equal(r.docs.note.length, 1);
+  assert.equal(r.docs.note?.length, 1);
   const serialized = JSON.stringify(r);
   for (const secret of ['do-not-export', 'private"', configured, 'AIza' + 'x'.repeat(35)]) assert.ok(!serialized.includes(secret));
   assert.ok(serialized.includes('[REDACTED]'));
@@ -41,7 +41,7 @@ test('Supabase docs enumerate all kinds and paginate past small server caps and 
   const all = await store.listDocs(); assert.equal(all.length, 10003); assert.equal(all[10002]!.updatedAt, rows[0]!.updated_at);
   assert.ok(calls.some((url) => url.includes('offset=9990')));
   const onlyNotes = await store.listDocs('note'); assert.equal(onlyNotes.length, 5001); assert.ok(onlyNotes.every((r) => r.kind === 'note'));
-  const backup = await new ReportService(store).backup(); assert.equal(backup.docs.order.length + backup.docs.note.length, 10003);
+  const backup = await new ReportService(store).backup(); assert.equal((backup.docs.order?.length ?? 0) + (backup.docs.note?.length ?? 0), 10003);
 });
 
 async function revenueFixture() {

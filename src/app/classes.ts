@@ -273,7 +273,7 @@ export class ClassService {
       const f = this.studentFacts(byStudent.get(e.data.learnerId) ?? [], cls.track);
       const assignmentResults = myAssignments.map((a) => {
         const done = a.data.items.filter((it: Json) => this.itemDone(it, f, a.data.passMark, e.data.learnerId)).length;
-        const quizTopics = [...new Set(a.data.items.filter((it: Json) => it.kind === 'quiz').map((it: Json) => it.topic as string))];
+        const quizTopics = [...new Set<string>(a.data.items.filter((it: Json) => it.kind === 'quiz').map((it: Json) => it.topic as string))];
         const scores = quizTopics.map((topic) => f.quizzes.get(topic)).filter((q) => q && q.total > 0);
         scores.push(...a.data.items.filter((it: Json) => it.kind === 'custom_quiz').map((it: Json) => f.customQuizzes.get(it.quizId)).filter((q: any) => q && q.total > 0));
         const quizPercent = scores.length ? Math.round(scores.reduce((n, q) => n + q!.score / q!.total, 0) / scores.length * 100) : null;

@@ -27,6 +27,9 @@ import { viewerCode, type DeviceGuard } from '../app/devices.ts';
 import type { LabService } from '../app/labs.ts';
 import type { TutorialService } from '../app/tutorials.ts';
 import type { MasteryService } from '../app/mastery.ts';
+import type { KnowledgeService } from '../learner/knowledge-service.ts';
+import type { ConsentService } from '../app/consent.ts';
+import type { PilotService } from '../app/pilot.ts';
 import type { AdminService } from '../app/admin.ts';
 import type { YoutubeSync } from '../app/youtube-sync.ts';
 import type { QuestionBankService } from '../app/question-bank.ts';
@@ -75,6 +78,14 @@ export interface AppDeps {
   adaptiveQuiz?: AdaptiveQuizService;
   tutorials: TutorialService;
   mastery?: MasteryService;
+  /** Learner model: Bayesian Knowledge Tracing over the concept graph. */
+  knowledge?: KnowledgeService;
+  /** Online learning pilot (pilot/README.md, online mode). */
+  pilot?: PilotService;
+  /** Share strict rate limits across instances through store.incr (needs migration 005). */
+  sharedLimits?: boolean;
+  /** Age band and guardian consent: learners under 18 are profiled only with a guardian's consent. */
+  consent?: ConsentService;
   admin?: AdminService;
   /** Live YouTube numbers and course playlists (optional; the snapshot is used without it). */
   youtube?: YoutubeSync;
@@ -218,6 +229,8 @@ const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/certificates\/claim$/, 10, 10 * 60_000],
   [/^\/api\/interview\/(check|mock)$/, 150, 10 * 60_000],
   [/^\/api\/admin\/alerts\/test$/, 5, 10 * 60_000],
+  [/^\/api\/consent\/(guardian|link)/, 20, 10 * 60_000],
+  [/^\/api\/pilot\/(enroll|pre|post)$/, 20, 10 * 60_000],
 ];
 
 function route(method: string, path: string, handler: Handler, auth: Route['auth'] = 'learner', maxBody?: number): Route {
@@ -290,6 +303,14 @@ export function buildRoutes(d: AppDeps): Route[] {
   };
   const startedAt = Date.now();
   const search = d.search ?? (d.search = new SearchService(tutorials, d.admin));
+  const pilot = () => {
+    if (!d.pilot) throw new AppError('unavailable', 503, 'The study is not running on this server.');
+    return d.pilot;
+  };
+  const consent = () => {
+    if (!d.consent) throw new AppError('unavailable', 503, 'Consent settings are unavailable on this server.');
+    return d.consent;
+  };
   const mastery = () => {
     if (!d.mastery) throw new AppError('unavailable', 503, 'Mastery checks are unavailable.');
     return d.mastery;
@@ -445,7 +466,22 @@ export function buildRoutes(d: AppDeps): Route[] {
       return d.home.summary(ctx.learnerId, Boolean(ctx.signedIn) || d.auth.mode === 'supabase', lang(ctx.query.get('lang')));
     }),
     route('GET', '/api/profile', ({ query, learnerId }) => learner.profileView(learnerId, lang(query.get('lang')))),
-    route('GET', '/api/profile/export', ({ learnerId }) => learner.exportData(learnerId)),
+    route('GET', '/api/profile/export', async ({ learnerId }) => ({ ...(await learner.exportData(learnerId)), consent: d.consent ? await d.consent.export(learnerId) : null })),
+    // age band and guardian consent (learner side; the guardian side needs no account, only the one-time link)
+    // online learning pilot (codes only in the export)
+    route('GET', '/api/pilot', ({ learnerId, query }) => pilot().state(learnerId, lang(query.get('lang'))), 'learner'),
+    route('POST', '/api/pilot/enroll', (ctx) => pilot().enroll(ctx.learnerId, isIn(ctx), ctx.body ?? {}, lang(ctx.body?.lang)), 'learner'),
+    route('POST', '/api/pilot/pre', ({ learnerId, body }) => pilot().submitPre(learnerId, body.answers, lang(body.lang)), 'learner'),
+    route('POST', '/api/pilot/post', ({ learnerId, body }) => pilot().submitPost(learnerId, body.answers, lang(body.lang)), 'learner'),
+    route('POST', '/api/pilot/withdraw', ({ learnerId, body }) => pilot().withdraw(learnerId, lang(body.lang)), 'learner'),
+    route('GET', '/api/admin/pilot.csv', async () => new Download(await pilot().exportCsv(), 'text/csv; charset=utf-8', 'pilot-results.csv'), 'admin'),
+    route('GET', '/api/consent', ({ learnerId }) => consent().status(learnerId), 'learner'),
+    route('POST', '/api/consent/age', ({ learnerId, body }) => consent().setAgeBand(learnerId, body.ageBand), 'learner'),
+    route('POST', '/api/consent/link', ({ learnerId }) => consent().createLink(learnerId), 'learner'),
+    route('POST', '/api/consent/withdraw', ({ learnerId }) => consent().withdraw(learnerId), 'learner'),
+    route('POST', '/api/consent/guardian/view', ({ body }) => consent().linkView(body.token, lang(body.lang)), 'none'),
+    route('POST', '/api/consent/guardian/give', ({ body }) => consent().give(body.token, body), 'none'),
+    route('POST', '/api/consent/guardian/withdraw', ({ body }) => consent().withdrawByToken(body.token), 'none'),
     route('POST', '/api/profile/reset', ({ body, learnerId }) => learner.reset(learnerId, body.scope)),
 
     // video courses (YouTube playlists played in the site)
@@ -479,6 +515,11 @@ export function buildRoutes(d: AppDeps): Route[] {
     }),
     route('GET', '/api/my-mastery', ({ learnerId, query }) => mastery().learner(learnerId, lang(query.get('lang'))), 'learner'),
     route('GET', '/api/admin/mastery', () => mastery().overall(), 'admin'),
+    route('GET', '/api/my-learner-model', ({ learnerId, query }) => {
+      if (!d.knowledge) throw new AppError('unavailable', 503, 'The learner model is unavailable.');
+      const track = String(query.get('track') ?? '').slice(0, 60) || undefined;
+      return d.knowledge.overview(learnerId, lang(query.get('lang')), track);
+    }, 'learner'),
     route('GET', '/api/learn/:track/:topic/checks', ({ learnerId, params, query }) => mastery().get(learnerId, params.track!, params.topic!, lang(query.get('lang'))), 'learner'),
     route('POST', '/api/learn/:track/:topic/checks/:phase', ({ learnerId, params, body }) => mastery().start(learnerId, params.track!, params.topic!, params.phase!, lang(body.lang)), 'learner'),
     route('POST', '/api/learn/:track/:topic/checks/:phase/submit', ({ learnerId, params, body }) => mastery().submit(learnerId, params.track!, params.topic!, params.phase!, body.answers, lang(body.lang)), 'learner'),
@@ -774,6 +815,18 @@ export function versionAssets(html: string, build: string): string {
 export function createApp(d: AppDeps) {
   const routes = buildRoutes(d);
   const limiter = new RateLimiter();
+  // Strict limits (codes, payments, AI, consent links) are shared across instances when the store
+  // has atomic counters (db/migrations/005_ai_core.sql); otherwise, or if the call fails, per process.
+  let sharedLimits = Boolean(d.sharedLimits && d.store?.incr);
+  const takeStrict = async (key: string, limit: number, windowMs: number): Promise<boolean> => {
+    if (sharedLimits) {
+      try { return (await d.store!.incr!(`rl:${key}`, Math.ceil(windowMs / 1000), 1)) <= limit; } catch (e) {
+        sharedLimits = false;
+        console.warn(`rate limits: shared counters unavailable (${(e as Error).message.slice(0, 120)}); using per-process limits.`);
+      }
+    }
+    return limiter.take(key, limit, windowMs);
+  };
   const publicDir = resolve(d.publicDir);
   const build = d.build ?? Date.now().toString(36);
   const connect = ["'self'", d.config.supabaseUrl && d.auth.mode !== 'anonymous' ? new URL(d.config.supabaseUrl).origin : ''].filter(Boolean).join(' ');
@@ -847,7 +900,7 @@ export function createApp(d: AppDeps) {
       if (!limiter.take(`all:${ip}`, 600, 5 * 60_000)) return send(res, 429, { error: { code: 'rate_limited', message: 'Too many requests. Wait a few minutes and try again.', bn: 'অনেক বেশি অনুরোধ। কয়েক মিনিট পরে আবার চেষ্টা করো।' } }, { 'retry-after': '120' });
       if (req.method !== 'GET') {
         const strict = STRICT_LIMITS.find(([re]) => re.test(url.pathname));
-        if (strict && !limiter.take(`${strict[0].source}:${ip}`, strict[1], strict[2])) return send(res, 429, { error: { code: 'rate_limited', message: 'Too many attempts. Wait a few minutes and try again.', bn: 'অনেকবার চেষ্টা হয়েছে। কয়েক মিনিট পরে আবার চেষ্টা করো।' } }, { 'retry-after': '300' });
+        if (strict && !(await takeStrict(`${strict[0].source}:${ip}`, strict[1], strict[2]))) return send(res, 429, { error: { code: 'rate_limited', message: 'Too many attempts. Wait a few minutes and try again.', bn: 'অনেকবার চেষ্টা হয়েছে। কয়েক মিনিট পরে আবার চেষ্টা করো।' } }, { 'retry-after': '300' });
       }
 
       let learnerId = '';

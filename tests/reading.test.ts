@@ -181,7 +181,7 @@ test('learner dashboard, course progress, profile view, export and reset', async
   const c = await learner.course('basic-accounting', 'u', 'en');
   assert.equal(c.lessonList[0]!.id, 'margin-basics');
   assert.ok(c.lessonList[0]!.started);
-  assert.match(c.playlists[0]!.url, /^https:\/\/www\.youtube\.com\/playlist\?list=/);
+  assert.match(c.playlists[0]!.url ?? '', /^https:\/\/www\.youtube\.com\/playlist\?list=/);
   await assert.rejects(learner.course('nope', 'u', 'en'), (e: unknown) => e instanceof AppError && e.status === 404);
 
   const cat = learner.catalog('en');

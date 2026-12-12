@@ -12,7 +12,7 @@ import type { Store } from '../store/store.ts';
 import { LANGUAGES } from './video-extras.ts';
 import { getVideo } from '../content/videos.ts';
 import { markdownToHtml } from './markdown.ts';
-import { TutorialIndex, type SectionInput, type Bi as SearchBi } from '../library/tutorial-search.ts';
+import { TutorialIndex, type SectionInput, type SearchHit, type Bi as SearchBi } from '../library/tutorial-search.ts';
 
 type Lang = 'en' | 'bn';
 type Bi = { en: string; bn: string };
@@ -406,6 +406,20 @@ export class TutorialService {
   /** Visible track ids (sitemap). */
   trackIds() { return [...this.tracks.keys()].filter((id) => !this.hidden.has(id)); }
 
+  /** Every visible topic as a concept node with its prerequisites (for the learner model's concept graph). */
+  conceptNodes(): { id: string; title: Bi; track: string; prerequisites: string[]; order: number }[] {
+    const out: { id: string; title: Bi; track: string; prerequisites: string[]; order: number }[] = [];
+    for (const t of this.tracks.values()) {
+      if (this.hidden.has(t.id)) continue;
+      const base = (TRACK_INFO[t.id]?.order ?? 99) * 10_000;
+      t.order.forEach((id, i) => {
+        const j = t.topics.get(id)!.json;
+        out.push({ id, title: { en: pick(j.title, 'en'), bn: pick(j.title, 'bn') }, track: t.id, prerequisites: (j.prerequisites ?? []).map(String), order: base + i });
+      });
+    }
+    return out;
+  }
+
   /** Title and description for a track or topic page (SEO). */
   pageInfo(trackId: string, topicId: string | null, lang: Lang) {
     const t = this.tracks.get(trackId);
@@ -577,6 +591,40 @@ export class TutorialService {
     for (const ch of `${seed}:${topicId}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const q = pool[h % pool.length]!;
     return { id: String(q.id), prompt: String(q.prompt), options: (q.options as unknown[]).map(String), code: q.code ? String(q.code) : null };
+  }
+
+  /** One reviewed tutorial section by its search id ("tutorial:<topic>#<section>"), as Ask-AI evidence. */
+  sectionEvidence(id: string, lang: Lang) {
+    const h = this.searchIndex().get(id);
+    if (!h || this.hidden.has(h.track)) return null;
+    return this.toEvidence(h, lang);
+  }
+
+  private toEvidence(h: SearchHit, lang: Lang) {
+    const say = (b: SearchBi) => (lang === 'bn' && b.bn ? b.bn : b.en);
+    return {
+      id: h.id,
+      track: h.track,
+      title: `${say(h.topicTitle)}: ${say(h.sectionTitle)}`,
+      location: `${TRACK_INFO[h.track]?.title[lang] ?? h.track} ${lang === 'bn' ? 'টিউটোরিয়াল' : 'tutorial'}`,
+      url: `/learn.html?track=${encodeURIComponent(h.track)}&topic=${encodeURIComponent(h.topic)}${h.section.startsWith('@') ? '' : `#${encodeURIComponent(h.section)}`}`,
+      text: say(h.text).slice(0, 1500),
+      /** English text too, so the grounding check can compare an answer with either language. */
+      textEn: h.text.en.slice(0, 1500),
+    };
+  }
+
+  /** Keyword (BM25) ranking over every visible section: the keyword half of hybrid retrieval. */
+  keywordSections(query: string, limit = 20) {
+    return this.searchIndex().search(query, { limit: limit + 10 }).filter((h) => !this.hidden.has(h.track)).slice(0, limit);
+  }
+
+  /** How much a search token says about the subject (IDF over all sections); used by the grounding check. */
+  termWeight(token: string): number { return this.searchIndex().idf(token); }
+
+  /** Every visible section as text (for building embeddings). */
+  embeddingCorpus() {
+    return this.searchIndex().allSections().filter((s) => !this.hidden.has(s.track));
   }
 
   /** Site-wide section search (all reviewed tutorials), for tests and tools. */

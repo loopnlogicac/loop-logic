@@ -17,12 +17,19 @@ import { ReadingService } from '../reading/service.ts';
 import { MasteryService } from '../app/mastery.ts';
 import { MemoryStore, type Store } from '../store/store.ts';
 import { SupabaseStore } from '../store/supabase.ts';
-import { gatewayFromEnv } from '../ai/gateway.ts';
+import { gatewayFromEnv, type FetchLike } from '../ai/gateway.ts';
+import { SiteSearch } from '../library/site-search.ts';
+import { KnowledgeService } from '../learner/knowledge-service.ts';
+import { ConsentService } from '../app/consent.ts';
+import { PilotService } from '../app/pilot.ts';
+import { VectorIndex, cachedEmbedder, geminiEmbedder, type VectorSearcher } from '../library/hybrid.ts';
+import { PgVectorIndex } from '../library/pgvector.ts';
 import { AiBudget } from '../ai/budget.ts';
 import { AlertService, msUntilDhaka } from '../app/alerts.ts';
 import { CertificateService } from '../app/certificates.ts';
 import { InterviewService } from '../app/interview.ts';
 import { AiPracticeTutor } from '../ai/tutor.ts';
+import { CoworkerWriter } from '../ai/coworker.ts';
 import { LiveSearch } from '../library/live.ts';
 import { anonymousAuth, hybridAuth, supabaseAuth } from './auth.ts';
 import { createApp } from './app.ts';
@@ -72,12 +79,62 @@ const auth = !env.SUPABASE_URL || !publicKey || env.AUTH_MODE === 'off' ? anonym
 const gateway = gatewayFromEnv(env, store);
 const live = new LiveSearch({ apiKey: env.TAVILY_API_KEY || null, store });
 
-const learning = new LearningService(store, { tutor: new AiPracticeTutor(gateway) });
+// Practice: the coworker's advice is model-written and verified by code (COWORKER_AI=off keeps the reviewed templates).
+const learning = new LearningService(store, { tutor: new AiPracticeTutor(gateway), coworker: env.COWORKER_AI === 'off' ? null : new CoworkerWriter(gateway, store) });
 // AI allowances (kept per day in the database, so restarts and cleared cookies don't reset them):
 // FREE_DAILY_AI_CALLS per learner, AI_GUEST_DAILY per network for guests, AI_DAILY_CAP model calls site-wide.
-const aiBudget = new AiBudget(store, { perLearner: Number(env.FREE_DAILY_AI_CALLS ?? 10), perGuestIp: Number(env.AI_GUEST_DAILY ?? 40), globalDaily: Number(env.AI_DAILY_CAP ?? 3000) });
+// SHARED_COUNTERS=on (needs db/migrations/005_ai_core.sql) makes allowances and strict limits shared by every instance.
+const sharedCounters = env.SHARED_COUNTERS === 'on' && store.kind === 'supabase';
+const aiBudget = new AiBudget(store, { perLearner: Number(env.FREE_DAILY_AI_CALLS ?? 10), perGuestIp: Number(env.AI_GUEST_DAILY ?? 40), globalDaily: Number(env.AI_DAILY_CAP ?? 3000), shared: sharedCounters });
 gateway.setBudget(aiBudget);
-const reading = new ReadingService(store, gateway, live, { dailyAiLimit: Number(env.FREE_DAILY_AI_CALLS ?? 10), budget: aiBudget });
+const tutorials = new TutorialService(store, join(here, '../../content-kit'));
+// Hybrid retrieval: embeddings of every reviewed tutorial section (built by scripts/build-embeddings.ts)
+// plus a Gemini embedder for questions. Without the index file or the key, search is keyword-only.
+// VECTOR_STORE=pgvector reads the vectors from Supabase (migration 005; load them with
+// `npm run embeddings -- --pgvector`) so every instance shares one index without the file.
+const vectorIndex: VectorSearcher | null = env.VECTOR_STORE === 'pgvector' && store instanceof SupabaseStore
+  ? new PgVectorIndex((name, args) => store.rpc(name, args), { model: env.EMBEDDING_MODEL || 'gemini-embedding-001', dim: Number(env.EMBEDDING_DIM ?? 768), size: Number(env.EMBEDDING_COUNT ?? 0) })
+  : VectorIndex.load(env.EMBEDDINGS_INDEX || join(here, '../../data/embeddings/sections.json'));
+const embedder = env.GEMINI_API_KEY && vectorIndex
+  ? cachedEmbedder(geminiEmbedder(env.GEMINI_API_KEY, fetch as unknown as FetchLike, { model: vectorIndex.model, dim: vectorIndex.dim }))
+  : null;
+const siteSearch = new SiteSearch(tutorials, { index: vectorIndex, embedder });
+// Grounding check after the validator: words (IDF-weighted) by default; GROUNDING_MODE=embedding or judge adds more.
+const groundingMode = env.GROUNDING_MODE === 'judge' || env.GROUNDING_MODE === 'embedding' || env.GROUNDING_MODE === 'lexical' ? env.GROUNDING_MODE : undefined;
+// Learner model: BKT over the concept graph (tutorial prerequisites + lesson concepts).
+// BKT_PARAMS points at parameters fitted on real logs (scripts/fit_bkt.py); defaults otherwise.
+const knowledge = new KnowledgeService(store, tutorials, { paramsFile: env.BKT_PARAMS || join(here, '../../data/bkt-params.json') });
+const adaptiveQuiz = new AdaptiveQuizService(store, tutorials);
+adaptiveQuiz.setKnowledge(knowledge);
+// Guardian consent: learners under 18 are profiled (lesson adaptation, learner model) only with a
+// guardian's consent. CONSENT_DEFAULT=deny also treats "age not stated" as a minor (school deployments).
+const consent = new ConsentService(store, { unknownAge: env.CONSENT_DEFAULT === 'deny' ? 'deny' : 'allow' });
+// Pilot study (pilot/README.md): learners assigned to the "standard" arm get the same content
+// without personalisation (no lesson adaptation, no learner model). Set by scripts/pilot-assign.ts.
+const profilingAllowed = async (id: string) => {
+  const c = await consent.profilingAllowed(id);
+  if (!c.allowed) return c;
+  const arm = await store.getDoc('pilot_arm', id).catch(() => undefined);
+  return arm?.data?.arm === 'standard' ? { allowed: false, reason: 'pilot_standard_arm' } : c;
+};
+knowledge.setConsentCheck(profilingAllowed);
+// Online learning pilot: PILOT_OPEN=on opens /pilot.html (PILOT_ENROLL_UNTIL, PILOT_CLOSES_AT as ISO
+// times; PILOT_POST_AFTER_DAYS, default 5). Off by default.
+const pilotItems = join(here, '../../pilot/tests/items.json');
+const pilot = existsSync(pilotItems) ? new PilotService(store, pilotItems, {
+  open: env.PILOT_OPEN === 'on',
+  enrollUntil: env.PILOT_ENROLL_UNTIL || null,
+  closesAt: env.PILOT_CLOSES_AT || null,
+  postAfterDays: Number(env.PILOT_POST_AFTER_DAYS ?? 5),
+  allowGuests: auth.mode === 'anonymous',
+}) : undefined;
+const reading = new ReadingService(store, gateway, live, {
+  dailyAiLimit: Number(env.FREE_DAILY_AI_CALLS ?? 10),
+  budget: aiBudget,
+  siteSearch,
+  grounding: { mode: groundingMode, embedder, weight: (t) => tutorials.termWeight(t) },
+});
+reading.setConsentCheck(profilingAllowed);
 const instructor = new InstructorService(store, { minGroup: Number(env.MIN_GROUP_SIZE ?? 3) });
 const learner = new LearnerService(store, reading, learning);
 const labs = new LabService(store);
@@ -86,7 +143,6 @@ const watch = new WatchService(store, extras);
 // Premium videos play on at most MAX_DEVICES devices per account (default 2).
 const devices = new DeviceGuard(store, { max: Number(env.MAX_DEVICES ?? 2) || 2 });
 watch.setDeviceGuard(devices);
-const tutorials = new TutorialService(store, join(here, '../../content-kit'));
 // Admins: everyone in ADMIN_EMAILS, plus people an admin gives the role in the admin site.
 const admin = new AdminService(store, tutorials, watch, { adminEmails: (env.ADMIN_EMAILS ?? '').split(','), youtubeKey: env.YOUTUBE_API_KEY || null, seedPlannedCourses: env.SEED_PLANNED_COURSES !== 'false' });
 const notices = new NoticeService(store);
@@ -141,7 +197,11 @@ const server = createApp({
   labs,
   watch,
   extras,
-  adaptiveQuiz: new AdaptiveQuizService(store, tutorials),
+  adaptiveQuiz,
+  knowledge,
+  consent,
+  pilot,
+  sharedLimits: sharedCounters,
   tutorials,
   mastery: new MasteryService(store, tutorials),
   admin,
@@ -201,6 +261,10 @@ server.listen(port, host, () => {
   console.log(`  run code:    ${runBackend ? `${runBackend.name} at ${new URL(runnerUrl).host} (site limit ${Number(env.RUNNER_DAILY_LIMIT ?? (rapidKey ? 45 : 2000))}/day)` : 'off (set JUDGE0_RAPIDAPI_KEY or RUNNER_URL); unchanged examples still show their output'}`);
   console.log(`  tutorials:   ${tutorials.list('en').totals.topics} topics, ${tutorials.list('en').totals.labs} labs`);
   console.log(`  live search: ${live.enabled ? 'on (approved sites only)' : 'off'}`);
+  console.log(`  retrieval:   ${siteSearch.mode}${vectorIndex ? ` (${vectorIndex instanceof PgVectorIndex ? 'pgvector' : `${vectorIndex.size} section vectors`}, ${vectorIndex.model})` : ' (no vector index: run scripts/build-embeddings.ts)'}; grounding check ${groundingMode ?? (embedder ? 'embedding' : 'lexical')}`);
+  console.log(`  pilot:       ${pilot?.open ? `open (post-test after ${pilot.postAfterDays} days${pilot.enrollUntil ? `, joins until ${pilot.enrollUntil}` : ''})` : 'closed (PILOT_OPEN=on to open /pilot.html)'}`);
+  console.log(`  counters:    ${sharedCounters ? 'shared across instances (database)' : 'per process (set SHARED_COUNTERS=on after migration 005 for several instances)'}`);
+  console.log(`  learner model: ${knowledge.graph.size} concepts, ${knowledge.graph.edges} prerequisite edges (BKT)`);
   console.log(`  instructor:  ${env.INSTRUCTOR_KEY ? 'key required' : 'open (set INSTRUCTOR_KEY before sharing)'}`);
   console.log(`  admin:       ${(env.ADMIN_EMAILS ?? '').split(',').filter((e) => e.trim()).length} email(s) in ADMIN_EMAILS; YouTube import and live numbers ${env.YOUTUBE_API_KEY ? 'on' : 'off (set YOUTUBE_API_KEY)'}`);
   console.log(`  alerts:      ${alerts.enabled ? [alerts.channels.telegram ? 'Telegram' : null, alerts.channels.webhook ? 'webhook' : null].filter(Boolean).join(' + ') : 'off (set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, or ALERT_WEBHOOK_URL)'}`);

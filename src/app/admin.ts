@@ -504,7 +504,7 @@ export class AdminService {
     if (newBatch && !imported.videos.some((v) => flags.has(v.id))) imported.videos.forEach((v, i) => { if (prevVideos[i]) flags.set(v.id, prevVideos[i]!); });
     const order: string[] = Array.isArray(body.videos) ? (body.videos as Json[]).map((v) => String(v.id)).filter((id) => imported.videos.some((x) => x.id === id)) : [];
     const ordered = [...order, ...imported.videos.map((v) => v.id).filter((id) => !order.includes(id))];
-    const videos = ordered.map((id) => {
+    const videos = ordered.map((id): Json => {
       const v = imported.videos.find((x) => x.id === id)!;
       const f = flags.get(id);
       return { ...v, hidden: f?.hidden === true, sample: access === 'paid' && f?.sample === true };

@@ -20,7 +20,7 @@ const DEFAULT_DESC = 'Free C, Data Structures, Algorithms, Java, Python, DBMS, C
 /** The admin site's address. Not linked anywhere public and not listed in robots.txt; only /api/me tells admins. */
 export const ADMIN_PATH = '/avada-kedavra';
 const HIDDEN = new Set([ADMIN_PATH, `${ADMIN_PATH}.html`]);
-const PRIVATE = new Set([...HIDDEN, '/certificate.html', '/instructor.html', '/dashboard.html', '/profile.html', '/buy.html', '/library.html', '/search.html']);
+const PRIVATE = new Set(['/consent.html', '/pilot.html', ...HIDDEN, '/certificate.html', '/instructor.html', '/dashboard.html', '/profile.html', '/buy.html', '/library.html', '/search.html']);
 
 const STATIC: Record<string, { title: string; description: string }> = {
   '/': { title: `${SITE} · Programming and CSE tutorials in Bangla and English`, description: DEFAULT_DESC },

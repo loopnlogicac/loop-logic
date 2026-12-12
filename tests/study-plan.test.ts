@@ -15,7 +15,7 @@ test('study plans use recorded wrong answers, cap review at three, give reasons 
   const { store, tutorials, plan } = setup();
   const topics = tutorials.allTopics('en').filter((t) => t.track === 'data-structures'); const first = topics[0]!;
   const qs = tutorials.topic(first.track, first.topic, 'en').quiz;
-  await store.addReadingEvents([row('alice', first.topic, 'view'), row('alice', first.topic, 'quiz', { score: 4, total: 10, correct: Object.fromEntries(qs.slice(0, 5).map((q) => [q.id, false])) }), row('bob', first.topic, 'ask', { question: 'PRIVATE QUESTION' })]);
+  await store.addReadingEvents([row('alice', first.topic, 'view'), row('alice', first.topic, 'quiz', { score: 4, total: 10, correct: Object.fromEntries(qs.slice(0, 5).map((q: any) => [q.id, false])) }), row('bob', first.topic, 'ask', { question: 'PRIVATE QUESTION' })]);
   const p = await plan.plan('alice', 'en'); assert.equal(p.next!.topic, topics[1]!.topic); assert.equal(p.review.length, 3); assert.match(p.review[0]!.reason, /40%/);
   assert.ok(!JSON.stringify(p).includes('"answer":')); assert.ok(!JSON.stringify(p).includes('PRIVATE QUESTION'));
   assert.deepEqual(p, await plan.plan('alice', 'en'));

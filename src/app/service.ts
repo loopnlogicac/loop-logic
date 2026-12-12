@@ -13,6 +13,7 @@ import { type TaskInstance, factsFor, generateL2, generateL4, toPublicTask } fro
 import { VERIFIER_VERSION } from '../core/verifier.ts';
 import { gradeTransfer, openTransfer } from '../assessment/vault.ts';
 import type { PracticeTutor } from '../ai/tutor.ts';
+import type { CoworkerWriter } from '../ai/coworker.ts';
 import type { Store } from '../store/store.ts';
 import type { SessionRecord, TraceRecord } from './types.ts';
 
@@ -33,7 +34,7 @@ export class AppError extends Error {
 
 const TENANT = 'demo';
 
-export type SessionView = ReturnType<LearningService['view']>;
+export type SessionView = Awaited<ReturnType<LearningService['view']>>;
 
 export interface AttemptResponse {
   attemptId: string;
@@ -53,11 +54,13 @@ export class LearningService {
   readonly store: Store;
   private readonly now: () => Date;
   private readonly tutor: PracticeTutor | null;
+  private readonly coworker: CoworkerWriter | null;
 
-  constructor(store: Store, options: { now?: () => Date; tutor?: PracticeTutor | null } = {}) {
+  constructor(store: Store, options: { now?: () => Date; tutor?: PracticeTutor | null; coworker?: CoworkerWriter | null } = {}) {
     this.store = store;
     this.now = options.now ?? (() => new Date());
     this.tutor = options.tutor ?? null;
+    this.coworker = options.coworker ?? null;
   }
 
   // ── queries ────────────────────────────────────────────────────────────
@@ -69,14 +72,20 @@ export class LearningService {
     return s;
   }
 
-  view(s: SessionRecord) {
+  async view(s: SessionRecord) {
+    const task = s.phase === 'practice' ? toPublicTask(s.current, s.lang) : null;
+    // The coworker's advice: model-written and verified by code when available, else the reviewed template.
+    if (task?.coworker) {
+      const written = this.coworker ? await this.coworker.message(s.current, s.lang) : null;
+      task.coworker = { ...task.coworker, ...(written ? { message: written } : {}), origin: written ? 'ai_verified' : 'reviewed' };
+    }
     return {
       sessionId: s.id,
       phase: s.phase,
       revision: s.revision,
       lang: s.lang,
       packVersion: s.packVersion,
-      task: s.phase === 'practice' ? toPublicTask(s.current, s.lang) : null,
+      task,
       transfer: s.phase === 'assessment' ? openTransfer(this.transferSeed(s), s.lang) : null,
       readyForTransfer: s.readyForTransfer,
       helpAvailable: s.phase === 'practice',
@@ -87,7 +96,7 @@ export class LearningService {
   }
 
   async getState(sessionId: string, learnerId: string) {
-    return this.view(await this.load(sessionId, learnerId));
+    return await this.view(await this.load(sessionId, learnerId));
   }
 
   async receipt(sessionId: string, learnerId: string) {
@@ -129,7 +138,7 @@ export class LearningService {
       updatedAt: now,
     };
     await this.store.commit(s, null, []);
-    return this.view(s);
+    return await this.view(s);
   }
 
   async setLanguage(sessionId: string, learnerId: string, lang: Lang) {
@@ -137,7 +146,7 @@ export class LearningService {
     // Language is a display preference, kept apart from knowledge evidence.
     const next = { ...s, lang: lang === 'bn' ? 'bn' as const : 'en' as const, revision: s.revision + 1, updatedAt: this.now().toISOString() };
     await this.store.commit(next, s.revision, []);
-    return this.view(next);
+    return await this.view(next);
   }
 
   async submitAttempt(sessionId: string, learnerId: string, input: { idempotencyKey?: string; expectedRevision?: number; answer?: RawAnswer }): Promise<AttemptResponse> {
@@ -232,7 +241,7 @@ export class LearningService {
       result: { allCorrect: graded.allCorrect, fields: graded.fields, assisted },
       diagnosis: { code: diagnosis.code, confidence: diagnosis.confidence, summary: diagnosis.summary },
       adaptation: { action: adaptation.action, reason: adaptation.reason, readyForTransfer: adaptation.readyForTransfer },
-      state: this.view(updated),
+      state: await this.view(updated),
     };
     await this.store.remember(`${s.id}:attempt:${key}`, response);
     return response;
@@ -277,13 +286,13 @@ export class LearningService {
         origin: aiText ? 'ai_checked' : 'reviewed_content',
       },
       note: { en: 'Using help marks your next answer as assisted.', bn: 'সাহায্য নিলে পরের উত্তরটি “সাহায্যসহ” হিসেবে ধরা হবে।' },
-      state: this.view(updated),
+      state: await this.view(updated),
     };
   }
 
   async startTransfer(sessionId: string, learnerId: string) {
     const s = await this.load(sessionId, learnerId);
-    if (s.phase === 'assessment') return { transfer: openTransfer(this.transferSeed(s), s.lang), state: this.view(s) };
+    if (s.phase === 'assessment') return { transfer: openTransfer(this.transferSeed(s), s.lang), state: await this.view(s) };
     if (s.phase === 'complete') throw new AppError('session_complete', 409, 'This session is complete.');
     if (!s.readyForTransfer) throw new AppError('not_ready', 409, 'Get two correct answers in a row without help first.');
     const transfer = openTransfer(this.transferSeed(s), s.lang);
@@ -306,7 +315,7 @@ export class LearningService {
       detail: { bank: transfer.bankVersion },
     };
     await this.store.commit(updated, s.revision, [event]);
-    return { transfer, state: this.view(updated) };
+    return { transfer, state: await this.view(updated) };
   }
 
   async submitTransfer(sessionId: string, learnerId: string, input: { idempotencyKey?: string; answer?: Record<string, unknown> }): Promise<TransferResponse> {
@@ -340,7 +349,7 @@ export class LearningService {
     const response: TransferResponse = {
       result: { correct: result.correct, fields: result.fields },
       receipt: buildReceipt(await this.store.events(s.id)),
-      state: this.view(updated),
+      state: await this.view(updated),
     };
     await this.store.remember(`${s.id}:transfer:${key}`, response);
     return response;

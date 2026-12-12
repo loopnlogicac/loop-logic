@@ -10,12 +10,18 @@ import { VideoExtrasService } from '../src/app/video-extras.ts';
 import { chatPage, courseSubject } from '../src/app/ask-context.ts';
 import { getCourse } from '../src/content/courses.ts';
 import { buildRoutes } from '../src/server/app.ts';
+import { TutorialService } from '../src/app/tutorials.ts';
+import { join } from 'node:path';
+
+// Production weighs words by how rare they are in the reviewed notes (IDF) in the grounding check.
+const tutorialsForIdf = new TutorialService(new MemoryStore(), join(import.meta.dirname, '..', 'content-kit'));
+const grounding = { weight: (t: string) => tutorialsForIdf.termWeight(t) };
 
 /** A provider that answers by citing whatever evidence ids it was given. */
 function citingProvider(reply: (user: string) => object) {
   const p: Provider & { calls: number; lastUser: string } = {
     name: 'fake', model: 'fake-1', calls: 0, lastUser: '',
-    async call(req) {
+    async call(req: any) {
       p.calls++;
       p.lastUser = req.user;
       return { text: JSON.stringify(reply(req.user)), provider: 'fake', model: 'fake-1', inputTokens: 10, outputTokens: 10 };
@@ -45,7 +51,7 @@ test('chat: a checked answer cites page evidence; uncited or invented answers fa
   const extras = new VideoExtrasService(store);
   await extras.save('F8OWdzcf6go', { materials: [{ title: 'Hello program', code: '#include <stdio.h>\nint main(void) { printf("hi"); return 0; }' }] });
   const good = citingProvider((user) => ({ explanation: 'printf is declared in stdio.h, which the program includes at the top before main.', citations: [idsIn(user)[0]], insufficient_evidence: false }));
-  const reading = new ReadingService(store, new AiGateway([good], { retryDelayMs: 1 }), new LiveSearch({ apiKey: null }), { dailyAiLimit: 2 });
+  const reading = new ReadingService(store, new AiGateway([good], { retryDelayMs: 1 }), new LiveSearch({ apiKey: null }), { dailyAiLimit: 2, grounding });
   const page = await chatPage({ kind: 'video', courseId: 'c-programming', videoId: 'F8OWdzcf6go' }, 'en', extras);
 
   const r = await reading.chat('u1', { question: 'Why do we include stdio.h?', lang: 'en', page });

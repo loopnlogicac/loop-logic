@@ -54,3 +54,23 @@ export function masteryDashboard(L) {
   api('GET', `/api/my-mastery?lang=${getLang()}`).then(({ tracks }) => box.append(...(tracks.length ? tracks.map((r) => el('p', {}, el('a', { href: `/learn.html?track=${encodeURIComponent(r.track)}`, text: r.title }), el('span', { text: ` · ${L.checkGain(r.pre, r.post)} · ${L.checkTopics(r.topics)}` }))) : [el('p', { text: L.checksEmpty })]))).catch(() => box.append(el('p', { text: L.checksError })));
   return box;
 }
+
+export const learnerModelStrings = {
+  en: { lmTitle: 'Study next (learner model)', lmHint: 'Estimated from your graded quiz and check answers with Bayesian Knowledge Tracing. An estimate per topic, never a label for you.', lmEmpty: 'Answer a topic quiz or check, and your estimates and next steps appear here.', lmOff: 'Personalised estimates are off for this account.', lmGuardian: 'Personalised estimates need a parent or guardian’s consent for learners under 18. Set it up in your profile.', lmConcepts: 'Your topics', lmModel: (m) => `Model: ${m.version}, ${m.concepts} concepts, ${m.prerequisiteEdges} prerequisite links; parameters: ${m.params}.` },
+  bn: { lmTitle: 'এরপর কী পড়বে (লার্নার মডেল)', lmHint: 'তোমার কুইজ আর চেকের উত্তর থেকে Bayesian Knowledge Tracing দিয়ে অনুমান। প্রতিটি টপিকের অনুমান, তোমার সম্পর্কে কোনো তকমা নয়।', lmEmpty: 'কোনো টপিকের কুইজ বা চেক দিলে এখানে অনুমান আর পরের ধাপ দেখাবে।', lmOff: 'এই অ্যাকাউন্টে ব্যক্তিগত অনুমান বন্ধ।', lmGuardian: '১৮ বছরের কম বয়সী শিক্ষার্থীর জন্য ব্যক্তিগত অনুমানে বাবা-মা বা অভিভাবকের সম্মতি লাগে। প্রোফাইল থেকে সেট করো।', lmConcepts: 'তোমার টপিক', lmModel: (m) => `মডেল: ${m.version}, ${m.concepts}টি ধারণা, ${m.prerequisiteEdges}টি পূর্বশর্ত সংযোগ; প্যারামিটার: ${m.params}।` },
+};
+
+/** "Study next" from the learner model, with each estimate and its reason. */
+export function learnerModelCard(L) {
+  const box = el('section', { class: 'card' }, el('h2', { text: L.lmTitle }), el('p', { class: 'small muted', text: L.lmHint }));
+  // Tutorial topics link to their page; lesson concepts (track "lesson:…") are shown as text.
+  const link = (id, title, track) => track && !track.startsWith('lesson:') ? el('a', { href: `/learn.html?track=${encodeURIComponent(track)}&topic=${encodeURIComponent(id)}`, text: title }) : el('b', { text: title });
+  api('GET', `/api/my-learner-model?lang=${getLang()}`).then((m) => {
+    if (!m.enabled) { box.append(m.reason === 'guardian_consent_needed' || m.reason === 'age_not_stated' ? el('p', {}, L.lmGuardian, ' ', el('a', { href: '/profile.html#consent', text: '→' })) : el('p', { text: L.lmOff })); return; }
+    if (!m.concepts.length) { box.append(el('p', { class: 'muted', text: L.lmEmpty })); return; }
+    box.append(el('ol', {}, ...m.next.map((r) => el('li', {}, link(r.concept, r.title, r.track), el('meter', { min: 0, max: 1, low: 0.4, high: 0.75, optimum: 1, value: r.pKnown, title: `${Math.round(r.pKnown * 100)}%` }), el('p', { class: 'small', text: r.reason })))));
+    box.append(el('h3', { text: L.lmConcepts }), el('ul', {}, ...m.concepts.slice(0, 8).map((c) => el('li', { class: 'small' }, link(c.concept, c.title, c.track), ` ${Math.round(c.pKnown * 100)}% · ${c.why}`))));
+    box.append(el('p', { class: 'small muted', text: L.lmModel(m.model) }));
+  }).catch(() => box.remove());
+  return box;
+}

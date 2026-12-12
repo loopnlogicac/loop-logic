@@ -68,13 +68,21 @@ export interface Store {
   /** Omit kind to enumerate every document for an admin backup. */
   listDocs(kind?: string): Promise<DocRow[]>;
   getDoc(kind: string, id: string): Promise<DocRow | undefined>;
+  /**
+   * Atomic fixed-window counter shared by every server instance (db/migrations/005_ai_core.sql).
+   * Adds `by` (0 reads without counting) and returns the count in the current window.
+   * Optional: stores without it keep counters per process.
+   */
+  incr?(key: string, windowSeconds: number, by?: number): Promise<number>;
   putDoc(row: DocRow): Promise<void>;
   deleteDoc(kind: string, id: string): Promise<void>;
   addAudit(row: AuditRow): Promise<void>;
   listAudit(limit?: number): Promise<AuditRow[]>;
 }
 
-export interface DocRow { kind: string; id: string; data: Record<string, any>; updatedAt: string }
+// `data` is a free-form JSON document. Typed as `any` (not Record<string, any>) because spreading an
+// index-signature type into an object literal drops its fields under TypeScript 5.9.
+export interface DocRow { kind: string; id: string; data: any; updatedAt: string }
 export interface AuditRow { at: string; actor: string; action: string; target: string; detail: Record<string, unknown> }
 
 export interface WaitlistRow { email: string; plan: string; lang: string; learnerId: string | null; createdAt: string }
@@ -189,6 +197,14 @@ export class MemoryStore implements Store {
   }
   private docs = new Map<string, DocRow>();
   private audit: AuditRow[] = [];
+  private counters = new Map<string, { n: number; until: number }>();
+  async incr(key: string, windowSeconds: number, by = 1) {
+    const t = Date.now();
+    const c = this.counters.get(key);
+    if (!c || c.until <= t) { this.counters.set(key, { n: Math.max(by, 0), until: t + windowSeconds * 1000 }); return Math.max(by, 0); }
+    c.n += Math.max(by, 0);
+    return c.n;
+  }
   async listDocs(kind?: string) {
     return [...this.docs.values()].filter((d) => kind === undefined || d.kind === kind).map((d) => structuredClone(d));
   }

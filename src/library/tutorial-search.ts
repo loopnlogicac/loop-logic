@@ -85,6 +85,26 @@ export class TutorialIndex {
 
   get size() { return this.docs.length; }
 
+  /** Inverse document frequency of a search token: rare subject words weigh more than common ones. */
+  idf(token: string): number {
+    const n = this.docs.length;
+    const df = this.df.get(token) ?? 0;
+    return Math.log(1 + (n - df + 0.5) / (df + 0.5));
+  }
+
+  /** One indexed section by id (vector search returns ids only). */
+  get(id: string): SearchHit | undefined {
+    const d = this.docs.find((x) => x.id === id);
+    if (!d) return undefined;
+    const { tf: _tf, len: _len, titleTokens: _tt, nameTokens: _nt, ...hit } = d;
+    return hit;
+  }
+
+  /** Every section as text, for building the embedding index (scripts/build-embeddings.ts). */
+  allSections(): { id: string; track: string; text: string }[] {
+    return this.docs.map((d) => ({ id: d.id, track: d.track, text: [d.topicTitle.en, d.sectionTitle.en, d.text.en, d.topicTitle.bn ?? '', d.sectionTitle.bn ?? '', d.text.bn ?? ''].filter(Boolean).join('\n') }));
+  }
+
   /** Searchable sections per track (the public Trusted sources page). */
   sectionsByTrack(): Map<string, number> {
     const out = new Map<string, number>();

@@ -89,7 +89,7 @@ test('class topic gains require minGroup distinct paired students, exclude outsi
 });
 
 test('pairing uses only valid first results; negative gains remain visible', () => {
-  const row = (type: string, score: number, total: number, at: string) => ({ id: at, learnerId: 'a', lessonId: 'tutorial:t:x', type, payload: { score, total }, at } as ReadingEventRow);
+  const row = (type: string, score: number, total: number, at: string) => ({ id: at, learnerId: 'a', lessonId: 'tutorial:t:x', type, payload: { score, total }, at } as unknown as ReadingEventRow);
   const ps = masteryPairs([row('pre_check', 3, 3, '1'), row('pre_check', 0, 3, '2'), row('post_check', 1, 5, '3'), row('post_check', 5, 5, '4'), { ...row('post_check', 100, 0, '5'), learnerId: 'invalid' }]);
   assert.equal(ps.length, 1); assert.equal(ps[0]!.gain, -80);
 });
