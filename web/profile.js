@@ -19,7 +19,7 @@ const T = {
     confirmPractice: 'Delete all practice sessions and evidence receipts? This can’t be undone.',
     doneReading: 'Reading profile reset.', donePractice: 'Practice history deleted.', saved: 'Saved',
     age: 'Age and guardian consent', ageSub: 'Learners under 18 get personalised lessons and topic estimates only with a parent or guardian’s consent. Everything else works the same.',
-    bands: { under13: 'Under 13', '13to17': '13 to 17', '18plus': '18 or older' }, ageNotStated: 'Please tell us your age group.',
+    ageGroup: 'Your age group', bands: { under13: 'Under 13', '13to17': '13 to 17', '18plus': '18 or older' }, ageNotStated: 'Please tell us your age group.',
     profilingOn: 'Personalisation is on.', profilingOff: 'Personalisation is off until a parent or guardian gives consent.',
     makeLink: 'Create a link for my guardian', linkSub: 'Send this link to your parent or guardian. They open it on their own phone, read what we keep, and decide. It works for 14 days.',
     copy: 'Copy link', copied: 'Link copied', given: (g) => `Consent given by ${g.name} (${g.relation.replace(/_/g, ' ')}) on ${g.date}.`, withdraw: 'Withdraw consent',
@@ -42,7 +42,7 @@ const T = {
     confirmPractice: 'সব অনুশীলন সেশন আর প্রমাণপত্র মুছে ফেলবে? এটা ফেরানো যাবে না।',
     doneReading: 'পড়ার প্রোফাইল রিসেট হয়েছে।', donePractice: 'অনুশীলনের ইতিহাস মুছে ফেলা হয়েছে।', saved: 'সেভ হয়েছে',
     age: 'বয়স আর অভিভাবকের সম্মতি', ageSub: '১৮ বছরের কম বয়সী শিক্ষার্থী শুধু বাবা-মা বা অভিভাবকের সম্মতি থাকলে ব্যক্তিগত পাঠ আর টপিকের অনুমান পায়। বাকি সব একই রকম চলে।',
-    bands: { under13: '১৩-র কম', '13to17': '১৩ থেকে ১৭', '18plus': '১৮ বা বেশি' }, ageNotStated: 'তোমার বয়সের দল জানাও।',
+    ageGroup: 'তোমার বয়সের দল', bands: { under13: '১৩-র কম', '13to17': '১৩ থেকে ১৭', '18plus': '১৮ বা বেশি' }, ageNotStated: 'তোমার বয়সের দল জানাও।',
     profilingOn: 'ব্যক্তিগতকরণ চালু।', profilingOff: 'বাবা-মা বা অভিভাবক সম্মতি না দেওয়া পর্যন্ত ব্যক্তিগতকরণ বন্ধ।',
     makeLink: 'অভিভাবকের জন্য লিংক বানাও', linkSub: 'লিংকটি বাবা-মা বা অভিভাবককে পাঠাও। তাঁরা নিজের ফোনে খুলে দেখবেন আমরা কী রাখি, তারপর সিদ্ধান্ত নেবেন। লিংক ১৪ দিন কাজ করবে।',
     copy: 'লিংক কপি করো', copied: 'লিংক কপি হয়েছে', given: (g) => `${g.name} (${g.relation.replace(/_/g, ' ')}) ${g.date} তারিখে সম্মতি দিয়েছেন।`, withdraw: 'সম্মতি তুলে নাও',
@@ -89,7 +89,7 @@ function consentCard(L) {
   const box = el('section', { class: 'card', id: 'consent' }, el('div', { class: 'card-head' }, el('h2', { text: L.age })), el('p', { class: 'muted small', text: L.ageSub }));
   if (!c) return box;
   const pick = async (v) => { try { consentState = await api('POST', '/api/consent/age', { ageBand: v }); guardianLink = null; toast(L.saved); await load(); } catch (e) { toast(e.message); } };
-  box.append(row(L.age, c.ageBand ? '' : L.ageNotStated, seg(Object.entries(L.bands), c.ageBand, pick, L.age)));
+  box.append(row(L.ageGroup, c.ageBand ? '' : L.ageNotStated, seg(Object.entries(L.bands), c.ageBand, pick, L.ageGroup)));
   if (c.needsGuardian) {
     box.append(el('p', { class: c.profiling ? 'small' : 'alert small', text: c.profiling ? L.profilingOn : L.profilingOff }));
     if (c.guardian) {
@@ -99,7 +99,7 @@ function consentCard(L) {
       box.append(el('p', { class: 'muted small', text: L.linkSub }));
       if (guardianLink) {
         const url = `${location.origin}${guardianLink}`;
-        box.append(el('div', { class: 'row' }, el('input', { type: 'text', readonly: true, value: url, 'aria-label': L.makeLink, style: 'flex:1;min-width:0' }),
+        box.append(el('div', { class: 'row' }, el('input', { type: 'text', readonly: true, value: url, 'aria-label': L.makeLink, style: 'flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit' }),
           el('button', { type: 'button', class: 'btn secondary', text: L.copy, onclick: async () => { try { await navigator.clipboard.writeText(url); toast(L.copied); } catch { /* select manually */ } } })));
       } else {
         box.append(el('button', { type: 'button', class: 'btn', text: L.makeLink, onclick: async () => { try { guardianLink = (await api('POST', '/api/consent/link')).path; render(lastProfile); } catch (e) { toast(e.message); } } }));
