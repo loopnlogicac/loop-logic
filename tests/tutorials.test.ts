@@ -19,7 +19,7 @@ test('tutorials load the accepted content-kit packages', () => {
 
 test('a topic page hides quiz answers and solutions', () => {
   const p = tut.topic('data-structures', 'ds-reverse-linked-list', 'en');
-  assert.ok(p.topic.bodyHtml.includes('<h2'));
+  assert.ok(p.topic.bodyHtml?.includes('<h2'));
   assert.ok(p.quiz.length >= 10);
   for (const q of p.quiz) { assert.equal('answer' in q, false); assert.equal('explanation' in q, false); }
   assert.ok(p.examples.every((e) => e.code.length > 0));

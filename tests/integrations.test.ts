@@ -120,7 +120,7 @@ test('Supabase sign-in: an unconfirmed email is not trusted, and a two-step toke
     [jwt({ aal: 'aal2', n: 2 })]: { id: 'u-2', email: 'boss@example.com', email_confirmed_at: '2026-01-01T00:00:00Z' },
   };
   const auth = supabaseAuth('https://proj.supabase.co', 'anon-key', async (_url, init) => {
-    const u = users[init.headers.authorization.slice(7)];
+    const u = users[(init.headers.authorization ?? '').slice(7)];
     return { ok: Boolean(u), status: u ? 200 : 401, json: async () => u };
   });
   const [unconfirmed, twoStep] = Object.keys(users);

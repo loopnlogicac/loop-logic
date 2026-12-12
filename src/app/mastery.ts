@@ -62,7 +62,7 @@ export class MasteryService {
       if (phase === 'pre' && s.post || phase === 'post' && s.pre && !s.pre.result) throw new AppError('check_order', 409, lang === 'bn' ? 'আগে চলমান চেক শেষ করো।' : 'Finish the open check first; the before check closes when the after check starts.');
       const quiz = this.tutorials.topic(track, topic, lang).quiz;
       if (!quiz.length) throw new AppError('not_found', 404, lang === 'bn' ? 'এই টপিকে এখনো কুইজ নেই।' : 'No quiz available.');
-      const ids = quiz.map((q: any) => String(q.id));
+      const ids: string[] = quiz.map((q: any) => String(q.id));
       for (let i = ids.length - 1; i > 0; i--) { const j = randomInt(i + 1); [ids[i], ids[j]] = [ids[j]!, ids[i]!]; }
       const used = new Set(s.pre?.ids ?? []);
       const ordered = phase === 'post' ? [...ids.filter((id) => !used.has(id)), ...ids.filter((id) => used.has(id))] : ids;

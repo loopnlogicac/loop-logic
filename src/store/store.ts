@@ -74,7 +74,9 @@ export interface Store {
   listAudit(limit?: number): Promise<AuditRow[]>;
 }
 
-export interface DocRow { kind: string; id: string; data: Record<string, any>; updatedAt: string }
+// `data` is a free-form JSON document. Typed as `any` (not Record<string, any>) because spreading an
+// index-signature type into an object literal drops its fields under TypeScript 5.9.
+export interface DocRow { kind: string; id: string; data: any; updatedAt: string }
 export interface AuditRow { at: string; actor: string; action: string; target: string; detail: Record<string, unknown> }
 
 export interface WaitlistRow { email: string; plan: string; lang: string; learnerId: string | null; createdAt: string }

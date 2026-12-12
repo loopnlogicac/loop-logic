@@ -53,7 +53,7 @@ test('class insights come from real activity and hide small groups', async () =>
   for (const [i, who] of ['s-1', 's-2'].entries()) {
     await classes.join(who, `${who}@x.com`, true, c.code);
     await tutorials.recordActivity(who, { kind: 'view', track: 'data-structures', topic });
-    await tutorials.gradeQuiz('data-structures', topic, who, Object.fromEntries(quiz.map((q, k) => [q.id, k === 0 && i === 0 ? 0 : 99])), 'en');
+    await tutorials.gradeQuiz('data-structures', topic, who, Object.fromEntries(quiz.map((q: any, k: number) => [q.id, k === 0 && i === 0 ? 0 : 99])), 'en');
   }
   let d = await classes.dashboard(teacher, c.id);
   assert.equal(d.enough, false);
@@ -76,16 +76,16 @@ test('assignments track each student; students see posts and their progress', as
   const { classes, tutorials } = setup();
   const c = await classes.saveClass(teacher, { name: 'DS', track: 'data-structures' });
   await classes.join('s-1', 's1@x.com', true, c.code);
-  const topics = tutorials.track('data-structures', 'en').modules[0]!.topics.filter((t) => t.available).slice(0, 2);
+  const topics = tutorials.track('data-structures', 'en').modules[0]!.topics.filter((t: any) => t.available).slice(0, 2);
   await assert.rejects(classes.saveAssignment(teacher, c.id, { title: 'Empty', items: [] }), /at least one/);
   const a = await classes.saveAssignment(teacher, c.id, { title: 'Foundations', due: '2026-11-27', items: [{ kind: 'read', topic: topics[0]!.id }, { kind: 'quiz', topic: topics[1]!.id }] });
   await classes.post(teacher, c.id, { title: 'Midterm syllabus', body: 'Arrays and linked lists.', pinned: true });
   await tutorials.recordActivity('s-1', { kind: 'view', track: 'data-structures', topic: topics[0]!.id });
   let mine = await classes.studentClasses('s-1');
   assert.equal(mine.classes[0]!.posts[0]!.title, 'Midterm syllabus');
-  assert.deepEqual(mine.classes[0]!.assignments[0]!.items.map((i) => i.done), [true, false]);
+  assert.deepEqual(mine.classes[0]!.assignments[0]!.items.map((i: any) => i.done), [true, false]);
   const quiz = tutorials.topic('data-structures', topics[1]!.id, 'en').quiz;
-  await tutorials.gradeQuiz('data-structures', topics[1]!.id, 's-1', Object.fromEntries(quiz.map((q) => [q.id, 99])), 'en');
+  await tutorials.gradeQuiz('data-structures', topics[1]!.id, 's-1', Object.fromEntries(quiz.map((q: any) => [q.id, 99])), 'en');
   mine = await classes.studentClasses('s-1');
   assert.equal(mine.classes[0]!.assignments[0]!.items[1]!.done, false, 'a failed quiz does not count');
   const d = await classes.dashboard(teacher, c.id);

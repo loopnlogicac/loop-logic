@@ -15,7 +15,7 @@ import { buildRoutes } from '../src/server/app.ts';
 function citingProvider(reply: (user: string) => object) {
   const p: Provider & { calls: number; lastUser: string } = {
     name: 'fake', model: 'fake-1', calls: 0, lastUser: '',
-    async call(req) {
+    async call(req: any) {
       p.calls++;
       p.lastUser = req.user;
       return { text: JSON.stringify(reply(req.user)), provider: 'fake', model: 'fake-1', inputTokens: 10, outputTokens: 10 };
