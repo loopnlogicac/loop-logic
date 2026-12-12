@@ -78,7 +78,7 @@ export class ReadingService {
   private readonly answerCache = new Map<string, { text: string; sources: SourceRef[] }>();
   private readonly budget: AiBudget;
   private readonly siteSearch: SiteSearch | null;
-  private readonly groundingMode: 'lexical' | 'embedding' | 'judge';
+  private readonly groundingMode: 'lexical' | 'embedding' | 'judge' | 'off';
   private readonly groundingEmbedder: Embedder | null;
   private readonly groundingWeight: ((token: string) => number) | undefined;
 
@@ -92,7 +92,7 @@ export class ReadingService {
     /** Site-wide (hybrid) search over reviewed tutorial sections, for Ask AI outside tutorial pages. */
     siteSearch?: SiteSearch | null;
     /** How grounded answers are checked against their sources: words (default), embeddings, or an LLM judge. */
-    grounding?: { mode?: 'lexical' | 'embedding' | 'judge'; embedder?: Embedder | null; weight?: (token: string) => number };
+    grounding?: { mode?: 'lexical' | 'embedding' | 'judge' | 'off'; embedder?: Embedder | null; weight?: (token: string) => number };
   } = {}) {
     this.store = store;
     this.chatCache = new AnswerCache(store);
@@ -116,6 +116,8 @@ export class ReadingService {
     const opts = { weight: this.groundingWeight };
     if (this.groundingMode === 'embedding' && this.groundingEmbedder) return embeddingGrounding(input, this.groundingEmbedder, opts);
     const lexical = lexicalGrounding(input, opts);
+    // 'off' is the before-upgrade baseline for eval/online.ts: scored, never blocks. Not for production.
+    if (this.groundingMode === 'off') return { ...lexical, supported: true, reason: 'ok' };
     if (this.groundingMode !== 'judge' || !lexical.supported || !this.gateway.enabled) return lexical;
     const r = await this.gateway.generate({ purpose: 'grounding_judge', system: JUDGE_RULES, user: judgePrompt(input), maxOutputTokens: 200, temperature: 0 });
     if (!r) return lexical; // judge unavailable: the word check stands
