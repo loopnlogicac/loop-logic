@@ -17,6 +17,9 @@ import type { AiGateway } from '../ai/gateway.ts';
 import { AiBudget, type AiClient } from '../ai/budget.ts';
 import { searchLocal } from '../library/retrieval.ts';
 import type { LiveSearch } from '../library/live.ts';
+import type { SiteSearch } from '../library/site-search.ts';
+import type { Embedder } from '../library/hybrid.ts';
+import { embeddingGrounding, JUDGE_RULES, judgePrompt, lexicalGrounding, parseJudge, type GroundingInput, type GroundingResult } from '../ai/grounding.ts';
 import type { ReadingEventRow, Store } from '../store/store.ts';
 import { applySignal, defaultProfile, normalizeProfile, type ReadingProfile, type ReadingSignal, type Subject } from './profile.ts';
 
@@ -74,18 +77,50 @@ export class ReadingService {
   private readonly dailyAiLimit: number;
   private readonly answerCache = new Map<string, { text: string; sources: SourceRef[] }>();
   private readonly budget: AiBudget;
+  private readonly siteSearch: SiteSearch | null;
+  private readonly groundingMode: 'lexical' | 'embedding' | 'judge';
+  private readonly groundingEmbedder: Embedder | null;
+  private readonly groundingWeight: ((token: string) => number) | undefined;
 
   /** Ask-AI answers shared across learners and restarts (no history, same page, language and style). */
   readonly chatCache: AnswerCache;
   /** Today's Ask-AI counts, for the admin AI page. */
   private chatCounts = { day: '', instant: 0, cached: 0, grounded: 0, general: 0, reviewed: 0, none: 0, overBudget: 0 };
-  constructor(store: Store, gateway: AiGateway, live: LiveSearch, options: { dailyAiLimit?: number; budget?: AiBudget } = {}) {
+  constructor(store: Store, gateway: AiGateway, live: LiveSearch, options: {
+    dailyAiLimit?: number;
+    budget?: AiBudget;
+    /** Site-wide (hybrid) search over reviewed tutorial sections, for Ask AI outside tutorial pages. */
+    siteSearch?: SiteSearch | null;
+    /** How grounded answers are checked against their sources: words (default), embeddings, or an LLM judge. */
+    grounding?: { mode?: 'lexical' | 'embedding' | 'judge'; embedder?: Embedder | null; weight?: (token: string) => number };
+  } = {}) {
     this.store = store;
     this.chatCache = new AnswerCache(store);
     this.gateway = gateway;
     this.live = live;
     this.dailyAiLimit = options.dailyAiLimit ?? 10;
     this.budget = options.budget ?? new AiBudget(store, { perLearner: this.dailyAiLimit });
+    this.siteSearch = options.siteSearch ?? null;
+    this.groundingEmbedder = options.grounding?.embedder ?? null;
+    this.groundingWeight = options.grounding?.weight;
+    const mode = options.grounding?.mode ?? (this.groundingEmbedder ? 'embedding' : 'lexical');
+    this.groundingMode = mode === 'embedding' && !this.groundingEmbedder ? 'lexical' : mode;
+  }
+
+  /**
+   * Second gate after the validator: do the cited sources support the answer?
+   * Word check always; embeddings or an LLM judge on top when configured. Fails closed
+   * only for the judge's malformed replies; an unavailable embedder keeps the word verdict.
+   */
+  async checkGrounding(input: GroundingInput): Promise<GroundingResult> {
+    const opts = { weight: this.groundingWeight };
+    if (this.groundingMode === 'embedding' && this.groundingEmbedder) return embeddingGrounding(input, this.groundingEmbedder, opts);
+    const lexical = lexicalGrounding(input, opts);
+    if (this.groundingMode !== 'judge' || !lexical.supported || !this.gateway.enabled) return lexical;
+    const r = await this.gateway.generate({ purpose: 'grounding_judge', system: JUDGE_RULES, user: judgePrompt(input), maxOutputTokens: 200, temperature: 0 });
+    if (!r) return lexical; // judge unavailable: the word check stands
+    const j = parseJudge(r.text);
+    return { ...lexical, method: 'judge', supported: j.supported, reason: j.supported ? 'ok' : 'judge_rejected' };
   }
 
   /** The shared AI allowance (also used by the gateway and the admin AI page). */
@@ -397,13 +432,19 @@ export class ReadingService {
       if (result) {
         const allowedNumbers = [...passages.flatMap((x) => [...extractNumbers(x.text.en), ...extractNumbers(x.text.bn)]), ...extractNumbers(block.anchors.join(' ')), ...extractNumbers(selection)];
         const v = validateAnswer(result.text, { allowedCitations: passages.map((x) => x.id), allowedNumbers, lang, maxWords });
-        if (v.ok) {
+        const g = v.ok ? await this.checkGrounding({
+          answer: v.value.explanation,
+          question: [selection, question].filter(Boolean).join(' '),
+          cited: passages.filter((x) => v.value.citations.includes(x.id)).map((x) => ({ id: x.id, text: `${x.text[lang]} ${x.text.en}` })),
+        }) : null;
+        if (v.ok && g && !g.supported) await this.gateway.logOutcome(req, result.provider, result.model, `fallback_grounding_${g.reason}`);
+        if (v.ok && g?.supported) {
           const cited = sources.filter((s) => v.value.citations.includes(s.id));
           this.answerCache.set(cacheKey, { text: v.value.explanation, sources: cited });
           if (this.answerCache.size > 2000) this.answerCache.delete(this.answerCache.keys().next().value!); // bounded memory
           return { kind: 'answer' as const, selectionType: type, origin: 'ai_checked' as const, title: null, text: v.value.explanation, refresher, sources: cited, chips, profile: this.summary(p, lang) };
         }
-        await this.gateway.logOutcome(req, result.provider, result.model, `fallback_${v.reason}`);
+        if (!v.ok) await this.gateway.logOutcome(req, result.provider, result.model, `fallback_${v.reason}`);
       }
     }
 
@@ -447,16 +488,22 @@ export class ReadingService {
     // Evidence: what the page itself provides (instructor materials, lesson
     // passages), then the reviewed library, then approved websites if needed.
     const query = [selection, question].filter(Boolean).join(' ');
-    type Ev = { id: string; text: string; source: SourceRef };
+    type Ev = { id: string; text: string; textEn?: string; source: SourceRef };
     const evidence: Ev[] = page.evidence.map((e) => ({ id: e.id, text: e.text, source: { id: e.id, title: e.title, location: e.location, reviewed: true, live: false, url: e.url } }));
     const local = searchLocal({ query, subject: page.subject, concepts: page.concepts, preferIds: page.passageIds, limit: 3 });
     for (const id of page.passageIds ?? []) {
       const ps = getPassage(id);
       if (ps && !evidence.some((e) => e.id === ps.id)) evidence.push({ id: ps.id, text: ps.text[lang], source: sourceOf(ps) });
     }
-    for (const h of local.hits) if (!evidence.some((e) => e.id === h.passage.id)) evidence.push({ id: h.passage.id, text: h.passage.text[lang], source: sourceOf(h.passage) });
+    // Outside tutorial pages, also search every reviewed tutorial section (hybrid keyword + meaning).
+    const site = page.kind !== 'tutorial' && this.siteSearch ? await this.siteSearch.search(query, lang, 3) : null;
+    const siteEv: Ev[] = (site?.hits ?? []).map((h) => ({ id: h.id, text: h.text, textEn: h.textEn, source: { id: h.id, title: h.title, location: h.location, reviewed: true, live: false, url: h.url } }));
+    const localEv: Ev[] = local.hits.map((h) => ({ id: h.passage.id, text: h.passage.text[lang], textEn: h.passage.text.en, source: sourceOf(h.passage) }));
+    // Strong tutorial matches go before weak library matches.
+    for (const e of site?.sufficient && !local.sufficient ? [...siteEv, ...localEv] : [...localEv, ...siteEv]) if (!evidence.some((x) => x.id === e.id)) evidence.push(e);
     let liveUsed = false;
-    if (this.live.enabled && (!local.sufficient || page.evidence.length === 0)) {
+    const needLive = page.kind === 'tutorial' || !site ? (!local.sufficient || page.evidence.length === 0) : !(local.sufficient || site.sufficient);
+    if (this.live.enabled && needLive) {
       for (const r of await this.live.search(query.slice(0, 200), page.subject)) {
         liveUsed = true;
         evidence.push({ id: r.url, text: r.content.slice(0, 1500), source: { id: r.url, title: r.title, location: r.domain, reviewed: false, live: true, url: r.url, retrievedAt: r.retrievedAt } });
@@ -500,13 +547,22 @@ export class ReadingService {
         const allowedNumbers = [...used.flatMap((e) => extractNumbers(e.text)), ...extractNumbers(query), ...extractNumbers(page.label)];
         const v = validateChatAnswer(result.text, { allowedCitations: used.map((e) => e.id), allowedNumbers, lang, maxWords });
         if (v.ok) {
-          const origin = v.value.grounded ? 'ai_checked' as const : 'ai_general' as const;
-          const cited = v.value.grounded ? used.filter((e) => v.value.citations.includes(e.id)).map((e) => e.source) : [];
+          // Second gate: the validator only knows the cited ids were sent; check the sources support the answer.
+          const grounding = v.value.grounded ? await this.checkGrounding({
+            answer: v.value.explanation,
+            question: query,
+            cited: used.filter((e) => v.value.citations.includes(e.id)).map((e) => ({ id: e.id, text: e.textEn && e.textEn !== e.text ? `${e.text} ${e.textEn}` : e.text })),
+          }) : null;
+          if (grounding && !grounding.supported) await this.gateway.logOutcome(req, result.provider, result.model, `downgrade_grounding_${grounding.reason}`);
+          const grounded = v.value.grounded && (grounding?.supported ?? false);
+          const origin = grounded ? 'ai_checked' as const : 'ai_general' as const;
+          const cited = grounded ? used.filter((e) => v.value.citations.includes(e.id)).map((e) => e.source) : [];
           // a general answer still lists the closest reviewed material so the learner can check
-          const related = v.value.grounded ? cited : used.filter((e) => e.source.reviewed).slice(0, 2).map((e) => e.source);
-          this.count(v.value.grounded ? 'grounded' : 'general');
+          const related = grounded ? cited : used.filter((e) => e.source.reviewed).slice(0, 2).map((e) => e.source);
+          this.count(grounded ? 'grounded' : 'general');
           if (!history.length) await this.chatCache.set(cacheKey, { text: v.value.explanation, sources: related, origin });
-          return { ...base, origin, text: v.value.explanation, sources: related, left: (await this.aiCallsLeft(learnerId, client)) };
+          const check = grounding ? { method: grounding.method, supported: grounding.supported, score: grounding.score, reason: grounding.reason, version: grounding.version } : null;
+          return { ...base, origin, text: v.value.explanation, sources: related, grounding: check, retrieval: site?.mode ?? 'keyword', left: (await this.aiCallsLeft(learnerId, client)) };
         }
         await this.gateway.logOutcome(req, result.provider, result.model, `fallback_${v.reason}`);
       }

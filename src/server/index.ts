@@ -17,7 +17,9 @@ import { ReadingService } from '../reading/service.ts';
 import { MasteryService } from '../app/mastery.ts';
 import { MemoryStore, type Store } from '../store/store.ts';
 import { SupabaseStore } from '../store/supabase.ts';
-import { gatewayFromEnv } from '../ai/gateway.ts';
+import { gatewayFromEnv, type FetchLike } from '../ai/gateway.ts';
+import { SiteSearch } from '../library/site-search.ts';
+import { VectorIndex, cachedEmbedder, geminiEmbedder } from '../library/hybrid.ts';
 import { AiBudget } from '../ai/budget.ts';
 import { AlertService, msUntilDhaka } from '../app/alerts.ts';
 import { CertificateService } from '../app/certificates.ts';
@@ -77,7 +79,22 @@ const learning = new LearningService(store, { tutor: new AiPracticeTutor(gateway
 // FREE_DAILY_AI_CALLS per learner, AI_GUEST_DAILY per network for guests, AI_DAILY_CAP model calls site-wide.
 const aiBudget = new AiBudget(store, { perLearner: Number(env.FREE_DAILY_AI_CALLS ?? 10), perGuestIp: Number(env.AI_GUEST_DAILY ?? 40), globalDaily: Number(env.AI_DAILY_CAP ?? 3000) });
 gateway.setBudget(aiBudget);
-const reading = new ReadingService(store, gateway, live, { dailyAiLimit: Number(env.FREE_DAILY_AI_CALLS ?? 10), budget: aiBudget });
+const tutorials = new TutorialService(store, join(here, '../../content-kit'));
+// Hybrid retrieval: embeddings of every reviewed tutorial section (built by scripts/build-embeddings.ts)
+// plus a Gemini embedder for questions. Without the index file or the key, search is keyword-only.
+const vectorIndex = VectorIndex.load(env.EMBEDDINGS_INDEX || join(here, '../../data/embeddings/sections.json'));
+const embedder = env.GEMINI_API_KEY && vectorIndex
+  ? cachedEmbedder(geminiEmbedder(env.GEMINI_API_KEY, fetch as unknown as FetchLike, { model: vectorIndex.model, dim: vectorIndex.dim }))
+  : null;
+const siteSearch = new SiteSearch(tutorials, { index: vectorIndex, embedder });
+// Grounding check after the validator: words (IDF-weighted) by default; GROUNDING_MODE=embedding or judge adds more.
+const groundingMode = env.GROUNDING_MODE === 'judge' || env.GROUNDING_MODE === 'embedding' || env.GROUNDING_MODE === 'lexical' ? env.GROUNDING_MODE : undefined;
+const reading = new ReadingService(store, gateway, live, {
+  dailyAiLimit: Number(env.FREE_DAILY_AI_CALLS ?? 10),
+  budget: aiBudget,
+  siteSearch,
+  grounding: { mode: groundingMode, embedder, weight: (t) => tutorials.termWeight(t) },
+});
 const instructor = new InstructorService(store, { minGroup: Number(env.MIN_GROUP_SIZE ?? 3) });
 const learner = new LearnerService(store, reading, learning);
 const labs = new LabService(store);
@@ -86,7 +103,6 @@ const watch = new WatchService(store, extras);
 // Premium videos play on at most MAX_DEVICES devices per account (default 2).
 const devices = new DeviceGuard(store, { max: Number(env.MAX_DEVICES ?? 2) || 2 });
 watch.setDeviceGuard(devices);
-const tutorials = new TutorialService(store, join(here, '../../content-kit'));
 // Admins: everyone in ADMIN_EMAILS, plus people an admin gives the role in the admin site.
 const admin = new AdminService(store, tutorials, watch, { adminEmails: (env.ADMIN_EMAILS ?? '').split(','), youtubeKey: env.YOUTUBE_API_KEY || null, seedPlannedCourses: env.SEED_PLANNED_COURSES !== 'false' });
 const notices = new NoticeService(store);
@@ -201,6 +217,7 @@ server.listen(port, host, () => {
   console.log(`  run code:    ${runBackend ? `${runBackend.name} at ${new URL(runnerUrl).host} (site limit ${Number(env.RUNNER_DAILY_LIMIT ?? (rapidKey ? 45 : 2000))}/day)` : 'off (set JUDGE0_RAPIDAPI_KEY or RUNNER_URL); unchanged examples still show their output'}`);
   console.log(`  tutorials:   ${tutorials.list('en').totals.topics} topics, ${tutorials.list('en').totals.labs} labs`);
   console.log(`  live search: ${live.enabled ? 'on (approved sites only)' : 'off'}`);
+  console.log(`  retrieval:   ${siteSearch.mode}${vectorIndex ? ` (${vectorIndex.size} section vectors, ${vectorIndex.model})` : ' (no vector index: run scripts/build-embeddings.ts)'}; grounding check ${groundingMode ?? (embedder ? 'embedding' : 'lexical')}`);
   console.log(`  instructor:  ${env.INSTRUCTOR_KEY ? 'key required' : 'open (set INSTRUCTOR_KEY before sharing)'}`);
   console.log(`  admin:       ${(env.ADMIN_EMAILS ?? '').split(',').filter((e) => e.trim()).length} email(s) in ADMIN_EMAILS; YouTube import and live numbers ${env.YOUTUBE_API_KEY ? 'on' : 'off (set YOUTUBE_API_KEY)'}`);
   console.log(`  alerts:      ${alerts.enabled ? [alerts.channels.telegram ? 'Telegram' : null, alerts.channels.webhook ? 'webhook' : null].filter(Boolean).join(' + ') : 'off (set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, or ALERT_WEBHOOK_URL)'}`);
