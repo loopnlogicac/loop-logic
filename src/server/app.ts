@@ -27,6 +27,7 @@ import { viewerCode, type DeviceGuard } from '../app/devices.ts';
 import type { LabService } from '../app/labs.ts';
 import type { TutorialService } from '../app/tutorials.ts';
 import type { MasteryService } from '../app/mastery.ts';
+import type { KnowledgeService } from '../learner/knowledge-service.ts';
 import type { AdminService } from '../app/admin.ts';
 import type { YoutubeSync } from '../app/youtube-sync.ts';
 import type { QuestionBankService } from '../app/question-bank.ts';
@@ -75,6 +76,8 @@ export interface AppDeps {
   adaptiveQuiz?: AdaptiveQuizService;
   tutorials: TutorialService;
   mastery?: MasteryService;
+  /** Learner model: Bayesian Knowledge Tracing over the concept graph. */
+  knowledge?: KnowledgeService;
   admin?: AdminService;
   /** Live YouTube numbers and course playlists (optional; the snapshot is used without it). */
   youtube?: YoutubeSync;
@@ -479,6 +482,11 @@ export function buildRoutes(d: AppDeps): Route[] {
     }),
     route('GET', '/api/my-mastery', ({ learnerId, query }) => mastery().learner(learnerId, lang(query.get('lang'))), 'learner'),
     route('GET', '/api/admin/mastery', () => mastery().overall(), 'admin'),
+    route('GET', '/api/my-learner-model', ({ learnerId, query }) => {
+      if (!d.knowledge) throw new AppError('unavailable', 503, 'The learner model is unavailable.');
+      const track = String(query.get('track') ?? '').slice(0, 60) || undefined;
+      return d.knowledge.overview(learnerId, lang(query.get('lang')), track);
+    }, 'learner'),
     route('GET', '/api/learn/:track/:topic/checks', ({ learnerId, params, query }) => mastery().get(learnerId, params.track!, params.topic!, lang(query.get('lang'))), 'learner'),
     route('POST', '/api/learn/:track/:topic/checks/:phase', ({ learnerId, params, body }) => mastery().start(learnerId, params.track!, params.topic!, params.phase!, lang(body.lang)), 'learner'),
     route('POST', '/api/learn/:track/:topic/checks/:phase/submit', ({ learnerId, params, body }) => mastery().submit(learnerId, params.track!, params.topic!, params.phase!, body.answers, lang(body.lang)), 'learner'),

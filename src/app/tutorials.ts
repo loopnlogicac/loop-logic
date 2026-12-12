@@ -406,6 +406,20 @@ export class TutorialService {
   /** Visible track ids (sitemap). */
   trackIds() { return [...this.tracks.keys()].filter((id) => !this.hidden.has(id)); }
 
+  /** Every visible topic as a concept node with its prerequisites (for the learner model's concept graph). */
+  conceptNodes(): { id: string; title: Bi; track: string; prerequisites: string[]; order: number }[] {
+    const out: { id: string; title: Bi; track: string; prerequisites: string[]; order: number }[] = [];
+    for (const t of this.tracks.values()) {
+      if (this.hidden.has(t.id)) continue;
+      const base = (TRACK_INFO[t.id]?.order ?? 99) * 10_000;
+      t.order.forEach((id, i) => {
+        const j = t.topics.get(id)!.json;
+        out.push({ id, title: { en: pick(j.title, 'en'), bn: pick(j.title, 'bn') }, track: t.id, prerequisites: (j.prerequisites ?? []).map(String), order: base + i });
+      });
+    }
+    return out;
+  }
+
   /** Title and description for a track or topic page (SEO). */
   pageInfo(trackId: string, topicId: string | null, lang: Lang) {
     const t = this.tracks.get(trackId);

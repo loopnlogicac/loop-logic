@@ -19,6 +19,7 @@ import { MemoryStore, type Store } from '../store/store.ts';
 import { SupabaseStore } from '../store/supabase.ts';
 import { gatewayFromEnv, type FetchLike } from '../ai/gateway.ts';
 import { SiteSearch } from '../library/site-search.ts';
+import { KnowledgeService } from '../learner/knowledge-service.ts';
 import { VectorIndex, cachedEmbedder, geminiEmbedder } from '../library/hybrid.ts';
 import { AiBudget } from '../ai/budget.ts';
 import { AlertService, msUntilDhaka } from '../app/alerts.ts';
@@ -89,6 +90,11 @@ const embedder = env.GEMINI_API_KEY && vectorIndex
 const siteSearch = new SiteSearch(tutorials, { index: vectorIndex, embedder });
 // Grounding check after the validator: words (IDF-weighted) by default; GROUNDING_MODE=embedding or judge adds more.
 const groundingMode = env.GROUNDING_MODE === 'judge' || env.GROUNDING_MODE === 'embedding' || env.GROUNDING_MODE === 'lexical' ? env.GROUNDING_MODE : undefined;
+// Learner model: BKT over the concept graph (tutorial prerequisites + lesson concepts).
+// BKT_PARAMS points at parameters fitted on real logs (scripts/fit_bkt.py); defaults otherwise.
+const knowledge = new KnowledgeService(store, tutorials, { paramsFile: env.BKT_PARAMS || join(here, '../../data/bkt-params.json') });
+const adaptiveQuiz = new AdaptiveQuizService(store, tutorials);
+adaptiveQuiz.setKnowledge(knowledge);
 const reading = new ReadingService(store, gateway, live, {
   dailyAiLimit: Number(env.FREE_DAILY_AI_CALLS ?? 10),
   budget: aiBudget,
@@ -157,7 +163,8 @@ const server = createApp({
   labs,
   watch,
   extras,
-  adaptiveQuiz: new AdaptiveQuizService(store, tutorials),
+  adaptiveQuiz,
+  knowledge,
   tutorials,
   mastery: new MasteryService(store, tutorials),
   admin,
@@ -218,6 +225,7 @@ server.listen(port, host, () => {
   console.log(`  tutorials:   ${tutorials.list('en').totals.topics} topics, ${tutorials.list('en').totals.labs} labs`);
   console.log(`  live search: ${live.enabled ? 'on (approved sites only)' : 'off'}`);
   console.log(`  retrieval:   ${siteSearch.mode}${vectorIndex ? ` (${vectorIndex.size} section vectors, ${vectorIndex.model})` : ' (no vector index: run scripts/build-embeddings.ts)'}; grounding check ${groundingMode ?? (embedder ? 'embedding' : 'lexical')}`);
+  console.log(`  learner model: ${knowledge.graph.size} concepts, ${knowledge.graph.edges} prerequisite edges (BKT)`);
   console.log(`  instructor:  ${env.INSTRUCTOR_KEY ? 'key required' : 'open (set INSTRUCTOR_KEY before sharing)'}`);
   console.log(`  admin:       ${(env.ADMIN_EMAILS ?? '').split(',').filter((e) => e.trim()).length} email(s) in ADMIN_EMAILS; YouTube import and live numbers ${env.YOUTUBE_API_KEY ? 'on' : 'off (set YOUTUBE_API_KEY)'}`);
   console.log(`  alerts:      ${alerts.enabled ? [alerts.channels.telegram ? 'Telegram' : null, alerts.channels.webhook ? 'webhook' : null].filter(Boolean).join(' + ') : 'off (set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, or ALERT_WEBHOOK_URL)'}`);
