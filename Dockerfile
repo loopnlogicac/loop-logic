@@ -8,6 +8,7 @@ COPY package.json package-lock.json ./
 COPY src ./src
 COPY web ./web
 COPY content-kit ./content-kit
+COPY pilot/tests ./pilot/tests
 COPY server.cjs ./
 # Optional: data/embeddings/sections.json and data/bkt-params.json, when built (git-ignored).
 COPY data ./data

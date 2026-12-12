@@ -21,6 +21,7 @@ import { gatewayFromEnv, type FetchLike } from '../ai/gateway.ts';
 import { SiteSearch } from '../library/site-search.ts';
 import { KnowledgeService } from '../learner/knowledge-service.ts';
 import { ConsentService } from '../app/consent.ts';
+import { PilotService } from '../app/pilot.ts';
 import { VectorIndex, cachedEmbedder, geminiEmbedder, type VectorSearcher } from '../library/hybrid.ts';
 import { PgVectorIndex } from '../library/pgvector.ts';
 import { AiBudget } from '../ai/budget.ts';
@@ -117,6 +118,16 @@ const profilingAllowed = async (id: string) => {
   return arm?.data?.arm === 'standard' ? { allowed: false, reason: 'pilot_standard_arm' } : c;
 };
 knowledge.setConsentCheck(profilingAllowed);
+// Online learning pilot: PILOT_OPEN=on opens /pilot.html (PILOT_ENROLL_UNTIL, PILOT_CLOSES_AT as ISO
+// times; PILOT_POST_AFTER_DAYS, default 5). Off by default.
+const pilotItems = join(here, '../../pilot/tests/items.json');
+const pilot = existsSync(pilotItems) ? new PilotService(store, pilotItems, {
+  open: env.PILOT_OPEN === 'on',
+  enrollUntil: env.PILOT_ENROLL_UNTIL || null,
+  closesAt: env.PILOT_CLOSES_AT || null,
+  postAfterDays: Number(env.PILOT_POST_AFTER_DAYS ?? 5),
+  allowGuests: auth.mode === 'anonymous',
+}) : undefined;
 const reading = new ReadingService(store, gateway, live, {
   dailyAiLimit: Number(env.FREE_DAILY_AI_CALLS ?? 10),
   budget: aiBudget,
@@ -189,6 +200,7 @@ const server = createApp({
   adaptiveQuiz,
   knowledge,
   consent,
+  pilot,
   sharedLimits: sharedCounters,
   tutorials,
   mastery: new MasteryService(store, tutorials),
@@ -250,6 +262,7 @@ server.listen(port, host, () => {
   console.log(`  tutorials:   ${tutorials.list('en').totals.topics} topics, ${tutorials.list('en').totals.labs} labs`);
   console.log(`  live search: ${live.enabled ? 'on (approved sites only)' : 'off'}`);
   console.log(`  retrieval:   ${siteSearch.mode}${vectorIndex ? ` (${vectorIndex instanceof PgVectorIndex ? 'pgvector' : `${vectorIndex.size} section vectors`}, ${vectorIndex.model})` : ' (no vector index: run scripts/build-embeddings.ts)'}; grounding check ${groundingMode ?? (embedder ? 'embedding' : 'lexical')}`);
+  console.log(`  pilot:       ${pilot?.open ? `open (post-test after ${pilot.postAfterDays} days${pilot.enrollUntil ? `, joins until ${pilot.enrollUntil}` : ''})` : 'closed (PILOT_OPEN=on to open /pilot.html)'}`);
   console.log(`  counters:    ${sharedCounters ? 'shared across instances (database)' : 'per process (set SHARED_COUNTERS=on after migration 005 for several instances)'}`);
   console.log(`  learner model: ${knowledge.graph.size} concepts, ${knowledge.graph.edges} prerequisite edges (BKT)`);
   console.log(`  instructor:  ${env.INSTRUCTOR_KEY ? 'key required' : 'open (set INSTRUCTOR_KEY before sharing)'}`);

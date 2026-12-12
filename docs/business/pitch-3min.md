@@ -36,7 +36,7 @@ On our 44-pair test set, the grounding check caught 23 of 24 unsupported answers
 
 "[If the pilot ran:] In a randomised pilot with [n] students, the adaptive group's normalised gain was [g_adaptive] versus [g_standard] (Hedges' g = [g], 95% CI [low, high]). [If not: cut this sentence and say 'Our randomised pilot protocol is ready and runs with [institution] in [month].']
 
-[Traction: real numbers only, from the admin dashboard: [N] learners, [M] questions answered, [K] paying.] [Signed LOIs: [count], with [names, if they agreed].]
+Our YouTube lessons have 1.1 million views [team-reported, 12 Dec 2026: show the channel analytics screenshot]. [Site traction, real numbers only, from the admin dashboard: [N] learners, [M] questions answered, [K] paying.] [Signed LOIs: [count], with [names, if they agreed].]
 
 It runs as one container with shared database counters, so it scales across instances. [NRB collaborator: [name], [role], only if agreed in writing.]
 
@@ -52,6 +52,7 @@ Loop & Logic: an AI teacher that shows its work, in the student's own language."
 | 23 of 24 unsupported caught; validator 0 | `eval/results/offline-2026-12-12.json` → grounding (team-written set; say "on our test set") |
 | 482 concepts | Server start-up log, "learner model" line |
 | Pilot numbers | `pilot/analyze.py` output only |
+| 1.1M YouTube views | Team-reported 12 Dec 2026; keep a dated screenshot of YouTube Studio analytics |
 | Traction | Admin dashboard export, dated |
 
 ## Q&A preparation (likely judge questions)

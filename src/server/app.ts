@@ -29,6 +29,7 @@ import type { TutorialService } from '../app/tutorials.ts';
 import type { MasteryService } from '../app/mastery.ts';
 import type { KnowledgeService } from '../learner/knowledge-service.ts';
 import type { ConsentService } from '../app/consent.ts';
+import type { PilotService } from '../app/pilot.ts';
 import type { AdminService } from '../app/admin.ts';
 import type { YoutubeSync } from '../app/youtube-sync.ts';
 import type { QuestionBankService } from '../app/question-bank.ts';
@@ -79,6 +80,8 @@ export interface AppDeps {
   mastery?: MasteryService;
   /** Learner model: Bayesian Knowledge Tracing over the concept graph. */
   knowledge?: KnowledgeService;
+  /** Online learning pilot (pilot/README.md, online mode). */
+  pilot?: PilotService;
   /** Share strict rate limits across instances through store.incr (needs migration 005). */
   sharedLimits?: boolean;
   /** Age band and guardian consent: learners under 18 are profiled only with a guardian's consent. */
@@ -227,6 +230,7 @@ const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/interview\/(check|mock)$/, 150, 10 * 60_000],
   [/^\/api\/admin\/alerts\/test$/, 5, 10 * 60_000],
   [/^\/api\/consent\/(guardian|link)/, 20, 10 * 60_000],
+  [/^\/api\/pilot\/(enroll|pre|post)$/, 20, 10 * 60_000],
 ];
 
 function route(method: string, path: string, handler: Handler, auth: Route['auth'] = 'learner', maxBody?: number): Route {
@@ -299,6 +303,10 @@ export function buildRoutes(d: AppDeps): Route[] {
   };
   const startedAt = Date.now();
   const search = d.search ?? (d.search = new SearchService(tutorials, d.admin));
+  const pilot = () => {
+    if (!d.pilot) throw new AppError('unavailable', 503, 'The study is not running on this server.');
+    return d.pilot;
+  };
   const consent = () => {
     if (!d.consent) throw new AppError('unavailable', 503, 'Consent settings are unavailable on this server.');
     return d.consent;
@@ -460,6 +468,13 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('GET', '/api/profile', ({ query, learnerId }) => learner.profileView(learnerId, lang(query.get('lang')))),
     route('GET', '/api/profile/export', async ({ learnerId }) => ({ ...(await learner.exportData(learnerId)), consent: d.consent ? await d.consent.export(learnerId) : null })),
     // age band and guardian consent (learner side; the guardian side needs no account, only the one-time link)
+    // online learning pilot (codes only in the export)
+    route('GET', '/api/pilot', ({ learnerId, query }) => pilot().state(learnerId, lang(query.get('lang'))), 'learner'),
+    route('POST', '/api/pilot/enroll', (ctx) => pilot().enroll(ctx.learnerId, isIn(ctx), ctx.body ?? {}, lang(ctx.body?.lang)), 'learner'),
+    route('POST', '/api/pilot/pre', ({ learnerId, body }) => pilot().submitPre(learnerId, body.answers, lang(body.lang)), 'learner'),
+    route('POST', '/api/pilot/post', ({ learnerId, body }) => pilot().submitPost(learnerId, body.answers, lang(body.lang)), 'learner'),
+    route('POST', '/api/pilot/withdraw', ({ learnerId, body }) => pilot().withdraw(learnerId, lang(body.lang)), 'learner'),
+    route('GET', '/api/admin/pilot.csv', async () => new Download(await pilot().exportCsv(), 'text/csv; charset=utf-8', 'pilot-results.csv'), 'admin'),
     route('GET', '/api/consent', ({ learnerId }) => consent().status(learnerId), 'learner'),
     route('POST', '/api/consent/age', ({ learnerId, body }) => consent().setAgeBand(learnerId, body.ageBand), 'learner'),
     route('POST', '/api/consent/link', ({ learnerId }) => consent().createLink(learnerId), 'learner'),

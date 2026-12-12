@@ -2,6 +2,22 @@
 
 Status: **ready to run, not run.** No participant data exists. The team must not quote any result until `analyze.py` has run on real scores. The output file is the result, together with its date and n.
 
+## Online mode (chosen for this pilot)
+
+The study runs on the site itself, so the team's audience can take part without a supervised room.
+
+1. Set `PILOT_OPEN=on`, `PILOT_ENROLL_UNTIL=2026-12-16T18:00:00Z`, `PILOT_CLOSES_AT=2026-12-23T18:00:00Z` (and keep `PILOT_POST_AFTER_DAYS=5`) on the deployed site.
+2. Post the recruitment message (`recruitment.md`) with the link `https://loopnlogic.com/pilot.html`.
+3. A signed-in learner confirms they are 18 or older and consents on the page. They take quiz 1 (form A or B, alternating by participant number) and are assigned to a group automatically. Assignment uses permuted blocks of 2 within the strata (quiz-1 score ≥ 5 or not × form order).
+4. The study page lists the four ML evaluation topics and the practice task. Quiz 2 (the other form) opens 5 days after joining.
+5. On 23 Dec, an admin downloads `/api/admin/pilot.csv`. It has codes only, plus each participant's over-reliance counts. Rename the columns `pre`/`post` as they are and run `python3 pilot/analyze.py --scores pilot.csv`. The over-reliance columns can be split into `reliance.csv`.
+
+Differences from the supervised design below:
+
+- The quizzes are unsupervised, so participants could look things up. Report this as a limitation.
+- Only participants who finish quiz 2 count as completers.
+- The randomisation is server-side. Its seed is not reproducible, but every assignment is stored with its stratum.
+
 ## Question
 
 Do students learn more about evaluating classifiers when lessons adapt to them? Adaptation here means the Bayesian Knowledge Tracing learner model and "study next" recommendations. The comparison is the same content without personalisation. Secondary question: how often do students follow deliberately wrong AI advice (over-reliance)?
