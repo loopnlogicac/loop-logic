@@ -198,6 +198,15 @@ export class SupabaseStore implements Store {
       out.push(...rows.map((r) => ({ kind: r.kind, id: r.id, data: r.data, updatedAt: r.updated_at })));
     }
   }
+  async incr(key: string, windowSeconds: number, by = 1): Promise<number> {
+    return Number(await this.rest('POST', 'rpc/ll_incr', { p_key: key, p_window_seconds: Math.max(1, Math.round(windowSeconds)), p_by: by }));
+  }
+
+  /** Raw RPC call for optional features (pgvector search). */
+  rpc<T = unknown>(name: string, args: Record<string, unknown>): Promise<T> { return this.rest<T>('POST', `rpc/${name}`, args); }
+  /** Upsert rows into a table (used by scripts, e.g. loading section embeddings). */
+  upsert(table: string, rows: Record<string, unknown>[]): Promise<unknown> { return this.rest('POST', `${table}?on_conflict=id`, rows, 'resolution=merge-duplicates,return=minimal'); }
+
   async getDoc(kind: string, id: string): Promise<DocRow | undefined> {
     const rows = await this.rest<{ kind: string; id: string; data: Record<string, any>; updated_at: string }[]>('GET', `ll_docs?kind=eq.${this.q(kind)}&id=eq.${this.q(id)}&select=*`);
     const r = rows[0];

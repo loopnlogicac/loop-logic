@@ -79,6 +79,8 @@ export interface AppDeps {
   mastery?: MasteryService;
   /** Learner model: Bayesian Knowledge Tracing over the concept graph. */
   knowledge?: KnowledgeService;
+  /** Share strict rate limits across instances through store.incr (needs migration 005). */
+  sharedLimits?: boolean;
   /** Age band and guardian consent: learners under 18 are profiled only with a guardian's consent. */
   consent?: ConsentService;
   admin?: AdminService;
@@ -798,6 +800,18 @@ export function versionAssets(html: string, build: string): string {
 export function createApp(d: AppDeps) {
   const routes = buildRoutes(d);
   const limiter = new RateLimiter();
+  // Strict limits (codes, payments, AI, consent links) are shared across instances when the store
+  // has atomic counters (db/migrations/005_ai_core.sql); otherwise, or if the call fails, per process.
+  let sharedLimits = Boolean(d.sharedLimits && d.store?.incr);
+  const takeStrict = async (key: string, limit: number, windowMs: number): Promise<boolean> => {
+    if (sharedLimits) {
+      try { return (await d.store!.incr!(`rl:${key}`, Math.ceil(windowMs / 1000), 1)) <= limit; } catch (e) {
+        sharedLimits = false;
+        console.warn(`rate limits: shared counters unavailable (${(e as Error).message.slice(0, 120)}); using per-process limits.`);
+      }
+    }
+    return limiter.take(key, limit, windowMs);
+  };
   const publicDir = resolve(d.publicDir);
   const build = d.build ?? Date.now().toString(36);
   const connect = ["'self'", d.config.supabaseUrl && d.auth.mode !== 'anonymous' ? new URL(d.config.supabaseUrl).origin : ''].filter(Boolean).join(' ');
@@ -871,7 +885,7 @@ export function createApp(d: AppDeps) {
       if (!limiter.take(`all:${ip}`, 600, 5 * 60_000)) return send(res, 429, { error: { code: 'rate_limited', message: 'Too many requests. Wait a few minutes and try again.', bn: 'অনেক বেশি অনুরোধ। কয়েক মিনিট পরে আবার চেষ্টা করো।' } }, { 'retry-after': '120' });
       if (req.method !== 'GET') {
         const strict = STRICT_LIMITS.find(([re]) => re.test(url.pathname));
-        if (strict && !limiter.take(`${strict[0].source}:${ip}`, strict[1], strict[2])) return send(res, 429, { error: { code: 'rate_limited', message: 'Too many attempts. Wait a few minutes and try again.', bn: 'অনেকবার চেষ্টা হয়েছে। কয়েক মিনিট পরে আবার চেষ্টা করো।' } }, { 'retry-after': '300' });
+        if (strict && !(await takeStrict(`${strict[0].source}:${ip}`, strict[1], strict[2]))) return send(res, 429, { error: { code: 'rate_limited', message: 'Too many attempts. Wait a few minutes and try again.', bn: 'অনেকবার চেষ্টা হয়েছে। কয়েক মিনিট পরে আবার চেষ্টা করো।' } }, { 'retry-after': '300' });
       }
 
       let learnerId = '';

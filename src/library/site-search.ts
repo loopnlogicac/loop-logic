@@ -8,7 +8,7 @@
 
 import type { TutorialService } from '../app/tutorials.ts';
 import type { Lang } from '../content/pricing-pack.ts';
-import { HybridSearch, type Embedder, type VectorIndex } from './hybrid.ts';
+import { HybridSearch, type Embedder, type VectorSearcher } from './hybrid.ts';
 
 export interface SiteEvidence { id: string; title: string; location: string; url: string; text: string; textEn: string; via: ('keyword' | 'vector')[] }
 
@@ -19,7 +19,7 @@ export class SiteSearch {
   private readonly tutorials: TutorialService;
   private readonly hybrid: HybridSearch<string>;
 
-  constructor(tutorials: TutorialService, opts: { index?: VectorIndex | null; embedder?: Embedder | null } = {}) {
+  constructor(tutorials: TutorialService, opts: { index?: VectorSearcher | null; embedder?: Embedder | null } = {}) {
     this.tutorials = tutorials;
     this.hybrid = new HybridSearch<string>({
       keyword: (q, limit) => {

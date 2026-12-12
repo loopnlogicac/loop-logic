@@ -161,6 +161,14 @@ export function rrf(lists: string[][], k = 60): { id: string; score: number }[] 
 
 export interface RetrievalHit<T> { id: string; item: T; score: number; via: ('keyword' | 'vector')[]; /** BM25 score when the keyword search found it. */ keywordScore?: number }
 
+/** Anything that ranks document ids by similarity to a query vector (in memory or pgvector). */
+export interface VectorSearcher {
+  readonly model: string;
+  readonly dim: number;
+  readonly size: number;
+  search(query: number[], limit?: number, filter?: (id: string) => boolean): { id: string; score: number }[] | Promise<{ id: string; score: number }[]>;
+}
+
 /**
  * Keyword + vector search over the same documents. `keyword` returns the BM25
  * ranking; `lookup` turns an id into its document (for ids only the vector search
@@ -169,10 +177,10 @@ export interface RetrievalHit<T> { id: string; item: T; score: number; via: ('ke
 export class HybridSearch<T> {
   private readonly keyword: (query: string, limit: number) => { id: string; item: T; score?: number }[];
   private readonly lookup: (id: string) => T | undefined;
-  readonly index: VectorIndex | null;
+  readonly index: VectorSearcher | null;
   readonly embedder: Embedder | null;
 
-  constructor(opts: { keyword: (query: string, limit: number) => { id: string; item: T; score?: number }[]; lookup: (id: string) => T | undefined; index?: VectorIndex | null; embedder?: Embedder | null }) {
+  constructor(opts: { keyword: (query: string, limit: number) => { id: string; item: T; score?: number }[]; lookup: (id: string) => T | undefined; index?: VectorSearcher | null; embedder?: Embedder | null }) {
     this.keyword = opts.keyword;
     this.lookup = opts.lookup;
     this.index = opts.index ?? null;
@@ -190,7 +198,7 @@ export class HybridSearch<T> {
     let vec: string[] = [];
     if (this.mode === 'hybrid' && query.trim()) {
       const q = await this.embedder!.embed([query.slice(0, 1000)], 'query');
-      if (q) vec = this.index!.search(q[0]!, depth, opts.filter).map((h) => h.id);
+      if (q) vec = (await Promise.resolve(this.index!.search(q[0]!, depth, opts.filter)).catch(() => [])).map((h) => h.id);
     }
     const via = (id: string) => [...(items.has(id) ? ['keyword' as const] : []), ...(vec.includes(id) ? ['vector' as const] : [])];
     const fused = vec.length ? rrf([kw.map((h) => h.id), vec]) : kw.map((h, i) => ({ id: h.id, score: 1 / (60 + i + 1) }));

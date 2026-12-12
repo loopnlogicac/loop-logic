@@ -1,6 +1,8 @@
 // Builds the vector index for hybrid retrieval: one embedding per reviewed tutorial section.
 //
 //   GEMINI_API_KEY=… node scripts/build-embeddings.ts [--dim 768] [--out data/embeddings/sections.json] [--dry-run]
+//   … --pgvector   also upserts the vectors into ll_section_embeddings (needs SUPABASE_URL and
+//                  SUPABASE_SERVICE_ROLE_KEY; run against a scratch/staging project first)
 //
 // - Model: gemini-embedding-001 (multilingual, Bengali included), RETRIEVAL_DOCUMENT task.
 // - Every section is embedded each run (about 4,700 today); each vector stores a hash of its
@@ -25,6 +27,7 @@ const arg = (name: string, fallback: string) => { const i = process.argv.indexOf
 const dim = Number(arg('--dim', '768'));
 const out = join(root, arg('--out', 'data/embeddings/sections.json'));
 const dry = process.argv.includes('--dry-run');
+const toPg = process.argv.includes('--pgvector');
 
 const tutorials = new TutorialService(new MemoryStore(), join(root, 'content-kit'));
 const corpus = tutorials.embeddingCorpus().map((s) => ({ ...s, hash: createHash('sha256').update(s.text).digest('hex').slice(0, 16) }));
@@ -48,3 +51,15 @@ for (let i = 0; i < todo.length; i += 100) {
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify(VectorIndex.build(embedder.model, dim, rows)));
 console.log(`\nwrote ${out} (${rows.length} vectors, ${dim} dims)`);
+
+if (toPg) {
+  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
+  if (!url || !key) { console.error('--pgvector needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY'); process.exit(1); }
+  const { SupabaseStore } = await import('../src/store/supabase.ts');
+  const db = new SupabaseStore(url, key);
+  for (let i = 0; i < rows.length; i += 200) {
+    await db.upsert('ll_section_embeddings', rows.slice(i, i + 200).map((r) => ({ id: r.id, model: embedder.model, hash: r.hash, embedding: `[${r.vector.join(',')}]`, updated_at: new Date().toISOString() })));
+    process.stdout.write(`\rpgvector ${Math.min(i + 200, rows.length)}/${rows.length}`);
+  }
+  console.log(`\nloaded ${rows.length} vectors into ll_section_embeddings; set VECTOR_STORE=pgvector EMBEDDING_COUNT=${rows.length}`);
+}

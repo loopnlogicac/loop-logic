@@ -21,7 +21,8 @@ import { gatewayFromEnv, type FetchLike } from '../ai/gateway.ts';
 import { SiteSearch } from '../library/site-search.ts';
 import { KnowledgeService } from '../learner/knowledge-service.ts';
 import { ConsentService } from '../app/consent.ts';
-import { VectorIndex, cachedEmbedder, geminiEmbedder } from '../library/hybrid.ts';
+import { VectorIndex, cachedEmbedder, geminiEmbedder, type VectorSearcher } from '../library/hybrid.ts';
+import { PgVectorIndex } from '../library/pgvector.ts';
 import { AiBudget } from '../ai/budget.ts';
 import { AlertService, msUntilDhaka } from '../app/alerts.ts';
 import { CertificateService } from '../app/certificates.ts';
@@ -81,12 +82,18 @@ const live = new LiveSearch({ apiKey: env.TAVILY_API_KEY || null, store });
 const learning = new LearningService(store, { tutor: new AiPracticeTutor(gateway), coworker: env.COWORKER_AI === 'off' ? null : new CoworkerWriter(gateway, store) });
 // AI allowances (kept per day in the database, so restarts and cleared cookies don't reset them):
 // FREE_DAILY_AI_CALLS per learner, AI_GUEST_DAILY per network for guests, AI_DAILY_CAP model calls site-wide.
-const aiBudget = new AiBudget(store, { perLearner: Number(env.FREE_DAILY_AI_CALLS ?? 10), perGuestIp: Number(env.AI_GUEST_DAILY ?? 40), globalDaily: Number(env.AI_DAILY_CAP ?? 3000) });
+// SHARED_COUNTERS=on (needs db/migrations/005_ai_core.sql) makes allowances and strict limits shared by every instance.
+const sharedCounters = env.SHARED_COUNTERS === 'on' && store.kind === 'supabase';
+const aiBudget = new AiBudget(store, { perLearner: Number(env.FREE_DAILY_AI_CALLS ?? 10), perGuestIp: Number(env.AI_GUEST_DAILY ?? 40), globalDaily: Number(env.AI_DAILY_CAP ?? 3000), shared: sharedCounters });
 gateway.setBudget(aiBudget);
 const tutorials = new TutorialService(store, join(here, '../../content-kit'));
 // Hybrid retrieval: embeddings of every reviewed tutorial section (built by scripts/build-embeddings.ts)
 // plus a Gemini embedder for questions. Without the index file or the key, search is keyword-only.
-const vectorIndex = VectorIndex.load(env.EMBEDDINGS_INDEX || join(here, '../../data/embeddings/sections.json'));
+// VECTOR_STORE=pgvector reads the vectors from Supabase (migration 005; load them with
+// `npm run embeddings -- --pgvector`) so every instance shares one index without the file.
+const vectorIndex: VectorSearcher | null = env.VECTOR_STORE === 'pgvector' && store instanceof SupabaseStore
+  ? new PgVectorIndex((name, args) => store.rpc(name, args), { model: env.EMBEDDING_MODEL || 'gemini-embedding-001', dim: Number(env.EMBEDDING_DIM ?? 768), size: Number(env.EMBEDDING_COUNT ?? 0) })
+  : VectorIndex.load(env.EMBEDDINGS_INDEX || join(here, '../../data/embeddings/sections.json'));
 const embedder = env.GEMINI_API_KEY && vectorIndex
   ? cachedEmbedder(geminiEmbedder(env.GEMINI_API_KEY, fetch as unknown as FetchLike, { model: vectorIndex.model, dim: vectorIndex.dim }))
   : null;
@@ -174,6 +181,7 @@ const server = createApp({
   adaptiveQuiz,
   knowledge,
   consent,
+  sharedLimits: sharedCounters,
   tutorials,
   mastery: new MasteryService(store, tutorials),
   admin,
@@ -233,7 +241,8 @@ server.listen(port, host, () => {
   console.log(`  run code:    ${runBackend ? `${runBackend.name} at ${new URL(runnerUrl).host} (site limit ${Number(env.RUNNER_DAILY_LIMIT ?? (rapidKey ? 45 : 2000))}/day)` : 'off (set JUDGE0_RAPIDAPI_KEY or RUNNER_URL); unchanged examples still show their output'}`);
   console.log(`  tutorials:   ${tutorials.list('en').totals.topics} topics, ${tutorials.list('en').totals.labs} labs`);
   console.log(`  live search: ${live.enabled ? 'on (approved sites only)' : 'off'}`);
-  console.log(`  retrieval:   ${siteSearch.mode}${vectorIndex ? ` (${vectorIndex.size} section vectors, ${vectorIndex.model})` : ' (no vector index: run scripts/build-embeddings.ts)'}; grounding check ${groundingMode ?? (embedder ? 'embedding' : 'lexical')}`);
+  console.log(`  retrieval:   ${siteSearch.mode}${vectorIndex ? ` (${vectorIndex instanceof PgVectorIndex ? 'pgvector' : `${vectorIndex.size} section vectors`}, ${vectorIndex.model})` : ' (no vector index: run scripts/build-embeddings.ts)'}; grounding check ${groundingMode ?? (embedder ? 'embedding' : 'lexical')}`);
+  console.log(`  counters:    ${sharedCounters ? 'shared across instances (database)' : 'per process (set SHARED_COUNTERS=on after migration 005 for several instances)'}`);
   console.log(`  learner model: ${knowledge.graph.size} concepts, ${knowledge.graph.edges} prerequisite edges (BKT)`);
   console.log(`  instructor:  ${env.INSTRUCTOR_KEY ? 'key required' : 'open (set INSTRUCTOR_KEY before sharing)'}`);
   console.log(`  admin:       ${(env.ADMIN_EMAILS ?? '').split(',').filter((e) => e.trim()).length} email(s) in ADMIN_EMAILS; YouTube import and live numbers ${env.YOUTUBE_API_KEY ? 'on' : 'off (set YOUTUBE_API_KEY)'}`);

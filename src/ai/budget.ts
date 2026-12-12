@@ -10,6 +10,11 @@
 //
 // Counts are kept per UTC day in the docs table (kind "ai_use"), so a restart
 // does not hand out a fresh allowance.
+//
+// Several server instances: with `shared: true` and a store that has atomic counters
+// (Supabase with db/migrations/005_ai_core.sql), every check and count goes to the
+// database, so all instances share one allowance. If the counters are missing
+// (migration not applied), it falls back to the per-process counts and says so once.
 
 import type { Store } from '../store/store.ts';
 
@@ -27,9 +32,11 @@ export class AiBudget {
   private counts = new Map<string, number>();
   private total = 0;
   private writing: Promise<unknown> = Promise.resolve();
+  private shared: boolean;
 
-  constructor(store: Store | null, opts: { perLearner?: number; perGuestIp?: number; globalDaily?: number; now?: () => Date } = {}) {
+  constructor(store: Store | null, opts: { perLearner?: number; perGuestIp?: number; globalDaily?: number; now?: () => Date; shared?: boolean } = {}) {
     this.store = store;
+    this.shared = Boolean(opts.shared && store?.incr);
     this.perLearner = Math.max(0, Math.floor(opts.perLearner ?? 10));
     this.perGuestIp = Math.max(0, Math.floor(opts.perGuestIp ?? 40));
     this.globalDaily = Math.max(0, Math.floor(opts.globalDaily ?? 3000));
@@ -68,8 +75,31 @@ export class AiBudget {
     this.writing = this.writing.then(() => this.store!.putDoc({ kind: 'ai_use', id: day, data, updatedAt: this.now().toISOString() })).catch(() => undefined);
   }
 
+  get mode(): 'shared' | 'per_process' { return this.shared ? 'shared' : 'per_process'; }
+
+  /** Shared counter read (by 0) or add; null when the shared counters are unavailable. */
+  private async counter(key: string, by: number): Promise<number | null> {
+    if (!this.shared) return null;
+    try {
+      return await this.store!.incr!(`ai:${this.now().toISOString().slice(0, 10)}:${key}`, 2 * 86_400, by);
+    } catch (e) {
+      this.shared = false;
+      console.warn(`AI budget: shared counters unavailable (${(e as Error).message.slice(0, 120)}); using per-process counts. Apply db/migrations/005_ai_core.sql.`);
+      return null;
+    }
+  }
+
   /** Why this learner may not get an AI answer now, or null when they may. */
   async blocked(learnerId: string, client?: AiClient): Promise<BudgetBlock | null> {
+    if (this.shared) {
+      const total = await this.counter('total', 0);
+      if (total !== null) {
+        if (total >= this.globalDaily) return 'global';
+        if ((await this.counter(`u:${learnerId}`, 0) ?? 0) >= this.perLearner) return 'learner';
+        if (client && !client.signedIn && client.ip && (await this.counter(`ip:${client.ip}`, 0) ?? 0) >= this.perGuestIp) return 'guest_network';
+        return null;
+      }
+    }
     await this.ready();
     if (this.total >= this.globalDaily) return 'global';
     if ((this.counts.get(`u:${learnerId}`) ?? 0) >= this.perLearner) return 'learner';
@@ -79,6 +109,11 @@ export class AiBudget {
 
   /** Counts one AI answer against the learner (and, for guests, their network). */
   async spend(learnerId: string, client?: AiClient) {
+    if (this.shared) {
+      let ok = true;
+      for (const k of this.keys(learnerId, client)) ok = (await this.counter(k, 1)) !== null && ok;
+      if (ok) return;
+    }
     await this.ready();
     for (const k of this.keys(learnerId, client)) this.counts.set(k, (this.counts.get(k) ?? 0) + 1);
     this.save();
@@ -86,6 +121,15 @@ export class AiBudget {
 
   /** Answers left today for this learner. */
   async left(learnerId: string, client?: AiClient): Promise<number> {
+    if (this.shared) {
+      const total = await this.counter('total', 0);
+      if (total !== null) {
+        if (total >= this.globalDaily) return 0;
+        let n = this.perLearner - ((await this.counter(`u:${learnerId}`, 0)) ?? 0);
+        if (client && !client.signedIn && client.ip) n = Math.min(n, this.perGuestIp - ((await this.counter(`ip:${client.ip}`, 0)) ?? 0));
+        return Math.max(0, n);
+      }
+    }
     await this.ready();
     if (this.total >= this.globalDaily) return 0;
     let n = this.perLearner - (this.counts.get(`u:${learnerId}`) ?? 0);
@@ -95,12 +139,15 @@ export class AiBudget {
 
   /** The gateway asks before every model call. */
   async globalAllows(): Promise<boolean> {
+    const shared = await this.counter('total', 0);
+    if (shared !== null) return shared < this.globalDaily;
     await this.ready();
     return this.total < this.globalDaily;
   }
 
   /** The gateway counts every model call it makes. */
   async countCall() {
+    if ((await this.counter('total', 1)) !== null) return;
     await this.ready();
     this.total += 1;
     this.save();
@@ -108,8 +155,9 @@ export class AiBudget {
 
   /** Today's site-wide use, for the admin AI page. */
   async today() {
+    const shared = await this.counter('total', 0);
     await this.ready();
-    return { day: this.day, calls: this.total, cap: this.globalDaily, perLearner: this.perLearner, perGuestNetwork: this.perGuestIp };
+    return { day: this.day, mode: this.mode, calls: shared ?? this.total, cap: this.globalDaily, perLearner: this.perLearner, perGuestNetwork: this.perGuestIp };
   }
 
   /** Waits for pending writes (tests and shutdown). */
