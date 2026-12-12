@@ -20,6 +20,7 @@ import { SupabaseStore } from '../store/supabase.ts';
 import { gatewayFromEnv, type FetchLike } from '../ai/gateway.ts';
 import { SiteSearch } from '../library/site-search.ts';
 import { KnowledgeService } from '../learner/knowledge-service.ts';
+import { ConsentService } from '../app/consent.ts';
 import { VectorIndex, cachedEmbedder, geminiEmbedder } from '../library/hybrid.ts';
 import { AiBudget } from '../ai/budget.ts';
 import { AlertService, msUntilDhaka } from '../app/alerts.ts';
@@ -97,12 +98,17 @@ const groundingMode = env.GROUNDING_MODE === 'judge' || env.GROUNDING_MODE === '
 const knowledge = new KnowledgeService(store, tutorials, { paramsFile: env.BKT_PARAMS || join(here, '../../data/bkt-params.json') });
 const adaptiveQuiz = new AdaptiveQuizService(store, tutorials);
 adaptiveQuiz.setKnowledge(knowledge);
+// Guardian consent: learners under 18 are profiled (lesson adaptation, learner model) only with a
+// guardian's consent. CONSENT_DEFAULT=deny also treats "age not stated" as a minor (school deployments).
+const consent = new ConsentService(store, { unknownAge: env.CONSENT_DEFAULT === 'deny' ? 'deny' : 'allow' });
+knowledge.setConsentCheck((id) => consent.profilingAllowed(id));
 const reading = new ReadingService(store, gateway, live, {
   dailyAiLimit: Number(env.FREE_DAILY_AI_CALLS ?? 10),
   budget: aiBudget,
   siteSearch,
   grounding: { mode: groundingMode, embedder, weight: (t) => tutorials.termWeight(t) },
 });
+reading.setConsentCheck((id) => consent.profilingAllowed(id));
 const instructor = new InstructorService(store, { minGroup: Number(env.MIN_GROUP_SIZE ?? 3) });
 const learner = new LearnerService(store, reading, learning);
 const labs = new LabService(store);
@@ -167,6 +173,7 @@ const server = createApp({
   extras,
   adaptiveQuiz,
   knowledge,
+  consent,
   tutorials,
   mastery: new MasteryService(store, tutorials),
   admin,

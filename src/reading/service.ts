@@ -128,16 +128,28 @@ export class ReadingService {
 
   // ── profile ────────────────────────────────────────────────────────────
 
+  /** Profiling consent (src/app/consent.ts): learners under 18 need a guardian's consent. */
+  private profilingAllowed: (learnerId: string) => Promise<{ allowed: boolean; reason?: string }> = async () => ({ allowed: true });
+  setConsentCheck(fn: (learnerId: string) => Promise<{ allowed: boolean; reason?: string }>) { this.profilingAllowed = fn; }
+
   async profile(learnerId: string): Promise<ReadingProfile> {
-    const raw = (await this.store.getProfile(learnerId)) as ReadingProfile | undefined;
-    return normalizeProfile(raw);
+    const p = await this.storedProfile(learnerId);
+    // Without consent, lessons are never adapted (display preferences still apply).
+    return (await this.profilingAllowed(learnerId)).allowed ? p : { ...p, enabled: false };
+  }
+
+  private async storedProfile(learnerId: string): Promise<ReadingProfile> {
+    return normalizeProfile((await this.store.getProfile(learnerId)) as ReadingProfile | undefined);
   }
 
   private async signal(learnerId: string, signals: ReadingSignal[]): Promise<ReadingProfile> {
-    let p = await this.profile(learnerId);
+    let p = await this.storedProfile(learnerId);
+    const allowed = (await this.profilingAllowed(learnerId)).allowed;
+    // Without consent nothing is inferred: only the learner's own display settings are kept.
+    if (!allowed) signals = signals.filter((s) => s.kind === 'setting').map((s) => ({ ...s, level: undefined, enabled: undefined }) as ReadingSignal);
     for (const s of signals) p = applySignal(p, s);
-    await this.store.saveProfile(learnerId, p as unknown as Record<string, unknown>);
-    return p;
+    if (signals.length) await this.store.saveProfile(learnerId, p as unknown as Record<string, unknown>);
+    return allowed ? p : { ...p, enabled: false };
   }
 
   private summary(p: ReadingProfile, lang: Lang) {

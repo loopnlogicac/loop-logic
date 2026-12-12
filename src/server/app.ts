@@ -28,6 +28,7 @@ import type { LabService } from '../app/labs.ts';
 import type { TutorialService } from '../app/tutorials.ts';
 import type { MasteryService } from '../app/mastery.ts';
 import type { KnowledgeService } from '../learner/knowledge-service.ts';
+import type { ConsentService } from '../app/consent.ts';
 import type { AdminService } from '../app/admin.ts';
 import type { YoutubeSync } from '../app/youtube-sync.ts';
 import type { QuestionBankService } from '../app/question-bank.ts';
@@ -78,6 +79,8 @@ export interface AppDeps {
   mastery?: MasteryService;
   /** Learner model: Bayesian Knowledge Tracing over the concept graph. */
   knowledge?: KnowledgeService;
+  /** Age band and guardian consent: learners under 18 are profiled only with a guardian's consent. */
+  consent?: ConsentService;
   admin?: AdminService;
   /** Live YouTube numbers and course playlists (optional; the snapshot is used without it). */
   youtube?: YoutubeSync;
@@ -221,6 +224,7 @@ const STRICT_LIMITS: [RegExp, number, number][] = [
   [/^\/api\/certificates\/claim$/, 10, 10 * 60_000],
   [/^\/api\/interview\/(check|mock)$/, 150, 10 * 60_000],
   [/^\/api\/admin\/alerts\/test$/, 5, 10 * 60_000],
+  [/^\/api\/consent\/(guardian|link)/, 20, 10 * 60_000],
 ];
 
 function route(method: string, path: string, handler: Handler, auth: Route['auth'] = 'learner', maxBody?: number): Route {
@@ -293,6 +297,10 @@ export function buildRoutes(d: AppDeps): Route[] {
   };
   const startedAt = Date.now();
   const search = d.search ?? (d.search = new SearchService(tutorials, d.admin));
+  const consent = () => {
+    if (!d.consent) throw new AppError('unavailable', 503, 'Consent settings are unavailable on this server.');
+    return d.consent;
+  };
   const mastery = () => {
     if (!d.mastery) throw new AppError('unavailable', 503, 'Mastery checks are unavailable.');
     return d.mastery;
@@ -448,7 +456,15 @@ export function buildRoutes(d: AppDeps): Route[] {
       return d.home.summary(ctx.learnerId, Boolean(ctx.signedIn) || d.auth.mode === 'supabase', lang(ctx.query.get('lang')));
     }),
     route('GET', '/api/profile', ({ query, learnerId }) => learner.profileView(learnerId, lang(query.get('lang')))),
-    route('GET', '/api/profile/export', ({ learnerId }) => learner.exportData(learnerId)),
+    route('GET', '/api/profile/export', async ({ learnerId }) => ({ ...(await learner.exportData(learnerId)), consent: d.consent ? await d.consent.export(learnerId) : null })),
+    // age band and guardian consent (learner side; the guardian side needs no account, only the one-time link)
+    route('GET', '/api/consent', ({ learnerId }) => consent().status(learnerId), 'learner'),
+    route('POST', '/api/consent/age', ({ learnerId, body }) => consent().setAgeBand(learnerId, body.ageBand), 'learner'),
+    route('POST', '/api/consent/link', ({ learnerId }) => consent().createLink(learnerId), 'learner'),
+    route('POST', '/api/consent/withdraw', ({ learnerId }) => consent().withdraw(learnerId), 'learner'),
+    route('POST', '/api/consent/guardian/view', ({ body }) => consent().linkView(body.token, lang(body.lang)), 'none'),
+    route('POST', '/api/consent/guardian/give', ({ body }) => consent().give(body.token, body), 'none'),
+    route('POST', '/api/consent/guardian/withdraw', ({ body }) => consent().withdrawByToken(body.token), 'none'),
     route('POST', '/api/profile/reset', ({ body, learnerId }) => learner.reset(learnerId, body.scope)),
 
     // video courses (YouTube playlists played in the site)
