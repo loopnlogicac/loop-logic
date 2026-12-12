@@ -26,6 +26,7 @@ import { AlertService, msUntilDhaka } from '../app/alerts.ts';
 import { CertificateService } from '../app/certificates.ts';
 import { InterviewService } from '../app/interview.ts';
 import { AiPracticeTutor } from '../ai/tutor.ts';
+import { CoworkerWriter } from '../ai/coworker.ts';
 import { LiveSearch } from '../library/live.ts';
 import { anonymousAuth, hybridAuth, supabaseAuth } from './auth.ts';
 import { createApp } from './app.ts';
@@ -75,7 +76,8 @@ const auth = !env.SUPABASE_URL || !publicKey || env.AUTH_MODE === 'off' ? anonym
 const gateway = gatewayFromEnv(env, store);
 const live = new LiveSearch({ apiKey: env.TAVILY_API_KEY || null, store });
 
-const learning = new LearningService(store, { tutor: new AiPracticeTutor(gateway) });
+// Practice: the coworker's advice is model-written and verified by code (COWORKER_AI=off keeps the reviewed templates).
+const learning = new LearningService(store, { tutor: new AiPracticeTutor(gateway), coworker: env.COWORKER_AI === 'off' ? null : new CoworkerWriter(gateway, store) });
 // AI allowances (kept per day in the database, so restarts and cleared cookies don't reset them):
 // FREE_DAILY_AI_CALLS per learner, AI_GUEST_DAILY per network for guests, AI_DAILY_CAP model calls site-wide.
 const aiBudget = new AiBudget(store, { perLearner: Number(env.FREE_DAILY_AI_CALLS ?? 10), perGuestIp: Number(env.AI_GUEST_DAILY ?? 40), globalDaily: Number(env.AI_DAILY_CAP ?? 3000) });

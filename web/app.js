@@ -9,6 +9,7 @@ const T = {
     receiptTitle: 'Your evidence receipt', again: 'Practise again', helpTitle: 'Help',
     footer: 'Prototype · help text is reviewed draft content · AI answers are shown only when they cite the library',
     correct: 'Correct', notYet: 'Not yet', allRight: 'All correct', someWrong: 'Some answers need another look',
+    coworkerAi: 'Written by AI for this task, checked by code. It may still be wrong: that is the exercise.', coworkerReviewed: 'Reviewed advice for this task.',
     level: 'Level', assistedTag: 'with help', ready: 'You’re ready for the sealed check. It has no hints and no tutor.',
     demonstrated: 'Shown independently', withHelp: 'Completed with help', uncertain: 'Still uncertain', nextCheck: 'Next check',
     none: 'Nothing yet', evidence: 'evidence', sealedResult: (n, total) => `Sealed check: ${n} of ${total} answers correct.`,
@@ -17,6 +18,7 @@ const T = {
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', reset: 'ডেমো আবার শুরু', reasoning: 'তোমার যুক্তি (ঐচ্ছিক)', check: 'উত্তর যাচাই করো',
+    coworkerAi: 'এই প্রশ্নের জন্য AI লিখেছে, কোড দিয়ে যাচাই করা। এটা ভুলও হতে পারে: সেটাই অনুশীলন।', coworkerReviewed: 'এই প্রশ্নের জন্য যাচাই করা পরামর্শ।',
     help: 'আটকে গেছি: সাহায্য চাই', whyNext: 'পরেরটা কেন', next: 'পরের প্রশ্ন', prove: 'প্রস্তুত: বন্ধ যাচাই শুরু করো',
     underHood: 'ভেতরের হিসাব', hideHood: 'বিস্তারিত লুকাও', sealed: 'বন্ধ যাচাই', submitSealed: 'উত্তর জমা দাও',
     receiptTitle: 'তোমার প্রমাণপত্র', again: 'আবার অনুশীলন', helpTitle: 'সাহায্য',
@@ -115,7 +117,11 @@ function render() {
     $('prompt').textContent = task.prompt;
     renderGivens($('givens'), task.givens);
     $('coworker').hidden = !task.coworker;
-    if (task.coworker) { $('coworker-name').textContent = task.coworker.name; $('coworker-message').textContent = task.coworker.message; }
+    if (task.coworker) {
+      $('coworker-name').textContent = task.coworker.name; $('coworker-message').textContent = task.coworker.message;
+      const origin = $('coworker-origin');
+      if (origin) { origin.hidden = !task.coworker.origin; origin.textContent = task.coworker.origin === 'ai_verified' ? t('coworkerAi') : t('coworkerReviewed'); }
+    }
     renderFields($('fields'), task.fields, 'p');
     $('reasoning').value = '';
     $('form-error').hidden = true;

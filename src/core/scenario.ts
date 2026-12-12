@@ -59,7 +59,8 @@ export interface PublicTask {
   bloom: Bi;
   prompt: string;
   givens: { label: string; value: string }[];
-  coworker: { name: string; message: string } | null;
+  /** origin: 'ai_verified' when a model wrote the message and code verified it; 'reviewed' for the template. */
+  coworker: { name: string; message: string; origin?: 'ai_verified' | 'reviewed' } | null;
   fields: FieldSpec[];
 }
 
