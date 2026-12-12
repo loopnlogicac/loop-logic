@@ -108,14 +108,22 @@ adaptiveQuiz.setKnowledge(knowledge);
 // Guardian consent: learners under 18 are profiled (lesson adaptation, learner model) only with a
 // guardian's consent. CONSENT_DEFAULT=deny also treats "age not stated" as a minor (school deployments).
 const consent = new ConsentService(store, { unknownAge: env.CONSENT_DEFAULT === 'deny' ? 'deny' : 'allow' });
-knowledge.setConsentCheck((id) => consent.profilingAllowed(id));
+// Pilot study (pilot/README.md): learners assigned to the "standard" arm get the same content
+// without personalisation (no lesson adaptation, no learner model). Set by scripts/pilot-assign.ts.
+const profilingAllowed = async (id: string) => {
+  const c = await consent.profilingAllowed(id);
+  if (!c.allowed) return c;
+  const arm = await store.getDoc('pilot_arm', id).catch(() => undefined);
+  return arm?.data?.arm === 'standard' ? { allowed: false, reason: 'pilot_standard_arm' } : c;
+};
+knowledge.setConsentCheck(profilingAllowed);
 const reading = new ReadingService(store, gateway, live, {
   dailyAiLimit: Number(env.FREE_DAILY_AI_CALLS ?? 10),
   budget: aiBudget,
   siteSearch,
   grounding: { mode: groundingMode, embedder, weight: (t) => tutorials.termWeight(t) },
 });
-reading.setConsentCheck((id) => consent.profilingAllowed(id));
+reading.setConsentCheck(profilingAllowed);
 const instructor = new InstructorService(store, { minGroup: Number(env.MIN_GROUP_SIZE ?? 3) });
 const learner = new LearnerService(store, reading, learning);
 const labs = new LabService(store);
