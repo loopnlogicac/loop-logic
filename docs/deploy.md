@@ -40,7 +40,7 @@ docker run --env-file .env -p 8787:8787 loop-logic
 
 Before running more than one instance:
 
-1. Apply `db/migrations/005_ai_core.sql` to a scratch or staging project first, then production (needs approval).
+1. Apply `db/migrations/005_ai_core.sql` to a scratch or staging project first, then production (needs approval). Checked on 2026-12-12 on a local Postgres 16 with pgvector: the migration ran twice without errors, and 10 concurrent sessions each adding 50 to one counter ended at exactly 500.
 2. Set `SHARED_COUNTERS=on`. AI allowances (per learner, per guest network, and the site-wide daily cap) and strict rate limits then live in Postgres (`ll_incr`), so every instance shares one count. If the function is missing, the server warns once and falls back to per-process counts.
 3. For hybrid retrieval, either ship `data/embeddings/sections.json` in the image, or load the vectors into pgvector:
    - Run `npm run embeddings -- --pgvector` (costs embedding calls, so it needs approval).
