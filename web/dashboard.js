@@ -1,5 +1,5 @@
 import { studyPlanStrings, studyPlan } from './study-plan.js';
-import { masteryStrings, masteryDashboard } from './mastery.js';
+import { masteryStrings, masteryDashboard, learnerModelStrings, learnerModelCard } from './mastery.js';
 // Learner dashboard: continue reading, progress, practice, focus areas, receipts.
 import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser, showSignIn, toast, signInGate } from './common.js';
 import { savedStrings, savedList } from './saved.js';
@@ -24,7 +24,7 @@ const T = {
     attempts: (a, c, i) => `${a} attempts · ${c} correct · ${i} without help`, ready: 'Ready for the sealed check', keepGoing: 'Get two right without help to unlock the sealed check.', go: 'Go to practice',
     mistakes: 'Mistakes you make most', focus: 'Worth another look', focusNone: 'Nothing flagged. When a paragraph takes you a long time and you ask about it, it shows up here.', reread: 'Re-read',
     receipts: 'Evidence receipts', shown: 'Shown alone', notYet: 'Not yet shown', withHelp: 'With help', noReceipts: 'Finish a sealed check to get your first receipt.',
-    ...masteryStrings.en,
+    ...masteryStrings.en, ...learnerModelStrings.en,
   },
   bn: {
     ...savedStrings.bn,
@@ -42,7 +42,7 @@ const T = {
     attempts: (a, c, i) => `${a}টি চেষ্টা · ${c}টি ঠিক · ${i}টি সাহায্য ছাড়া`, ready: 'বন্ধ যাচাইয়ের জন্য প্রস্তুত', keepGoing: 'সাহায্য ছাড়া দুটি ঠিক করলে বন্ধ যাচাই খুলবে।', go: 'অনুশীলনে যাও',
     mistakes: 'সবচেয়ে বেশি যে ভুল হয়', focus: 'আরেকবার দেখা ভালো', focusNone: 'কিছু চিহ্নিত হয়নি। কোনো অনুচ্ছেদে অনেক সময় লাগলে আর সেটা নিয়ে প্রশ্ন করলে এখানে দেখাবে।', reread: 'আবার পড়ো',
     receipts: 'প্রমাণপত্র', shown: 'একা দেখিয়েছ', notYet: 'এখনো দেখানো হয়নি', withHelp: 'সাহায্য নিয়ে', noReceipts: 'বন্ধ যাচাই শেষ করলে প্রথম প্রমাণপত্র পাবে।',
-    ...masteryStrings.bn,
+    ...masteryStrings.bn, ...learnerModelStrings.bn,
   },
 };
 const t = () => T[getLang()];
@@ -110,7 +110,7 @@ async function viewNodes(v) {
   }
   const home = await loadHome();
   if (v === 'courses') return [premiumSection(home.premium, H), videoCoursesSection(home.videoCourses, H)];
-  if (v === 'tutorials') return [tutorialsCard(home.tutorials, H), masteryDashboard(L), studyPlan(L)];
+  if (v === 'tutorials') return [tutorialsCard(home.tutorials, H), learnerModelCard(L), masteryDashboard(L), studyPlan(L)];
   if (v === 'coding') {
     const subs = await api('GET', '/api/my-submissions').catch(() => ({ submissions: [] }));
     const V = { accepted: '✓', wrong_answer: '✗', time_limit: '⏱', runtime_error: '!', compile_error: '⚠' };

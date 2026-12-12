@@ -137,7 +137,7 @@ export function difficultyFor(pKnown: number): 'easy' | 'medium' | 'hard' {
 
 const pctText = (p: number) => `${Math.round(p * 100)}%`;
 
-export interface Recommendation { concept: string; title: string; pKnown: number; answers: number; reason: Bi; ready: boolean }
+export interface Recommendation { concept: string; title: string; track: string | null; pKnown: number; answers: number; reason: Bi; ready: boolean }
 
 /**
  * What to study next in a track: the concept with the lowest mastery among those whose
@@ -151,7 +151,7 @@ export function recommendNext(graph: ConceptGraph, states: Map<string, ConceptSt
   const out: Recommendation[] = [];
   const add = (id: string, reason: Bi, ready: boolean) => {
     if (out.some((o) => o.concept === id)) return;
-    out.push({ concept: id, title: graph.title(id, opts.lang), pKnown: Math.round(pk(id) * 100) / 100, answers: states.get(id)?.answers ?? 0, reason, ready });
+    out.push({ concept: id, title: graph.title(id, opts.lang), track: graph.nodes.get(id)?.track ?? null, pKnown: Math.round(pk(id) * 100) / 100, answers: states.get(id)?.answers ?? 0, reason, ready });
   };
   // 1. Started but not mastered, with a weak prerequisite: fix the prerequisite first.
   for (const n of nodes) {
