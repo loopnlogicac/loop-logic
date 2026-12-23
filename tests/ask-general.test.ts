@@ -111,3 +111,17 @@ test('answer cache: normalised keys, bounded memory, expiry', async () => {
   assert.equal(await c.get('k4'), undefined, 'expired after 14 days');
   assert.equal(await store.getDoc('ai_answer', 'k4'), undefined, 'expired entries are removed');
 });
+
+test('answers saved before the grounding check are not served as checked any more', async () => {
+  const store = new MemoryStore();
+  const question = 'What is the difference between precision and recall?';
+  const old = AnswerCache.key(['chat2', page().key, 'en', 'standard', '', normalizeQuestion(question)]);
+  await new AnswerCache(store).set(old, { text: 'An old answer.', sources: [{ title: 'Automatic Generation of Unit Regression Tests' }], origin: 'ai_checked' });
+  const p = provider(() => ({ explanation: 'Precision asks how many predicted positives are right; recall asks how many actual positives were found.', citations: [], grounded: false }));
+  const reading = new ReadingService(store, new AiGateway([p], { retryDelayMs: 1 }), new LiveSearch({ apiKey: null }));
+  const r = await reading.chat('u', { question, lang: 'en', page: page() });
+  assert.equal(p.calls, 1, 'asked again instead of using the old answer');
+  assert.match(r.text, /predicted positives/);
+  await reading.chat('u2', { question, lang: 'en', page: page() });
+  assert.equal(p.calls, 1, 'the new answer is cached as before');
+});
