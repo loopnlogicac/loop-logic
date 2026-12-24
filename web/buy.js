@@ -111,7 +111,7 @@ function render() {
       el('fieldset', { style: 'border:0;margin:0;padding:0' }, el('legend', { class: 'muted small', text: L.choose }),
         el('div', { class: 'buy-methods' }, ...d.methods.map((x) => el('label', { class: 'buy-method', 'data-on': String(x.id === m.id) },
           el('input', { type: 'radio', name: 'method', checked: x.id === m.id || null, onchange: () => { state.method = x.id; render(); } }), el('span', { class: 'dot', style: `background:${COLORS[x.id]}`, 'aria-hidden': 'true' }), NAMES[x.id])))),
-      el('ol', { class: 'buy-steps' }, el('li', { text: L.step1(NAMES[m.id]) }), el('li', { text: L.step2(how) }), el('li', {}, ...L.step3(m.number), m.id === 'rocket' ? el('small', { class: 'muted', style: 'display:block', text: L.rocketNumber }) : null), el('li', {}, ...L.step4(num(q.total))), el('li', {}, ...L.step5(d.reference)), el('li', { text: L.step6 })),
+      el('ol', { class: 'buy-steps' }, el('li', { text: L.step1(NAMES[m.id]) }), el('li', { text: m.id === 'rocket' ? `${L.step2(how)}. ${L.rocketNumber}` : L.step2(how) }), el('li', {}, ...L.step3(m.number)), el('li', {}, ...L.step4(num(q.total))), el('li', {}, ...L.step5(d.reference)), el('li', { text: L.step6 })),
       d.note ? el('p', { class: 'buy-note', text: d.note }) : null,
       el('div', { class: 'buy-row' }, el('label', { class: 'buy-field', for: 'trx' }, L.trx, trx), el('label', { class: 'buy-field', for: 'l4' }, L.last4, last4)),
       el('p', { class: 'muted small', style: 'margin:0', text: L.privacy }),
