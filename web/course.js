@@ -2,7 +2,7 @@
 import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser, toast } from './common.js';
 import { launchLabel, batchLine, seatsInfo, ratingInfo, starsEl, bonusEl } from './premium-ui.js';
 import { reviewsSection } from './reviews.js';
-import { thumbEl } from './course-thumbs.js';
+import { thumbEl, parseOutlineLine, splitModuleTitle } from './course-thumbs.js';
 
 const T = {
   en: {
@@ -18,7 +18,8 @@ const T = {
     pendingOpen: (n) => `We are checking your payment, usually within a day. Meanwhile the next ${n} videos after the free demos are open.`, watchOpen: 'Watch the open videos',
     trust: 'Pay with bKash, Nagad or Rocket. An admin checks the payment and unlocks the course, usually within a day.',
     access: (m) => (m ? `Access for ${m} months` : 'Lifetime access'), samples: (n) => `${n} free demo videos`, modulesN: (n) => `${n} modules, each with an assignment and a project`, modulesOnly: (n) => `${n} modules`,
-    outlineH: 'Course outline', modulesH: 'Module by module', assignment: 'Assignment', project: 'Project', assessH: 'How you are assessed',
+    outlineH: 'Course outline', modulesH: 'Module by module', weeksH: 'Week by week', expandAll: 'Expand all', collapseAll: 'Collapse all',
+    classN: (n) => `Class ${n}`, classesN: (n) => `${n} classes`, testsN: (n) => `${n} ${n === '1' ? 'test' : 'tests'}`, assignN: (n) => `${n} ${n === '1' ? 'assignment' : 'assignments'}`, projectsN: (n) => `${n} ${n === '1' ? 'project' : 'projects'}`, weeksN: (n) => `${n} weeks`, modulesCount: (n) => `${n} modules`, testTag: 'Test', assignment: 'Assignment', project: 'Project', assessH: 'How you are assessed',
     noVideosH: 'Class videos are on the way', noVideosP: 'Enrol now to keep your seat. Each class is added here as soon as it is recorded.',
     fullCta: 'Join the waitlist for the next batch', fullNote: 'Every seat in this batch is taken. Join the waitlist and we will tell you when the next batch opens.',
     writtenH: 'Modules to read and practise', writtenP: (m, n, l) => `${m} modules with ${n} topics${l ? ` and ${l} interactive labs` : ''}, with quizzes and practice to go with your classes. These are free for everyone.`, writtenBtn: 'Open the modules', topicsN: (n) => `${n} topics`, labTag: 'Lab',
@@ -38,7 +39,8 @@ const T = {
     pendingOpen: (n) => `তোমার পেমেন্ট যাচাই হচ্ছে, সাধারণত এক দিনের মধ্যে। ততক্ষণ ফ্রি ডেমোর পরের ${n}টি ভিডিও খোলা।`, watchOpen: 'খোলা ভিডিওগুলো দেখো',
     trust: 'bKash, Nagad বা Rocket দিয়ে পেমেন্ট করো। একজন অ্যাডমিন পেমেন্ট মিলিয়ে কোর্স খুলে দেন, সাধারণত এক দিনের মধ্যে।',
     access: (m) => (m ? `${m} মাসের অ্যাক্সেস` : 'আজীবন অ্যাক্সেস'), samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও`, modulesN: (n) => `${n}টি মডিউল, প্রতিটিতে অ্যাসাইনমেন্ট আর প্রজেক্ট`, modulesOnly: (n) => `${n}টি মডিউল`,
-    outlineH: 'কোর্স আউটলাইন', modulesH: 'মডিউল ধরে ধরে', assignment: 'অ্যাসাইনমেন্ট', project: 'প্রজেক্ট', assessH: 'মূল্যায়ন কীভাবে হবে',
+    outlineH: 'কোর্স আউটলাইন', modulesH: 'মডিউল ধরে ধরে', weeksH: 'সপ্তাহ ধরে ধরে', expandAll: 'সব খোলো', collapseAll: 'সব বন্ধ করো',
+    classN: (n) => `ক্লাস ${n}`, classesN: (n) => `${n}টি ক্লাস`, testsN: (n) => `${n}টি টেস্ট`, assignN: (n) => `${n}টি অ্যাসাইনমেন্ট`, projectsN: (n) => `${n}টি প্রজেক্ট`, weeksN: (n) => `${n} সপ্তাহ`, modulesCount: (n) => `${n}টি মডিউল`, testTag: 'টেস্ট', assignment: 'অ্যাসাইনমেন্ট', project: 'প্রজেক্ট', assessH: 'মূল্যায়ন কীভাবে হবে',
     noVideosH: 'ক্লাসের ভিডিও আসছে', noVideosP: 'এখনই ভর্তি হয়ে জায়গা নিশ্চিত করো। প্রতিটা ক্লাস রেকর্ড হলেই এখানে যোগ হবে।',
     fullCta: 'পরের ব্যাচের ওয়েটলিস্টে যোগ দাও', fullNote: 'এই ব্যাচের সব সিট পূরণ হয়ে গেছে। ওয়েটলিস্টে যোগ দাও, পরের ব্যাচ খুললে জানাব।',
     writtenH: 'পড়া আর অনুশীলনের মডিউল', writtenP: (m, n, l) => `${m}টি মডিউলে ${n}টি টপিক${l ? ` আর ${l}টি ইন্টারঅ্যাকটিভ ল্যাব` : ''}, সাথে কুইজ আর অনুশীলন; ক্লাসের পাশাপাশি পড়ার জন্য। এগুলো সবার জন্য ফ্রি।`, writtenBtn: 'মডিউলগুলো খোলো', topicsN: (n) => `${n}টি টপিক`, labTag: 'ল্যাব',
@@ -102,6 +104,54 @@ function certSlot(courseId, v) {
   return box;
 }
 
+const ICON = {
+  chev: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  task: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6v20h12V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg>',
+  project: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>',
+  test: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>',
+};
+const iconEl = (cls, key) => { const s = el('span', { class: cls, 'aria-hidden': 'true' }); s.innerHTML = ICON[key]; return s; };
+
+/** The week-by-week (or module-by-module) plan: a numbered timeline of weeks that open to show each class. */
+function curriculum(o, L) {
+  const weeks = o.modules.map((m) => ({ ...m, head: splitModuleTitle(m.title), lines: m.topics.map(parseOutlineLine) }));
+  const count = (k) => weeks.reduce((n, w) => n + w.lines.filter((x) => x.kind === k).length, 0);
+  const classes = count('class'), tests = count('test');
+  const assigns = weeks.filter((w) => w.assignment).length, projects = weeks.filter((w) => w.project).length;
+  const byWeek = weeks.length > 1 && weeks.every((w) => /^(week|সপ্তাহ)/i.test(w.head.label));
+  const stats = [byWeek ? L.weeksN(num(weeks.length)) : L.modulesCount(num(weeks.length)), classes ? L.classesN(num(classes)) : null,
+    tests ? L.testsN(num(tests)) : null, assigns ? L.assignN(num(assigns)) : null, projects ? L.projectsN(num(projects)) : null].filter(Boolean);
+  const items = weeks.map((w, i) => el('details', { class: 'cur-week', open: i === 0 },
+    el('summary', {},
+      el('span', { class: 'cur-num', 'aria-hidden': 'true', text: num(i + 1) }),
+      el('span', { class: 'cur-ttl' }, w.head.label ? el('small', { text: w.head.label }) : null, el('b', { text: w.head.title })),
+      el('span', { class: 'cur-meta' },
+        w.duration ? el('span', { class: 'cur-chip', text: w.duration }) : null,
+        w.lines.some((x) => x.kind === 'test') ? el('span', { class: 'cur-chip test' }, iconEl('ic', 'test'), L.testTag) : null,
+        w.assignment ? el('span', { class: 'cur-chip assign' }, iconEl('ic', 'task'), L.assignment) : null,
+        w.project ? el('span', { class: 'cur-chip project' }, iconEl('ic', 'project'), L.project) : null),
+      iconEl('cur-chev', 'chev')),
+    el('div', { class: 'cur-body' },
+      w.lines.length ? el('ol', { class: 'cur-lines' }, ...w.lines.map((x) => el('li', { class: `cur-line ${x.kind}` },
+        x.kind === 'class' ? el('span', { class: 'cur-cn', text: L.classN(num(x.n)) })
+          : x.kind === 'test' ? el('span', { class: 'cur-cn test' }, iconEl('ic', 'test'), L.testTag)
+            : el('span', { class: 'cur-dot', 'aria-hidden': 'true' }),
+        el('div', { class: 'cur-txt' }, ...(x.kind === 'topic' && !x.detail ? [x.title] : [el('b', { text: x.title }), x.detail ? el('span', { text: x.detail }) : null]))))) : null,
+      w.assignment || w.project ? el('div', { class: 'cur-tasks' },
+        w.assignment ? el('div', { class: 'cur-task assign' }, iconEl('ic', 'task'), el('div', {}, el('b', { text: L.assignment }), el('span', { text: w.assignment }))) : null,
+        w.project ? el('div', { class: 'cur-task project' }, iconEl('ic', 'project'), el('div', {}, el('b', { text: L.project }), el('span', { text: w.project }))) : null) : null)));
+  const toggle = el('button', { type: 'button', class: 'cur-toggle', text: L.expandAll });
+  const sync = () => { const all = items.every((d) => d.open); toggle.textContent = all ? L.collapseAll : L.expandAll; toggle.setAttribute('aria-pressed', String(all)); };
+  toggle.addEventListener('click', () => { const open = !items.every((d) => d.open); items.forEach((d) => { d.open = open; }); sync(); });
+  items.forEach((d) => d.addEventListener('toggle', sync));
+  sync();
+  return el('div', { class: 'cur', id: 'curriculum' },
+    el('div', { class: 'cur-head' },
+      el('div', {}, el('h3', { text: byWeek ? L.weeksH : L.modulesH }), el('p', { class: 'cur-stats', text: stats.join(' · ') })),
+      weeks.length > 1 ? toggle : null),
+    el('div', { class: 'cur-list' }, ...items));
+}
+
 function outlineCard(o, L, heading = L.outlineH) {
   if (!o) return null;
   return el('section', { class: 'card outline', 'aria-labelledby': 'outline-h' },
@@ -109,13 +159,7 @@ function outlineCard(o, L, heading = L.outlineH) {
     o.facts.length ? el('ul', { class: 'fact-chips' }, ...o.facts.map((f) => el('li', {}, el('b', { text: `${f.label}: ` }), f.value))) : null,
     o.about ? el('p', { class: 'about', text: o.about }) : null,
     o.lists.length ? el('div', { class: 'two-lists' }, ...o.lists.map((l) => el('div', {}, el('h3', { text: l.title }), el('ul', {}, ...l.items.map((i) => el('li', { text: i })))))) : null,
-    o.modules.length ? el('div', {}, el('h3', { text: L.modulesH }),
-      el('div', { class: 'modules' }, ...o.modules.map((m, i) => el('details', { class: 'module', open: i === 0 },
-        el('summary', {}, el('span', { class: 'num', 'aria-hidden': 'true', text: num(i + 1) }), el('span', { class: 't', text: m.title }), el('span', { class: 'd', text: m.duration })),
-        el('div', { class: 'body' },
-          m.topics.length ? el('ul', {}, ...m.topics.map((x) => el('li', { text: x }))) : null,
-          m.assignment ? el('p', { class: 'task' }, el('b', { text: `${L.assignment}: ` }), m.assignment) : null,
-          m.project ? el('p', { class: 'task project' }, el('b', { text: `${L.project}: ` }), m.project) : null))))) : null,
+    o.modules.length ? curriculum(o, L) : null,
     o.assessment.length ? el('div', {}, el('h3', { text: L.assessH }),
       el('table', { class: 'assess' }, el('tbody', {}, ...o.assessment.map((a) => el('tr', {}, el('td', { text: a.label }), el('td', { text: a.weight })))))) : null);
 }
