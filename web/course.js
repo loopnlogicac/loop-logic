@@ -2,6 +2,7 @@
 import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser, toast } from './common.js';
 import { launchLabel, batchLine, seatsInfo, ratingInfo, starsEl, bonusEl } from './premium-ui.js';
 import { reviewsSection } from './reviews.js';
+import { thumbEl } from './course-thumbs.js';
 
 const T = {
   en: {
@@ -166,6 +167,7 @@ function renderPaid(c, v, L, pending, nodes, preview = null, written = null) {
     L.access(c.accessMonths ? num(c.accessMonths) : 0),
   ].filter(Boolean);
   const panel = el('aside', { class: 'card buy-panel', 'aria-label': c.pass ? L.passTag : L.premium },
+    thumbEl(c, 'cthumb panel-thumb', true),
     el('p', { class: 'panel-kicker', text: c.pass ? L.passTag : L.premium }),
     priceLine(c, L),
     owned || pending ? null : bonusEl(c, getLang()),
@@ -227,7 +229,9 @@ function render(c, v, tut, mine, written) {
         el('h1', { text: c.title }),
         ratingSlot,
         el('p', { text: c.blurb })),
-      c.access === 'paid' ? el('span', { class: 'tag live', text: c.pass ? L.passTag : L.premium }) : el('span', { class: `tag ${c.adaptive ? 'live' : ''}`, text: c.adaptive ? L.adaptiveTag : L.videoTag })),
+      el('div', { class: 'hero-side' },
+        c.access === 'paid' ? null : thumbEl(c, 'cthumb hero-thumb', true),
+        c.access === 'paid' ? el('span', { class: 'tag live', text: c.pass ? L.passTag : L.premium }) : el('span', { class: `tag ${c.adaptive ? 'live' : ''}`, text: c.adaptive ? L.adaptiveTag : L.videoTag }))),
   ];
   if (c.access === 'paid') return renderPaid(c, v, L, mine.pending.includes(c.id), nodes, mine.preview?.[c.id] ?? null, written);
   const tr = tut?.tracks?.find((x) => x.course === c.id && x.available);

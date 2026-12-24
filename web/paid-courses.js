@@ -7,6 +7,7 @@ import { api, getLang, applyI18n, mountNav, el, num, errorBox, currentUser, save
 import { courseAccess, paidCourses } from './course-access.js';
 import { iconKey, iconSvg } from './subject-icons.js';
 import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl, seatsInfo, ratingInfo, starsEl, moneyText, bonusEl } from './premium-ui.js';
+import { thumbEl } from './course-thumbs.js';
 
 const T = {
   en: {
@@ -74,7 +75,9 @@ function card(c, L, mine) {
         : el('a', { class: 'btn enroll small', href: `/buy.html?course=${enc(c.id)}` }, L.enroll, el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }));
   const launch = launchLabel(c, lang);
   const when = batchLine(c, lang);
-  return el('article', { class: `course-card paid-card g-${groupOf(c)}` },
+  const thumb = thumbEl(c, 'cthumb card-thumb');
+  return el('article', { class: `course-card paid-card g-${groupOf(c)}${thumb ? ' has-thumb' : ''}` },
+    thumb ? el('a', { href: `/course.html?id=${enc(c.id)}`, tabindex: '-1', 'aria-hidden': 'true', class: 'card-thumb-link' }, thumb) : null,
     el('div', { class: 'top-row' }, svgEl('span', 'course-ico', iconSvg(iconKey(c))),
       c.videos ? el('span', { class: 'pc-kind', text: L.videos(num(c.videos), num(c.hours)) }) : c.sessions ? el('span', { class: 'pc-kind', text: c.sessions }) : null),
     el('h3', {}, el('a', { href: `/course.html?id=${enc(c.id)}`, text: c.title })),
