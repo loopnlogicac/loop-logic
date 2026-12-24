@@ -3,12 +3,15 @@ import { el, num, getLang } from './common.js';
 import { courseAccess } from './course-access.js';
 import { iconKey, iconSvg } from './subject-icons.js';
 import { svgEl, ratingInfo, starsEl } from './premium-ui.js';
+import { thumbEl } from './course-thumbs.js';
 
 /** Course card. L needs: adaptive, videoOnly, videos; with `L.buy`, a paid course also gets a Buy link under the card. */
 export function courseCard(c, L) {
   const acc = courseAccess(c, getLang());
   const rating = ratingInfo(c.rating, getLang());
-  const card = el('a', { class: 'course-card', href: `/course.html?id=${encodeURIComponent(c.id)}` },
+  const thumb = thumbEl(c, 'cthumb card-thumb');
+  const card = el('a', { class: `course-card${thumb ? ' has-thumb' : ''}`, href: `/course.html?id=${encodeURIComponent(c.id)}` },
+    thumb,
     el('div', { class: 'top-row' },
       svgEl('span', `course-ico s-${c.subject}`, iconSvg(iconKey(c))),
       el('span', { class: `tag ${c.adaptive ? 'live' : ''}`, text: c.adaptive ? L.adaptive : L.videoOnly })),
