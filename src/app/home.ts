@@ -15,7 +15,7 @@ import type { JudgeService } from './judge.ts';
 import type { ContestService } from './contests.ts';
 import type { ClassService } from './classes.ts';
 import { premiumFacts } from './learner.ts';
-import { allCourses, getCourse } from '../content/courses.ts';
+import { everyCourse, getCourse } from '../content/courses.ts';
 import { getVideo } from '../content/videos.ts';
 
 type Lang = 'en' | 'bn';
@@ -70,7 +70,7 @@ export class HomeService {
   // ── Premium courses ──
   private async premium(learnerId: string, signedIn: boolean, lang: Lang, events: ReadingEventRow[]) {
     if (!this.d.orders || !signedIn) return [];
-    const paid = allCourses().filter((c) => c.access === 'paid');
+    const paid = everyCourse().filter((c) => c.access === 'paid');
     const access = await this.d.orders.myAccess(learnerId, true, paid.map((c) => c.id));
     const ids = [...access.owned, ...access.pending];
     const progress = await this.d.watch.progressAll(learnerId, ids, events);
@@ -80,7 +80,7 @@ export class HomeService {
       const owned = access.owned.includes(id);
       const facts = premiumFacts(c, lang, this.now());
       return {
-        id, title: c.title[lang] || c.title.en, code: c.code ?? null, subject: c.subject, group: facts.group, tint: c.tint ?? null,
+        id, title: c.title[lang] || c.title.en, code: c.code ?? null, subject: c.subject, group: facts.group, tint: c.tint ?? null, pass: c.pass === true,
         state: owned ? 'owned' as const : 'pending' as const, preview: access.preview[id] ?? 0,
         total: p.total, watched: p.watched, percent: p.percent, nextUp: owned ? p.nextUp : null, lastAt: p.lastAt,
         batchStart: facts.batchStart, batchDays: facts.batchDays, instructor: facts.instructor,

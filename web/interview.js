@@ -7,7 +7,7 @@ const T = {
     tagline: 'Learn with purpose', foot: 'Loop & Logic · answers come only from reviewed notes and approved websites',
     h1: 'ML interview and exam practice', lead: (n, m, o) => `${n} questions in English and Bangla: ${m} multiple-choice questions checked instantly, and ${o} “explain it” questions with model answers. Practise by topic, then take a timed mock exam.`,
     tabs: { practice: 'Practise by topic', mock: 'Mock exam', explain: 'Explain it' },
-    locked: (n) => `You can try ${n} free questions. The full bank and the mock exam come with the ML Internship Bootcamp.`, unlock: 'See the course', signIn: 'Sign in to save your progress',
+    locked: (n) => `You can try ${n} free questions. The Project Lab and Interview Pass opens the full bank and the mock exam.`, unlock: 'Unlock everything', signIn: 'Sign in to save your progress',
     all: 'All topics', progress: (a, c) => `${a} answered · ${c} correct`, q: (i, n) => `Question ${i} of ${n}`, check: 'Check answer', next: 'Next question', prev: 'Previous',
     right: 'Correct.', wrong: 'Not quite.', free: 'Free', core: 'Core', intermediate: 'Intermediate', none: 'No questions here yet.', done: 'You have gone through every question in this topic.', again: 'Start again',
     mockH: 'Timed mock exam', mockP: (n, m) => `${n} random multiple-choice questions from every topic, ${m} minutes. Answers are shown at the end, like a real exam.`, start: 'Start the mock exam', submit: 'Submit answers', left: 'left', score: (s, n, p) => `You scored ${s} of ${n} (${p}%).`, byTopic: 'By topic', review: 'Review your answers', yours: 'Your answer', correct: 'Correct answer', skipped: 'Not answered', past: 'Your recent mock exams', retake: 'Take another mock exam', confirmSubmit: 'Some questions are not answered. Submit anyway?',
@@ -17,7 +17,7 @@ const T = {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে',
     h1: 'এমএল ইন্টারভিউ ও পরীক্ষার প্র্যাকটিস', lead: (n, m, o) => `বাংলা ও ইংরেজিতে ${n}টি প্রশ্ন: সঙ্গে সঙ্গে যাচাই হওয়া ${m}টি বহুনির্বাচনী প্রশ্ন, আর মডেল উত্তরসহ ${o}টি “ব্যাখ্যা করো” প্রশ্ন। টপিক ধরে প্র্যাকটিস করো, তারপর সময় ধরে মক পরীক্ষা দাও।`,
     tabs: { practice: 'টপিক ধরে প্র্যাকটিস', mock: 'মক পরীক্ষা', explain: 'ব্যাখ্যা করো' },
-    locked: (n) => `${n}টি প্রশ্ন ফ্রিতে চেষ্টা করতে পারো। পুরো প্রশ্নব্যাংক আর মক পরীক্ষা পাবে এমএল ইন্টার্নশিপ বুটক্যাম্পের সাথে।`, unlock: 'কোর্সটি দেখো', signIn: 'অগ্রগতি সেভ করতে সাইন ইন করো',
+    locked: (n) => `${n}টি প্রশ্ন ফ্রিতে চেষ্টা করতে পারো। প্রজেক্ট ল্যাব ও ইন্টারভিউ পাস নিলে পুরো প্রশ্নব্যাংক আর মক পরীক্ষা খুলে যাবে।`, unlock: 'সব খুলে নাও', signIn: 'অগ্রগতি সেভ করতে সাইন ইন করো',
     all: 'সব টপিক', progress: (a, c) => `${a}টির উত্তর · ${c}টি সঠিক`, q: (i, n) => `প্রশ্ন ${i} / ${n}`, check: 'উত্তর যাচাই করো', next: 'পরের প্রশ্ন', prev: 'আগের',
     right: 'সঠিক।', wrong: 'হয়নি।', free: 'ফ্রি', core: 'মূল', intermediate: 'মাঝারি', none: 'এখানে এখনো প্রশ্ন নেই।', done: 'এই টপিকের সব প্রশ্ন শেষ করেছ।', again: 'আবার শুরু করো',
     mockH: 'সময় ধরে মক পরীক্ষা', mockP: (n, m) => `সব টপিক থেকে এলোমেলো ${n}টি বহুনির্বাচনী প্রশ্ন, ${m} মিনিট। আসল পরীক্ষার মতো উত্তর দেখাবে শেষে।`, start: 'মক পরীক্ষা শুরু করো', submit: 'উত্তর জমা দাও', left: 'বাকি', score: (s, n, p) => `তুমি ${n}টির মধ্যে ${s}টি পেয়েছ (${p}%)।`, byTopic: 'টপিক অনুযায়ী', review: 'তোমার উত্তর দেখো', yours: 'তোমার উত্তর', correct: 'সঠিক উত্তর', skipped: 'উত্তর দেওয়া হয়নি', past: 'সাম্প্রতিক মক পরীক্ষা', retake: 'আরেকটি মক পরীক্ষা দাও', confirmSubmit: 'কিছু প্রশ্নের উত্তর দেওয়া হয়নি। তবুও জমা দেবে?',
@@ -40,7 +40,7 @@ function header(L) {
   const nodes = [el('div', { class: 'page-head' }, el('h1', { text: L.h1 }), el('p', { text: L.lead(num(c.total), num(c.mcq), num(c.open)) }))];
   if (!data.access.full) {
     nodes.push(el('div', { class: 'iv-lock' }, el('p', { text: L.locked(num(c.free)) }),
-      data.access.unlock ? el('a', { class: 'btn primary small', href: `/course.html?id=${encodeURIComponent(data.access.unlock.id)}`, text: L.unlock }) : null));
+      data.access.unlock ? el('a', { class: 'btn primary small', href: `/course.html?id=${encodeURIComponent(data.access.unlock.id)}`, text: data.access.unlock.price ? `${L.unlock} · ৳ ${num(data.access.unlock.price)}` : L.unlock }) : null));
   }
   if (!currentUser()) nodes.push(el('p', { class: 'small muted' }, el('button', { class: 'linkish', type: 'button', text: L.signIn, onclick: () => showSignIn() })));
   const tabs = el('div', { class: 'iv-tabs', role: 'tablist' }, ...Object.entries(L.tabs).map(([id, label]) =>

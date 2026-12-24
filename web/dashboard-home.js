@@ -11,7 +11,7 @@ export const HOME_T = {
     nextTopic: 'Next topic', reopen: 'Open again', watchNext: 'Play next', tryAgain: 'Try again', lastTry: { wrong_answer: 'Last try: wrong answer', time_limit: 'Last try: too slow', runtime_error: 'Last try: runtime error', compile_error: 'Last try: did not compile' },
     readOf: (a, b) => `${a} of ${b} topics read`, watchedOf: (a, b) => `${a} of ${b} videos watched`,
     myCourses: 'My Premium courses', browse: 'Browse Premium courses', noCourses: 'You have no Premium courses yet. Each one is a subject with live classes, projects and a certificate.',
-    owned: 'Yours', pending: 'Payment being checked', seePayment: 'See the payment', open: (n) => `${n} videos open while we check`, continueBtn: 'Continue', startBtn: 'Start watching', watchOpen: 'Watch the open videos', noVideos: 'Class videos are added as each class is recorded.', seeCourse: 'See the course',
+    owned: 'Yours', pending: 'Payment being checked', seePayment: 'See the payment', open: (n) => `${n} videos open while we check`, continueBtn: 'Continue', startBtn: 'Start watching', watchOpen: 'Watch the open videos', noVideos: 'Class videos are added as each class is recorded.', passOpen: 'Open Project Lab', seeCourse: 'See the course',
     nextBatch: 'Next batch', done: 'Finished, well done!',
     tutorials: 'Tutorials', noTutorials: 'Open any tutorial topic and your progress shows up here.', startTut: 'Browse tutorials', next: 'Next', allRead: 'All topics read',
     coding: 'Coding problems', points: 'points', solved: 'solved', rank: 'this month', noRank: 'Choose a public name to get a rank', tryNext: 'Try next', allSolved: 'You solved every problem. Watch for the next contest!', board: 'Leaderboard', problems: 'All problems',
@@ -27,7 +27,7 @@ export const HOME_T = {
     nextTopic: 'পরের টপিক', reopen: 'আবার খোলো', watchNext: 'পরেরটা চালাও', tryAgain: 'আবার চেষ্টা করো', lastTry: { wrong_answer: 'শেষ চেষ্টা: ভুল উত্তর', time_limit: 'শেষ চেষ্টা: অনেক ধীর', runtime_error: 'শেষ চেষ্টা: রানটাইম এরর', compile_error: 'শেষ চেষ্টা: কম্পাইল হয়নি' },
     readOf: (a, b) => `${b}টির মধ্যে ${a}টি টপিক পড়া হয়েছে`, watchedOf: (a, b) => `${b}টির মধ্যে ${a}টি ভিডিও দেখা হয়েছে`,
     myCourses: 'আমার প্রিমিয়াম কোর্স', browse: 'প্রিমিয়াম কোর্স দেখো', noCourses: 'এখনো কোনো প্রিমিয়াম কোর্স নেই। প্রতিটা একটা বিষয়, লাইভ ক্লাস, প্রজেক্ট আর সার্টিফিকেটসহ।',
-    owned: 'তোমার', pending: 'পেমেন্ট যাচাই চলছে', seePayment: 'পেমেন্টটা দেখো', open: (n) => `যাচাইয়ের সময় ${n}টি ভিডিও খোলা`, continueBtn: 'চালিয়ে যাও', startBtn: 'দেখা শুরু করো', watchOpen: 'খোলা ভিডিওগুলো দেখো', noVideos: 'প্রতিটা ক্লাস রেকর্ড হলে ভিডিও যোগ হবে।', seeCourse: 'কোর্সটা দেখো',
+    owned: 'তোমার', pending: 'পেমেন্ট যাচাই চলছে', seePayment: 'পেমেন্টটা দেখো', open: (n) => `যাচাইয়ের সময় ${n}টি ভিডিও খোলা`, continueBtn: 'চালিয়ে যাও', startBtn: 'দেখা শুরু করো', watchOpen: 'খোলা ভিডিওগুলো দেখো', noVideos: 'প্রতিটা ক্লাস রেকর্ড হলে ভিডিও যোগ হবে।', passOpen: 'প্রজেক্ট ল্যাব খোলো', seeCourse: 'কোর্সটা দেখো',
     nextBatch: 'পরের ব্যাচ', done: 'শেষ করেছ, দারুণ!',
     tutorials: 'টিউটোরিয়াল', noTutorials: 'যেকোনো টিউটোরিয়ালের টপিক খুললেই এখানে অগ্রগতি দেখাবে।', startTut: 'টিউটোরিয়াল দেখো', next: 'পরের', allRead: 'সব টপিক পড়া শেষ',
     coding: 'কোডিং প্রবলেম', points: 'পয়েন্ট', solved: 'সমাধান', rank: 'এই মাসে', noRank: 'র‍্যাঙ্ক পেতে একটা পাবলিক নাম বেছে নাও', tryNext: 'এরপর চেষ্টা করো', allSolved: 'সব প্রবলেম সমাধান করেছ। পরের কনটেস্টের দিকে চোখ রাখো!', board: 'লিডারবোর্ড', problems: 'সব প্রবলেম',
@@ -64,7 +64,7 @@ export function premiumSection(all, L, limit = 0) {
   return el('section', { class: 'dh-section' }, head, el('div', { class: 'dh-courses' }, ...list.map((c) => {
     const when = batchLine(c, getLang());
     const owned = c.state === 'owned';
-    const action = owned
+    const action = owned && c.pass ? el('a', { class: 'btn primary small', href: '/project-lab.html', text: L.passOpen }) : owned
       ? (c.total ? el('a', { class: 'btn primary small', href: `/watch.html?course=${enc(c.id)}${c.nextUp ? `&v=${enc(c.nextUp)}` : ''}`, text: c.watched ? L.continueBtn : L.startBtn }) : el('a', { class: 'btn secondary small', href: `/course.html?id=${enc(c.id)}`, text: L.seeCourse }))
       : c.preview ? el('a', { class: 'btn secondary small', href: `/watch.html?course=${enc(c.id)}`, text: L.watchOpen }) : el('a', { class: 'btn ghost small', href: `/buy.html?course=${enc(c.id)}`, text: L.seePayment });
     return el('article', { class: `dh-course${owned ? '' : ' pending'}` },
@@ -72,7 +72,7 @@ export function premiumSection(all, L, limit = 0) {
         el('span', { class: 'dh-tile', style: `background:${c.tint ?? '#e6efb5'}` }, svgEl('span', 'dh-tile-ico', iconSvg(iconKey(c), 22))),
         el('div', {}, el('a', { class: 'dh-course-title', href: `/course.html?id=${enc(c.id)}`, text: c.title }),
           el('span', { class: `dh-state ${c.state}`, text: owned ? L.owned : L.pending }))),
-      c.total ? el('div', { class: 'dh-prog' }, bar(c.percent, L.watchedOf(c.watched, c.total)), el('span', { class: 'small muted', text: c.watched === c.total && owned ? L.done : L.watchedOf(num(c.watched), num(c.total)) })) : el('p', { class: 'small muted', text: L.noVideos }),
+      c.total ? el('div', { class: 'dh-prog' }, bar(c.percent, L.watchedOf(c.watched, c.total)), el('span', { class: 'small muted', text: c.watched === c.total && owned ? L.done : L.watchedOf(num(c.watched), num(c.total)) })) : c.pass ? null : el('p', { class: 'small muted', text: L.noVideos }),
       !owned && c.preview ? el('p', { class: 'small muted', text: L.open(num(c.preview)) }) : null,
       when ? el('p', { class: 'dh-when small' }, el('b', { text: `${L.nextBatch}: ` }), when) : null,
       action);

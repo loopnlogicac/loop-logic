@@ -26,10 +26,10 @@ const T = {
     premiumTag: 'Premium course', outline: 'See the outline', enroll: 'Enroll now', allPremium: 'All Premium courses', noPremium: 'Premium courses are on the way. Everything else here is free.',
     play: 'Play', stepOf: 'Step 1 of many',
     heroImg: 'An interactive Loop & Logic lab: quick sort, one step at a time, with the code and variables beside it', heroCap: 'Interactive lab · Quick sort',
-    goalsH: 'What do you want to do?',
+    goalsH: 'What do you want to do?', mlTutorial: 'ML tutorial',
     goals: {
       semester: ['Pass my semester', 'Written tutorials, free video courses and labs for every CSE subject.', [['/learn.html', 'Tutorials'], ['/courses.html', 'Video courses'], ['/paid-courses.html#g-cse', 'CSE core Premium']]],
-      career: ['Get an ML internship', 'Learn ML from zero, build a portfolio and practise the interview.', [['/paid-courses.html#g-career', 'AI and ML courses'], ['/interview.html', 'Interview prep'], ['/virtual-office.html', 'Virtual Office']]],
+      career: ['Get an ML internship', 'Learn ML from zero, build a portfolio and practise the interview.', [['/paid-courses.html#g-career', 'AI and ML courses'], ['/project-lab.html', 'Project Lab'], ['/interview.html', 'Interview prep'], ['/virtual-office.html', 'Virtual Office']]],
       juniors: ['Start coding at school', 'Code Champs: four levels for Class 3 to 12, from Scratch to Olympiad.', [['/paid-courses.html#g-juniors', 'Code Champs levels']]],
       research: ['Start doing research', 'From a research question to a paper, with experiments and statistics.', [['/paid-courses.html#g-research', 'Research courses']]],
     },
@@ -61,10 +61,10 @@ const T = {
     premiumTag: 'প্রিমিয়াম কোর্স', outline: 'আউটলাইন দেখো', enroll: 'এখনই ভর্তি হও', allPremium: 'সব প্রিমিয়াম কোর্স', noPremium: 'প্রিমিয়াম কোর্স আসছে। এখানকার বাকি সবকিছু ফ্রি।',
     play: 'চালাও', stepOf: 'প্রথম ধাপ',
     heroImg: 'লুপ অ্যান্ড লজিকের একটি ইন্টারঅ্যাকটিভ ল্যাব: কুইক সর্ট, ধাপে ধাপে, পাশে কোড আর ভেরিয়েবল', heroCap: 'ইন্টারঅ্যাকটিভ ল্যাব · কুইক সর্ট',
-    goalsH: 'তুমি কী করতে চাও?',
+    goalsH: 'তুমি কী করতে চাও?', mlTutorial: 'এমএল টিউটোরিয়াল',
     goals: {
       semester: ['সেমিস্টারে ভালো করতে', 'CSE-র প্রতিটি বিষয়ের লিখিত টিউটোরিয়াল, ফ্রি ভিডিও কোর্স আর ল্যাব।', [['/learn.html', 'টিউটোরিয়াল'], ['/courses.html', 'ভিডিও কোর্স'], ['/paid-courses.html#g-cse', 'CSE কোর প্রিমিয়াম']]],
-      career: ['এমএল ইন্টার্নশিপ পেতে', 'শূন্য থেকে এমএল শেখো, পোর্টফোলিও বানাও, ইন্টারভিউয়ের অনুশীলন করো।', [['/paid-courses.html#g-career', 'এআই ও এমএল কোর্স'], ['/interview.html', 'ইন্টারভিউ প্রস্তুতি'], ['/virtual-office.html', 'ভার্চুয়াল অফিস']]],
+      career: ['এমএল ইন্টার্নশিপ পেতে', 'শূন্য থেকে এমএল শেখো, পোর্টফোলিও বানাও, ইন্টারভিউয়ের অনুশীলন করো।', [['/paid-courses.html#g-career', 'এআই ও এমএল কোর্স'], ['/project-lab.html', 'প্রজেক্ট ল্যাব'], ['/interview.html', 'ইন্টারভিউ প্রস্তুতি'], ['/virtual-office.html', 'ভার্চুয়াল অফিস']]],
       juniors: ['স্কুলেই কোডিং শুরু করতে', 'কোড চ্যাম্পস: তৃতীয় থেকে দ্বাদশ শ্রেণির জন্য চারটি লেভেল, স্ক্র্যাচ থেকে অলিম্পিয়াড।', [['/paid-courses.html#g-juniors', 'কোড চ্যাম্পস লেভেল']]],
       research: ['গবেষণা শুরু করতে', 'গবেষণার প্রশ্ন থেকে পেপার, পরীক্ষা আর পরিসংখ্যানসহ।', [['/paid-courses.html#g-research', 'গবেষণার কোর্স']]],
     },
@@ -115,7 +115,9 @@ function hero(L) {
 function goals(L) {
   const has = new Set(paidCourses(catalog?.courses).map(groupOf));
   const ICON = { semester: 'code', career: 'ml', juniors: 'junior', research: 'research' };
-  const shown = Object.entries(L.goals).filter(([k]) => k === 'semester' || k === 'career' || has.has(k));
+  const shown = Object.entries(L.goals).filter(([k]) => k === 'semester' || k === 'career' || has.has(k))
+    // The AI and ML link goes to the Premium section only while it has courses; the free ML tutorial takes its place.
+    .map(([k, [title, desc, links]]) => [k, [title, desc, links.map(([href, text]) => (href.endsWith('#g-career') && !has.has('career') ? ['/learn.html?track=machine-learning', L.mlTutorial] : [href, text]))]]);
   return el('section', { class: 'wrap hgoals', id: 'goals', 'aria-labelledby': 'goals-title' },
     el('h2', { id: 'goals-title', text: L.goalsH }),
     el('div', { class: 'hgoals-grid' }, ...shown.map(([k, [title, desc, links]]) => el('article', { class: `hgoal g-${k}` },
@@ -125,12 +127,14 @@ function goals(L) {
       el('ul', {}, ...links.map(([href, text]) => el('li', {}, el('a', { href, text: `${text} →` }))))))));
 }
 
-/** A few Premium subjects (one per section), with price, launch label and the next batch when set. */
+/** A few Premium subjects (from as many sections as possible), with price, launch label and the next batch when set. */
 function premiumStrip(L) {
   const all = paidCourses(catalog?.courses);
   if (!all.length) return null;
   const lang = getLang();
-  const picks = GROUP_ORDER.map((g) => all.find((c) => groupOf(c) === g)).filter(Boolean).slice(0, 4);
+  // One from each section first, then more until there are four.
+  const firsts = GROUP_ORDER.map((g) => all.find((c) => groupOf(c) === g)).filter(Boolean);
+  const picks = [...firsts, ...all.filter((c) => !firsts.includes(c))].slice(0, 4);
   return el('section', { class: 'wrap hprem', 'aria-labelledby': 'prem-title' },
     el('div', { class: 'hsec-head' }, el('div', {}, el('h2', { id: 'prem-title', text: L.premH }), el('p', { text: L.premP })), el('a', { class: 'hsec-all', href: '/paid-courses.html', text: L.premAll(num(all.length)) })),
     el('div', { class: 'hprem-grid' }, ...picks.map((c) => {

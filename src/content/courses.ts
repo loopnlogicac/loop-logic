@@ -72,6 +72,12 @@ export interface Course {
   sampleIds?: string[];
   tint?: string | null;
   dynamic?: boolean;
+  /** Left out of every list (off sale for now, or a pass): its page still opens by id for people who have it. */
+  unlisted?: boolean;
+  /** Opens practice areas (Project Lab, interview bank) and has no classes. */
+  pass?: boolean;
+  /** The written tutorial that goes with this course (a track id, e.g. "algorithms"). */
+  track?: string | null;
   /** Premium courses moved to a new batch playlist: new video id → the ids it replaced (progress carries over). */
   aliases?: Record<string, string[]>;
   /** Premium page section: University CSE core, AI/ML and data careers, Juniors (Class 3–12), Research, or other. */
@@ -278,10 +284,12 @@ export function setExtraCourses(courses: Course[], hidden: string[] = []) {
   EXTRA_COURSES = courses;
   HIDDEN_COURSES = new Set(hidden);
 }
-/** Every visible course: built-in ones first, then admin-added ones. */
-export const allCourses = (): Course[] => [...COURSES, ...EXTRA_COURSES].filter((c) => !HIDDEN_COURSES.has(c.id));
+/** Every course a page can open, unlisted ones included. */
+export const everyCourse = (): Course[] => [...COURSES, ...EXTRA_COURSES].filter((c) => !HIDDEN_COURSES.has(c.id));
+/** Every course shown in lists: built-in ones first, then admin-added ones. */
+export const allCourses = (): Course[] => everyCourse().filter((c) => !c.unlisted);
 export const isBuiltInCourse = (id: string) => COURSES.some((c) => c.id === id);
-export const getCourse = (id: string) => allCourses().find((c) => c.id === id);
+export const getCourse = (id: string) => everyCourse().find((c) => c.id === id);
 export const courseForLesson = (lessonId: string) => COURSES.find((c) => c.lessons.includes(lessonId));
 export const playlistUrl = (id: string) => `https://www.youtube.com/playlist?list=${encodeURIComponent(id)}`;
 /** YouTube link for one of a course's playlists, or null when it has none (paid courses). */

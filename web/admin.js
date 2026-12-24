@@ -196,7 +196,7 @@ async function contentPage() {
       yt ? youtubeCard(yt) : null,
       card('Courses added here', table(['Course', 'Type', 'Videos', 'Status', 'Updated', ''], courses.added.map((c) => [
         el('strong', { text: c.title.en }), c.access === 'paid' ? chip(`Paid · ৳ ${num(c.price)}`, 'gold') : chip('Free', 'ok'),
-        `${num(c.counts.videos)}${c.access === 'paid' ? ` (${num(c.counts.samples)} free demos)` : ''}`, statusChip(c.published ? 'published' : 'draft'), date(c.updatedAt), el('a', { href: `#course/${c.id}`, text: 'Edit' })]), 'No courses added yet. Use "+ New course".')),
+        `${num(c.counts.videos)}${c.access === 'paid' ? ` (${num(c.counts.samples)} free demos)` : ''}`, c.published && c.offSale ? chip('off sale', '') : statusChip(c.published ? 'published' : 'draft'), date(c.updatedAt), el('a', { href: `#course/${c.id}`, text: 'Edit' })]), 'No courses added yet. Use "+ New course".')),
       card('Ready-made course outlines',
         el('p', { class: 'adm-hint', text: 'Outlines from the paid course plan. "Create paid course" opens a new paid course with the name, description and outline filled in: add the price, check the text and publish. The outline shows on the course page.' }),
         table(['Course', 'Classes', 'On the site', ''], outlines.map((t) => [
@@ -340,13 +340,13 @@ async function coursePage(id) {
     const paid = c.access === 'paid';
     const samples = c.videos.filter((v) => v.sample && !v.hidden).length;
     videoList.replaceChildren(
-      paid && c.videos.length ? el('div', { class: 'adm-sample-bar' },
+      ...(paid && c.videos.length ? [el('div', { class: 'adm-sample-bar' },
         el('div', {}, el('strong', { text: 'Free demo videos' }), el('p', { class: 'adm-hint', text: 'Anyone can watch these before paying; every other video stays locked until the subject is bought. Pick them below, or set how many from the start (3–4 works well).' })),
         el('div', { class: 'adm-stepper' },
           button('−', () => { const n = Math.max(0, samples - 1); c.videos.forEach((v, i) => { v.sample = i < n; }); drawVideos(); drawPreview(); }, 'icon big'),
           el('output', { 'aria-live': 'polite', text: num(samples) }),
           button('+', () => { const n = Math.min(c.videos.length, samples + 1); c.videos.forEach((v, i) => { v.sample = i < n; }); drawVideos(); drawPreview(); }, 'icon big'),
-          el('span', { text: `of ${num(c.videos.length)}` }))) : null,
+          el('span', { text: `of ${num(c.videos.length)}` })))] : []),
       ...c.videos.map((v, i) => el('div', { class: `adm-video${paid && v.sample ? ' sample' : ''}${v.hidden ? ' hidden' : ''}` },
         el('div', { class: 'adm-video-move' }, button('↑', () => { if (i) { [c.videos[i - 1], c.videos[i]] = [c.videos[i], c.videos[i - 1]]; drawVideos(); } }, 'icon'), button('↓', () => { if (i < c.videos.length - 1) { [c.videos[i + 1], c.videos[i]] = [c.videos[i], c.videos[i + 1]]; drawVideos(); } }, 'icon')),
         el('img', { src: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, alt: '', loading: 'lazy', width: '96', height: '54' }),
@@ -390,14 +390,15 @@ async function coursePage(id) {
         check('Included for Pro members at no extra cost', c.includedInPro !== false, (on) => { c.includedInPro = on; }),
         check('Coupon codes can be used', c.couponsAllowed !== false, (on) => { c.couponsAllowed = on; }),
         check('Also unlocks Project Lab (all premium internship projects)', c.includesOffice === true, (on) => { c.includesOffice = on; }),
-        check('Also unlocks the full ML interview practice bank (150 questions and mock exams)', c.includesInterview === true, (on) => { c.includesInterview = on; })) : null,
+        check('Also unlocks the full ML interview practice bank (150 questions and mock exams)', c.includesInterview === true, (on) => { c.includesInterview = on; }),
+        c.pass ? null : check('Off sale: hide this course from the site. Students who have it keep it.', c.offSale === true, (on) => { c.offSale = on; })) : null,
       c.access === 'paid' ? premiumPageCard(c) : null,
       card('Certificates',
         field('How students get a certificate', select(c.certificate ?? 'watch', [['watch', 'Automatically, after watching every video'], ['manual', 'Issued by an admin (e.g. after projects and a final exam)'], ['off', 'No certificate']], (v) => { c.certificate = v; })),
         el('p', { class: 'adm-hint', text: 'Every certificate has a code anyone can check at /certificate.html. Issue or revoke them in Admin → Certificates.' })),
       c.access === 'paid' ? card('Step 4 · Course outline (shown on the course page)',
         el('p', { class: 'adm-hint', text: 'Plain text. "Label: value" lines at the top become key facts (e.g. Level, Sessions). A line ending in ":" starts a section (About, Objectives, Outcomes…), with "- " items. "## Module 1: Name | 4 sessions" starts a module, followed by "- " topics, "Assignment: …" and "Project: …". An "Assessment:" section takes "- Name | 25%" lines.' }),
-        outlines.length ? field('Start from a ready-made outline', select(c.outlineTemplate ?? '', [['', 'Choose one…'], ...outlines.map((t) => [t.id, `${t.title.en} (${t.classes} classes)`])], (v) => {
+        outlines.length ? field('Start from a ready-made outline', select(c.outlineTemplate ?? '', [['', 'Choose one…'], ...outlines.map((t) => [t.id, t.classes ? `${t.title.en} (${t.classes} classes)` : t.title.en])], (v) => {
           const t = outlines.find((x) => x.id === v);
           if (!t) return;
           if (c.outlineText.trim() && !confirm('Replace the outline text below with this ready-made outline?')) { draw(); return; }
@@ -417,7 +418,7 @@ async function coursePage(id) {
   };
   const draftBtn = button('Save draft', null, 'line'); draftBtn.onclick = busy(draftBtn, () => save(false));
   const pubBtn = button(c.published ? 'Save' : 'Publish course', null, 'primary'); pubBtn.onclick = busy(pubBtn, () => save(true));
-  const side = [card('How it will look', preview), card('Publish', el('p', { class: 'adm-hint', text: c.published ? 'This course is live.' : 'Drafts are only visible here.' }), row(draftBtn, pubBtn),
+  const side = [card('How it will look', preview), card('Publish', el('p', { class: 'adm-hint', text: c.published ? (c.offSale ? 'Off sale: only students who have it can open it.' : c.pass ? 'Sold from Project Lab and the interview page, not listed as a course.' : 'This course is live.') : 'Drafts are only visible here.' }), row(draftBtn, pubBtn),
     !isNew ? (() => { const b = button('Sync with YouTube now', null, 'line small'); b.onclick = busy(b, async () => { const r = await api('POST', `/api/admin/courses/${encodeURIComponent(id)}/sync`); toast(r.added > 0 ? `${r.added} new videos added.` : 'Already up to date.'); route(); }); return b; })() : null,
     !isNew ? button('Delete course', async () => { if (!confirm('Delete this course? Learners lose access to it.')) return; await api('DELETE', `/api/admin/courses/${encodeURIComponent(id)}`); toast('Deleted.'); go('content'); }, 'danger small') : null)];
   if (!isNew && c.access === 'paid') side.push(await accessCard(id));

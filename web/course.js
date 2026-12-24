@@ -20,6 +20,8 @@ const T = {
     outlineH: 'Course outline', modulesH: 'Module by module', assignment: 'Assignment', project: 'Project', assessH: 'How you are assessed',
     noVideosH: 'Class videos are on the way', noVideosP: 'Enrol now to keep your seat. Each class is added here as soon as it is recorded.',
     fullCta: 'Join the waitlist for the next batch', fullNote: 'Every seat in this batch is taken. Join the waitlist and we will tell you when the next batch opens.',
+    writtenH: 'Modules to read and practise', writtenP: (m, n, l) => `${m} modules with ${n} topics${l ? ` and ${l} interactive labs` : ''}, with quizzes and practice to go with your classes. These are free for everyone.`, writtenBtn: 'Open the modules', topicsN: (n) => `${n} topics`, labTag: 'Lab',
+    passTag: 'Practice pass', passAbout: 'About the pass', passOwned: 'Your pass is active.', passLab: 'Open Project Lab', passIv: 'Open the interview bank', passBuy: (p) => `Get the pass · ${p}`, passBuyShort: 'Get the pass',
     seatsOf: (left, total) => `${left} of ${total} seats left in this batch`, ratingsN: (n) => `${n} ratings`,
   },
   bn: {
@@ -38,6 +40,8 @@ const T = {
     outlineH: 'কোর্স আউটলাইন', modulesH: 'মডিউল ধরে ধরে', assignment: 'অ্যাসাইনমেন্ট', project: 'প্রজেক্ট', assessH: 'মূল্যায়ন কীভাবে হবে',
     noVideosH: 'ক্লাসের ভিডিও আসছে', noVideosP: 'এখনই ভর্তি হয়ে জায়গা নিশ্চিত করো। প্রতিটা ক্লাস রেকর্ড হলেই এখানে যোগ হবে।',
     fullCta: 'পরের ব্যাচের ওয়েটলিস্টে যোগ দাও', fullNote: 'এই ব্যাচের সব সিট পূরণ হয়ে গেছে। ওয়েটলিস্টে যোগ দাও, পরের ব্যাচ খুললে জানাব।',
+    writtenH: 'পড়া আর অনুশীলনের মডিউল', writtenP: (m, n, l) => `${m}টি মডিউলে ${n}টি টপিক${l ? ` আর ${l}টি ইন্টারঅ্যাকটিভ ল্যাব` : ''}, সাথে কুইজ আর অনুশীলন; ক্লাসের পাশাপাশি পড়ার জন্য। এগুলো সবার জন্য ফ্রি।`, writtenBtn: 'মডিউলগুলো খোলো', topicsN: (n) => `${n}টি টপিক`, labTag: 'ল্যাব',
+    passTag: 'প্র্যাকটিস পাস', passAbout: 'পাসে যা আছে', passOwned: 'তোমার পাস চালু আছে।', passLab: 'প্রজেক্ট ল্যাব খোলো', passIv: 'ইন্টারভিউ ব্যাংক খোলো', passBuy: (p) => `পাস নাও · ${p}`, passBuyShort: 'পাস নাও',
     seatsOf: (left, total) => `এই ব্যাচে ${total}টির মধ্যে ${left}টি সিট বাকি`, ratingsN: (n) => `${n}টি রেটিং`,
   },
 };
@@ -97,10 +101,10 @@ function certSlot(courseId, v) {
   return box;
 }
 
-function outlineCard(o, L) {
+function outlineCard(o, L, heading = L.outlineH) {
   if (!o) return null;
   return el('section', { class: 'card outline', 'aria-labelledby': 'outline-h' },
-    el('h2', { id: 'outline-h', text: L.outlineH }),
+    el('h2', { id: 'outline-h', text: heading }),
     o.facts.length ? el('ul', { class: 'fact-chips' }, ...o.facts.map((f) => el('li', {}, el('b', { text: `${f.label}: ` }), f.value))) : null,
     o.about ? el('p', { class: 'about', text: o.about }) : null,
     o.lists.length ? el('div', { class: 'two-lists' }, ...o.lists.map((l) => el('div', {}, el('h3', { text: l.title }), el('ul', {}, ...l.items.map((i) => el('li', { text: i })))))) : null,
@@ -115,6 +119,21 @@ function outlineCard(o, L) {
       el('table', { class: 'assess' }, el('tbody', {}, ...o.assessment.map((a) => el('tr', {}, el('td', { text: a.label }), el('td', { text: a.weight })))))) : null);
 }
 
+/** The written modules on the site that go with this course, topic by topic (free for everyone). */
+function writtenCard(tr, L) {
+  const modules = (tr?.modules ?? []).map((m) => ({ ...m, topics: m.topics.filter((x) => x.available) })).filter((m) => m.topics.length);
+  if (!modules.length) return null;
+  const topics = modules.reduce((n, m) => n + m.topics.length, 0), labs = modules.reduce((n, m) => n + m.topics.reduce((k, x) => k + (x.labs || 0), 0), 0);
+  const base = `/learn.html?track=${enc(tr.id)}`;
+  return el('section', { class: 'card outline written', id: 'modules', 'aria-labelledby': 'written-h' },
+    el('h2', { id: 'written-h', text: L.writtenH }),
+    el('p', { class: 'about', text: L.writtenP(num(modules.length), num(topics), labs ? num(labs) : '') }),
+    el('div', { class: 'modules' }, ...modules.map((m, i) => el('details', { class: 'module', open: i === 0 },
+      el('summary', {}, el('span', { class: 'num', 'aria-hidden': 'true', text: num(i + 1) }), el('span', { class: 't', text: m.title }), el('span', { class: 'd', text: L.topicsN(num(m.topics.length)) })),
+      el('div', { class: 'body' }, el('ul', {}, ...m.topics.map((x) => el('li', {}, el('a', { href: `${base}&topic=${enc(x.id)}`, text: x.title }), x.labs ? el('span', { class: 'lab-tag', text: L.labTag }) : null))))))),
+    el('a', { class: 'btn secondary', href: base, text: L.writtenBtn }));
+}
+
 function priceLine(c, L) {
   return el('div', { class: 'price-line' },
     el('span', { class: 'price-now', text: c.price }),
@@ -123,45 +142,46 @@ function priceLine(c, L) {
 }
 
 let buyBarWatch = null;
-function renderPaid(c, v, L, pending, nodes, preview = null) {
+function renderPaid(c, v, L, pending, nodes, preview = null, written = null) {
   const owned = v.course.owned;
   const buyHref = `/buy.html?course=${enc(c.id)}`;
   const watchHref = v.progress.nextUp ? `/watch.html?course=${enc(c.id)}&v=${enc(v.progress.nextUp)}` : '#videos';
   const seats = owned ? null : seatsInfo(c.seats, getLang());
   const full = Boolean(seats?.full && !pending);
   const cta = owned
-    ? el('a', { class: 'btn primary', href: watchHref, text: L.continueBtn })
+    ? c.pass ? el('a', { class: 'btn primary', href: '/project-lab.html', text: L.passLab }) : el('a', { class: 'btn primary', href: watchHref, text: L.continueBtn })
     : pending
       ? el('a', { class: 'btn ghost', href: buyHref, text: L.pending })
       : full
         ? el('a', { class: 'btn ghost', href: '/paid-courses.html#waitlist', text: L.fullCta })
-        : el('a', { class: 'btn enroll', href: buyHref }, L.enroll(c.price), el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }));
+        : el('a', { class: 'btn enroll', href: buyHref }, (c.pass ? L.passBuy : L.enroll)(c.price), el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }));
   const o = c.outline;
   const when = batchLine(c, getLang());
   const facts = [
     when ? `${L.nextBatch}: ${when}` : null,
     c.instructor ? `${L.instructorFact}: ${c.instructor}` : null,
-    ...(o?.facts ?? []).slice(0, 4).map((f) => `${f.label}: ${f.value}`),
-    o?.modules?.length ? (o.modules.some((m) => m.assignment || m.project) ? L.modulesN : L.modulesOnly)(num(o.modules.length)) : null,
+    ...(c.pass ? [] : o?.facts ?? []).slice(0, 4).map((f) => `${f.label}: ${f.value}`),
+    o?.modules?.length ? (o.modules.every((m) => m.assignment && m.project) ? L.modulesN : L.modulesOnly)(num(o.modules.length)) : null,
     c.samples ? L.samples(num(c.samples)) : null,
     L.access(c.accessMonths ? num(c.accessMonths) : 0),
   ].filter(Boolean);
-  const panel = el('aside', { class: 'card buy-panel', 'aria-label': L.premium },
-    el('p', { class: 'panel-kicker', text: L.premium }),
+  const panel = el('aside', { class: 'card buy-panel', 'aria-label': c.pass ? L.passTag : L.premium },
+    el('p', { class: 'panel-kicker', text: c.pass ? L.passTag : L.premium }),
     priceLine(c, L),
     owned || pending ? null : bonusEl(c, getLang()),
     seats ? el('p', { class: `pc-seats${seats.low ? ' low' : ''}${seats.full ? ' full' : ''}`, text: seats.full ? seats.text : L.seatsOf(num(c.seats.left), num(c.seats.total)) }) : null,
-    owned ? el('p', { class: 'owned-note', text: L.ownedNote }) : null,
+    owned ? el('p', { class: 'owned-note', text: c.pass ? L.passOwned : L.ownedNote }) : null,
     cta,
+    owned && c.pass ? el('a', { class: 'btn secondary', href: '/interview.html', text: L.passIv }) : null,
     full ? el('p', { class: 'trust', text: L.fullNote }) : null,
     pending && !owned ? el('p', { class: 'trust', text: preview ? L.pendingOpen(num(preview)) : L.pendingNote }) : null,
     pending && !owned && preview ? el('a', { class: 'btn primary', href: `/watch.html?course=${encodeURIComponent(c.id)}`, text: L.watchOpen }) : null,
     el('ul', { class: 'facts' }, ...facts.map((f) => el('li', { text: f }))),
     owned || pending || full ? null : el('p', { class: 'trust', text: L.trust }));
-  const videos = v.progress.total > 0
+  const videos = c.pass ? null : v.progress.total > 0
     ? videoCard(c, v, L)
     : el('div', { class: 'card empty no-videos', id: 'videos' }, el('h2', { text: L.noVideosH }), el('p', { text: L.noVideosP }));
-  nodes.push(el('div', { class: 'premium-layout' }, el('div', { style: 'display:grid;grid-template-columns:minmax(0,1fr);gap:24px;min-width:0' }, outlineCard(o, L), videos, reviewsSection(c.id, (s) => fillRating(s, L))), panel));
+  nodes.push(el('div', { class: 'premium-layout' }, el('div', { style: 'display:grid;grid-template-columns:minmax(0,1fr);gap:24px;min-width:0' }, ...[outlineCard(o, L, c.pass ? L.passAbout : undefined), writtenCard(written, L), videos, c.pass ? null : reviewsSection(c.id, (s) => fillRating(s, L))].filter(Boolean)), panel));
   document.body.classList.toggle('has-buy-bar', !owned && !pending && !full);
   document.body.classList.remove('buy-bar-on');
   document.querySelector('.buy-bar')?.remove();
@@ -170,7 +190,7 @@ function renderPaid(c, v, L, pending, nodes, preview = null) {
     const bar = el('div', { class: 'buy-bar' },
       el('div', {}, el('div', { class: 'price-line' }, el('span', { class: 'price-now', text: c.price }), c.listPrice ? el('span', { class: 'price-was', text: c.listPrice }) : null),
         c.listPrice ? el('span', { class: 'launch', text: launchLabel(c, getLang()) }) : null),
-      el('a', { class: 'btn enroll small', href: buyHref }, L.enrollShort, el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' })));
+      el('a', { class: 'btn enroll small', href: buyHref }, c.pass ? L.passBuyShort : L.enrollShort, el('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' })));
     document.body.append(bar);
     // The bar repeats the panel's Enroll button, so it shows only while that button is off screen (phones put the panel first).
     const show = (on) => { bar.classList.toggle('off', !on); bar.inert = !on; document.body.classList.toggle('buy-bar-on', on); };
@@ -193,7 +213,7 @@ function fillRating(s, L) {
   if (r) ratingSlot.replaceChildren(starsEl(r.avg), el('b', { 'aria-hidden': 'true', text: r.short }), el('span', { 'aria-hidden': 'true', text: L.ratingsN(r.count) }), el('span', { class: 'sr-only', text: r.label }));
 }
 
-function render(c, v, tut, mine) {
+function render(c, v, tut, mine, written) {
   const L = t();
   applyI18n(L);
   document.title = `${c.title} · Loop & Logic`;
@@ -207,9 +227,9 @@ function render(c, v, tut, mine) {
         el('h1', { text: c.title }),
         ratingSlot,
         el('p', { text: c.blurb })),
-      c.access === 'paid' ? el('span', { class: 'tag live', text: L.premium }) : el('span', { class: `tag ${c.adaptive ? 'live' : ''}`, text: c.adaptive ? L.adaptiveTag : L.videoTag })),
+      c.access === 'paid' ? el('span', { class: 'tag live', text: c.pass ? L.passTag : L.premium }) : el('span', { class: `tag ${c.adaptive ? 'live' : ''}`, text: c.adaptive ? L.adaptiveTag : L.videoTag })),
   ];
-  if (c.access === 'paid') return renderPaid(c, v, L, mine.pending.includes(c.id), nodes, mine.preview?.[c.id] ?? null);
+  if (c.access === 'paid') return renderPaid(c, v, L, mine.pending.includes(c.id), nodes, mine.preview?.[c.id] ?? null, written);
   const tr = tut?.tracks?.find((x) => x.course === c.id && x.available);
   if (tr) {
     const bn = getLang() === 'bn';
@@ -260,7 +280,8 @@ async function load() {
   try {
     const [c, v, tut] = await Promise.all([api('GET', `/api/courses/${encodeURIComponent(id)}?lang=${getLang()}`), api('GET', `/api/courses/${encodeURIComponent(id)}/videos?lang=${getLang()}`), api('GET', `/api/learn?lang=${getLang()}`).catch(() => null)]);
     const mine = c.access === 'paid' && currentUser() ? await api('GET', '/api/my-course-access').catch(() => ({ owned: [], pending: [], preview: {} })) : { owned: [], pending: [], preview: {} };
-    render(c, v, tut, mine);
+    const written = c.track ? await api('GET', `/api/learn/${enc(c.track)}?lang=${getLang()}`).catch(() => null) : null;
+    render(c, v, tut, mine, written);
   } catch (e) {
     if (e.status === 404) {
       main.replaceChildren(el('div', { class: 'card empty' }, el('h2', { text: t().notFound }), el('a', { class: 'btn secondary', href: '/courses.html', text: t().back })));
