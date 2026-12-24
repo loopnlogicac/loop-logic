@@ -15,12 +15,13 @@ import { AdminService } from '../src/app/admin.ts';
 
 const BANGLA = /[ঀ-৿]/;
 
-test('15 ready-made outlines cover the planned paid courses', () => {
+test('19 ready-made outlines cover the planned paid courses', () => {
   const ids = OUTLINE_TEMPLATES.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length, 'unique ids');
   for (const id of ['ml-foundations', 'ml-internship-bootcamp', 'data-analyst-track', 'prompts-to-agents', 'deep-learning-foundations',
     'cse-c-programming', 'cse-data-structures', 'cse-algorithms', 'cse-dbms', 'cse-discrete-math',
-    'junior-cp-level-1', 'junior-cp-level-2', 'junior-cp-level-3', 'junior-cp-level-4', 'research-methods']) assert.ok(getOutlineTemplate(id), id);
+    'junior-cp-level-1', 'junior-cp-level-2', 'junior-cp-level-3', 'junior-cp-level-4', 'research-methods',
+    'cse-oop-java', 'cse-oop-python', 'cse-electronic-devices', 'cse-engineering-math']) assert.ok(getOutlineTemplate(id), id);
   for (const t of OUTLINE_TEMPLATES) {
     assert.ok(t.title.en && BANGLA.test(t.title.bn), `${t.id}: titles`);
     assert.ok(t.blurb.en.length <= 400 && BANGLA.test(t.blurb.bn) && t.blurb.bn.length <= 400, `${t.id}: blurbs`);
@@ -29,12 +30,20 @@ test('15 ready-made outlines cover the planned paid courses', () => {
   }
 });
 
-test('every outline parses fully: facts, sections, modules, classes and an assessment that adds to 100%', () => {
+test('every outline parses fully: facts, sections, modules, and for a class plan its classes and an assessment that adds to 100%', () => {
   for (const t of OUTLINE_TEMPLATES) {
     assert.ok(t.text.length < 20_000, `${t.id}: fits the outline box`);
     for (const line of t.text.split('\n')) assert.ok(line.length <= 600, `${t.id}: line not clipped: ${line.slice(0, 60)}`);
     const o = parseOutline(t.text)!;
     assert.ok(o, t.id);
+    if (!t.classes) {
+      // A topic outline promises no classes, dates or assessment until the class plan is written.
+      assert.equal(o.facts[0]!.label, 'Level');
+      assert.ok(!/session|class \d|week/i.test(t.text), `${t.id}: no class plan promised`);
+      assert.ok(o.about.length > 100 && o.lists.length === 2 && o.modules.length >= 5 && o.modules.every((m) => m.topics.length), t.id);
+      assert.equal(o.lists.reduce((n, l) => n + l.items.length, 0) + o.modules.reduce((n, m) => n + m.topics.length, 0), t.text.split('\n').filter((l) => l.startsWith('- ')).length, `${t.id}: every "- " line is kept`);
+      continue;
+    }
     assert.ok(o.facts.length >= 5 && o.facts.length <= 8, `${t.id}: facts`);
     assert.equal(o.facts[0]!.label, 'Level');
     assert.equal(o.facts[1]!.label, 'Sessions');

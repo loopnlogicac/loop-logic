@@ -6,7 +6,7 @@
 import { api, getLang, applyI18n, mountNav, el, num, errorBox, currentUser, savedInvite } from './common.js';
 import { courseAccess, paidCourses } from './course-access.js';
 import { iconKey, iconSvg } from './subject-icons.js';
-import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl, seatsInfo, ratingInfo, starsEl, moneyText } from './premium-ui.js';
+import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl, seatsInfo, ratingInfo, starsEl, moneyText, bonusEl } from './premium-ui.js';
 
 const T = {
   en: {
@@ -18,6 +18,7 @@ const T = {
     watchSamples: 'Watch free demos', buy: 'Buy', enroll: 'Enroll now', off: (n) => `Save ${n}%`, jump: 'Jump to',
     groups: { cse: ['University CSE core', 'Semester subjects with exam prep and projects.'], career: ['AI, ML and data careers', 'From your first model to an internship-ready portfolio.'], juniors: ['Juniors · Class 3–12', 'Coding and programming contests for school students, step by step.'], research: ['Research', 'From a research question to a published paper.'], other: ['More Premium courses', ''] },
     instructor: (n) => `Instructor: ${n}`, sessions: (n) => `${n} sessions`, outline: 'See the outline', owned: 'Owned · Continue', pending: 'Payment under review',
+    bonusH: 'Buy any Premium course, get the Python course free', bonusP: 'Python opens in your account together with the course you buy. No coupon needed.',
     empty: 'Premium subjects are coming soon. Meanwhile, all our free video courses and tutorials are open to everyone.', browse: 'Browse all courses',
     faqH: 'Before you buy',
     faq: [['Can I try a subject first?', 'Yes. Every Premium subject has a few free demo videos. Watch them before you pay; the rest unlock when you buy that subject.'],
@@ -39,6 +40,7 @@ const T = {
     watchSamples: 'ফ্রি ডেমো দেখো', jump: 'সরাসরি যাও',
     groups: { cse: ['বিশ্ববিদ্যালয়ের CSE কোর', 'পরীক্ষার প্রস্তুতি আর প্রজেক্টসহ সেমিস্টারের বিষয়।'], career: ['এআই, এমএল আর ডেটা ক্যারিয়ার', 'প্রথম মডেল থেকে ইন্টার্নশিপের উপযোগী পোর্টফোলিও।'], juniors: ['জুনিয়র · তৃতীয় থেকে দ্বাদশ শ্রেণি', 'স্কুলের শিক্ষার্থীদের জন্য ধাপে ধাপে কোডিং আর প্রোগ্রামিং কনটেস্ট।'], research: ['গবেষণা', 'গবেষণার প্রশ্ন থেকে প্রকাশিত পেপার পর্যন্ত।'], other: ['আরও প্রিমিয়াম কোর্স', ''] },
     instructor: (n) => `শিক্ষক: ${n}`, buy: 'কিনো', enroll: 'এখনই ভর্তি হও', off: (n) => `${n}% ছাড়`, sessions: (n) => `${n}টি সেশন`, outline: 'আউটলাইন দেখো', owned: 'কেনা আছে · দেখা চালিয়ে যাও', pending: 'পেমেন্ট যাচাই চলছে',
+    bonusH: 'যেকোনো প্রিমিয়াম কোর্স কিনলেই পাইথন কোর্স সম্পূর্ণ ফ্রি!', bonusP: 'যে কোর্স কিনবে, তার সাথেই তোমার অ্যাকাউন্টে পাইথন কোর্স খুলে যাবে। কোনো কুপন লাগবে না।',
     empty: 'প্রিমিয়াম কোর্স শিগগিরই আসছে। এর মধ্যে আমাদের সব ভিডিও কোর্স আর টিউটোরিয়াল ফ্রি।', browse: 'সব কোর্স দেখো',
     faqH: 'কেনার আগে',
     faq: [['আগে একটু দেখে নেওয়া যায়?', 'হ্যাঁ। প্রতিটি প্রিমিয়াম বিষয়ে কয়েকটা ফ্রি ডেমো ভিডিও আছে। পেমেন্টের আগে সেগুলো দেখে নাও; বিষয়টা কিনলে বাকিগুলো খুলে যাবে।'],
@@ -84,6 +86,7 @@ function card(c, L, mine) {
       L.instructor(c.instructor)) : null,
     acc.price ? el('div', { class: 'price-line' }, el('span', { class: 'price-now', text: acc.price }), c.listPrice ? el('span', { class: 'price-was', text: c.listPrice }) : null,
       launch ? el('span', { class: 'launch', text: launch }) : null) : null,
+    owned || pending ? null : bonusEl(c, lang),
     seats && !owned ? el('p', { class: `pc-seats${seats.low ? ' low' : ''}${seats.full ? ' full' : ''}`, text: seats.text }) : null,
     c.samples ? el('div', { class: 'meta' }, el('span', { text: L.samples(num(c.samples)) })) : null,
     el('div', { class: 'course-cell-actions' }, c.samples && !owned ? el('a', { class: 'btn ghost small', href: `/watch.html?course=${enc(c.id)}`, text: L.watchSamples }) : el('a', { class: 'btn ghost small', href: `/course.html?id=${enc(c.id)}`, text: L.outline }), action));
@@ -132,6 +135,7 @@ async function load() {
     main.replaceChildren(...[
       el('div', { class: 'page-head' }, el('h1', { text: L.title }), el('p', { text: L.sub }),
         el('p', { class: 'small' }, el('a', { href: '/privacy.html#what-we-collect', text: L.privacy }))),
+      list.some((c) => c.bonus) ? el('div', { class: 'bonus-banner' }, el('strong', { text: L.bonusH }), el('p', { text: L.bonusP })) : null,
       saved ? el('p', { class: 'pc-invite-saved', role: 'status', text: L.inviteSaved(saved, money(invite.friend)) }) : null,
       list.length
         ? grouped(list, L, mine)

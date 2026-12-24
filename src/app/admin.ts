@@ -6,7 +6,7 @@
 
 import { parseOutline } from '../content/course-outline.ts';
 import { OUTLINE_TEMPLATES, getOutlineTemplate } from '../content/outline-templates.ts';
-import { PLANNED_COURSES } from '../content/planned-courses.ts';
+import { BONUS_TEMPLATE, PLANNED_COURSES, PRICE_UPDATE } from '../content/planned-courses.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import { AppError } from './service.ts';
 import { viewerCode } from './devices.ts';
@@ -170,6 +170,7 @@ export class AdminService {
     const playlists: ChannelPlaylist[] = [];
     const videos: ChannelVideo[] = [];
     const courses: Course[] = [];
+    const bonus = this.bonusCourse();
     // Order: courses an admin added by hand, newest first; then the course plan's courses in plan order.
     const ranked = [...this.docs('course')].sort((a, b) => {
       const ra = typeof a.data.planRank === 'number' ? a.data.planRank : -1, rb = typeof b.data.planRank === 'number' ? b.data.planRank : -1;
@@ -193,6 +194,7 @@ export class AdminService {
         sampleIds: shown.filter((v: Json) => v.sample).map((v: Json) => v.id), tint: c.tint ?? null, dynamic: true,
         aliases: c.access === 'paid' && c.aliases ? c.aliases : undefined,
         ...(c.access === 'paid' ? {
+          bonus: bonus && bonus.id !== d.id ? { id: bonus.id, title: bonus.data.title, price: taka(bonus.data.price) } : null, freeWithOthers: bonus?.id === d.id,
           group: premiumGroup(c), batchStart: c.batchStart ?? null, batchDays: c.batchDays ?? null, offerEnds: c.offerEnds ?? null,
           instructor: c.instructor || null,
           instructorPhoto: c.instructorPhoto ? `/api/courses/${encodeURIComponent(d.id)}/instructor-photo?v=${createHash('sha256').update(c.instructorPhoto).digest('hex').slice(0, 10)}` : null,
@@ -250,7 +252,29 @@ export class AdminService {
 
   // ── paid course access ──
   private grantKey = (courseId: string, learnerId: string) => `${courseId}:${learnerId}`;
+  /** The published course that comes free with every other Premium course (Python), if there is one. */
+  bonusCourse() { return this.docs('course').find((d) => d.data.outlineTemplate === BONUS_TEMPLATE && d.data.access === 'paid' && d.data.published); }
+  /** Bought or given access; the bonus course is also open to anyone with access to another Premium course. */
   async hasAccess(learnerId: string, courseId: string) {
+    if (await this.hasGrant(learnerId, courseId)) return true;
+    if (this.bonusCourse()?.id !== courseId) return false;
+    const others = this.docs('course').filter((d) => d.data.access === 'paid' && d.id !== courseId);
+    return (await Promise.all(others.map((d) => this.hasGrant(learnerId, d.id)))).includes(true);
+  }
+  /** Adds the students who have the bonus course through another Premium course to a list of grants. */
+  withBonusStudents(grants: Json[]): Json[] {
+    const bonus = this.bonusCourse();
+    if (!bonus) return grants;
+    const end = (g: Json) => (g.until ? Date.parse(g.until) : Infinity);
+    const best = new Map<string, Json>();
+    for (const g of grants) {
+      if (this.doc('course', g.courseId)?.data.access !== 'paid') continue;
+      const seen = best.get(g.learnerId);
+      if (!seen || end(g) > end(seen)) best.set(g.learnerId, g);
+    }
+    return [...grants.filter((g) => g.courseId !== bonus.id), ...[...best.values()].map((g) => ({ ...g, courseId: bonus.id }))];
+  }
+  private async hasGrant(learnerId: string, courseId: string) {
     const key = this.grantKey(courseId, learnerId);
     if (this.grants.has(key)) return this.grants.get(key)!;
     const d = await this.store.getDoc('grant', key).catch(() => undefined);
@@ -419,12 +443,25 @@ export class AdminService {
   /**
    * Puts the course plan's premium courses on the Premium page, once: published, with their outline and
    * launch price, ready for videos later. Courses that already exist (same outline or name) are left alone,
-   * and a course an admin deletes is never created again.
+   * and a course an admin deletes is never created again. A price update in the plan (PRICE_UPDATE) is
+   * copied to the existing courses once.
    */
   async seedPlannedCourses(actor = 'system (course plan)') {
-    const done = new Set<string>((this.doc('site', 'planned-courses')?.data.seeded ?? []) as string[]);
+    const record = this.doc('site', 'planned-courses')?.data ?? {};
+    const done = new Set<string>((record.seeded ?? []) as string[]);
     const norm = (s: unknown) => String(s ?? '').trim().toLowerCase();
     const added: string[] = [];
+    const repriced: string[] = [];
+    if (record.priceUpdate !== PRICE_UPDATE.id) {
+      for (const p of PLANNED_COURSES.filter((x) => PRICE_UPDATE.templates.includes(x.template))) {
+        const title = norm(getOutlineTemplate(p.template)?.title.en);
+        const row = this.docs('course').find((d) => d.data.access === 'paid' && (d.data.outlineTemplate === p.template || norm(d.data.title?.en) === title));
+        if (!row || (row.data.price === p.price && row.data.listPrice === p.listPrice)) continue;
+        await this.put('course', row.id, { ...row.data, price: p.price, listPrice: p.listPrice });
+        await this.audit(actor, 'course.price', row.id, { from: row.data.price, to: p.price, listPrice: p.listPrice });
+        repriced.push(row.id);
+      }
+    }
     for (const p of PLANNED_COURSES) {
       const t = getOutlineTemplate(p.template);
       if (!t || done.has(p.template)) continue;
@@ -441,11 +478,12 @@ export class AdminService {
       }
       done.add(p.template);
     }
-    if (added.length || done.size !== ((this.doc('site', 'planned-courses')?.data.seeded ?? []) as string[]).length) {
-      await this.put('site', 'planned-courses', { seeded: [...done], at: this.now().toISOString() });
+    if (added.length || done.size !== ((record.seeded ?? []) as string[]).length || record.priceUpdate !== PRICE_UPDATE.id) {
+      await this.put('site', 'planned-courses', { seeded: [...done], priceUpdate: PRICE_UPDATE.id, at: this.now().toISOString() });
     }
-    if (added.length) { await this.audit(actor, 'course.seed_plan', 'premium', { added }); this.apply(); }
-    return { added };
+    if (added.length) await this.audit(actor, 'course.seed_plan', 'premium', { added });
+    if (added.length || repriced.length) this.apply();
+    return { added, repriced };
   }
 
   /** Ready-made outlines from the course plan, with the course each one is already used by. */

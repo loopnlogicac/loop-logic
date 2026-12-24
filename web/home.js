@@ -5,7 +5,7 @@
 import { api, getLang, applyI18n, mountNav, el, num, getSite, fillAdSlots } from './common.js';
 import { courseAccess, paidCourses } from './course-access.js';
 import { iconKey, iconSvg } from './subject-icons.js';
-import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl, seatsInfo, ratingInfo, starsEl } from './premium-ui.js';
+import { GROUP_ORDER, groupOf, launchLabel, batchLine, svgEl, seatsInfo, ratingInfo, starsEl, bonusEl } from './premium-ui.js';
 
 const T = {
   en: {
@@ -145,6 +145,7 @@ function premiumStrip(L) {
         when ? el('span', { class: 'hprem-when', text: when }) : c.sessions ? el('span', { class: 'hprem-meta', text: c.sessions }) : null,
         seats ? el('span', { class: `pc-seats${seats.low ? ' low' : ''}${seats.full ? ' full' : ''}`, text: seats.text }) : null,
         el('span', { class: 'hprem-price' }, el('b', { text: acc.label }), c.listPrice ? el('s', { text: c.listPrice }) : null, launchLabel(c, lang) ? el('small', { text: launchLabel(c, lang) }) : null),
+        bonusEl(c, lang),
         el('span', { class: 'hprem-go', text: `${L.premOutline} →` }));
     })));
 }
@@ -304,6 +305,7 @@ async function premiumPreview(L, key) {
       el('div', { class: 'hp-course-text' }, el('span', { class: 'hp-sub', text: c.subjectName ?? L.premiumTag }), el('h3', { text: c.title }),
         c.sessions || c.videos ? el('span', { class: 'hp-course-meta', text: c.sessions ?? L.videos(num(c.videos), num(c.hours)) }) : null)),
     c.blurb ? el('p', { class: 'hp-blurb', text: c.blurb }) : null,
+    bonusEl(c, getLang()),
     el('div', { class: 'hp-actions' },
       el('strong', { class: 'hp-price-big', text: acc.label }), c.listPrice ? el('s', { class: 'hp-was', text: c.listPrice }) : null,
       btn(`/buy.html?course=${id}`, L.enroll, 'pro'), btn(`/course.html?id=${id}`, L.outline, 'ghost'), btn('/paid-courses.html', L.allPremium, 'ghost')),

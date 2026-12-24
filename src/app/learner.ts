@@ -255,6 +255,8 @@ export function premiumFacts(c: Course, lang: Lang, now = new Date()) {
   const today = now.toISOString().slice(0, 10);
   return {
     group: c.group ?? 'other',
+    bonus: c.bonus ? { id: c.bonus.id, title: c.bonus.title[lang] || c.bonus.title.en, price: c.bonus.price } : null,
+    freeWithOthers: c.freeWithOthers === true,
     batchStart: c.batchStart && c.batchStart >= today ? c.batchStart : null,
     batchDays: c.batchDays ? (lang === 'bn' && c.batchDays.bn) || c.batchDays.en || null : null,
     offerEnds: c.offerEnds && c.offerEnds >= today ? c.offerEnds : null,

@@ -25,7 +25,7 @@ test('every planned course lands in its audience section; an admin can move one'
   try {
     const paid = allCourses().filter((c) => c.access === 'paid');
     const by = (g: string) => paid.filter((c) => c.group === g).map((c) => c.title.en);
-    assert.equal(by('cse').length, 5);
+    assert.equal(by('cse').length, 9);
     assert.equal(by('career').length, 5);
     assert.equal(by('juniors').length, 4);
     assert.deepEqual(by('research'), ['Research Methods for CS and AI']);

@@ -1,6 +1,6 @@
 // One course: adaptive lessons (with progress), practice, and the video course (played in the site).
 import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSignedIn, currentUser, toast } from './common.js';
-import { launchLabel, batchLine, seatsInfo, ratingInfo, starsEl } from './premium-ui.js';
+import { launchLabel, batchLine, seatsInfo, ratingInfo, starsEl, bonusEl } from './premium-ui.js';
 import { reviewsSection } from './reviews.js';
 
 const T = {
@@ -16,7 +16,7 @@ const T = {
     pendingNote: 'We are checking your payment. The course unlocks as soon as an admin approves it, usually within a day.',
     pendingOpen: (n) => `We are checking your payment, usually within a day. Meanwhile the next ${n} videos after the free demos are open.`, watchOpen: 'Watch the open videos',
     trust: 'Pay with bKash or Nagad. An admin checks the payment and unlocks the course, usually within a day.',
-    access: (m) => (m ? `Access for ${m} months` : 'Lifetime access'), samples: (n) => `${n} free demo videos`, modulesN: (n) => `${n} modules, each with an assignment and a project`,
+    access: (m) => (m ? `Access for ${m} months` : 'Lifetime access'), samples: (n) => `${n} free demo videos`, modulesN: (n) => `${n} modules, each with an assignment and a project`, modulesOnly: (n) => `${n} modules`,
     outlineH: 'Course outline', modulesH: 'Module by module', assignment: 'Assignment', project: 'Project', assessH: 'How you are assessed',
     noVideosH: 'Class videos are on the way', noVideosP: 'Enrol now to keep your seat. Each class is added here as soon as it is recorded.',
     fullCta: 'Join the waitlist for the next batch', fullNote: 'Every seat in this batch is taken. Join the waitlist and we will tell you when the next batch opens.',
@@ -34,7 +34,7 @@ const T = {
     pendingNote: 'তোমার পেমেন্ট যাচাই হচ্ছে। অ্যাডমিন অনুমোদন দিলেই কোর্স খুলে যাবে, সাধারণত এক দিনের মধ্যে।',
     pendingOpen: (n) => `তোমার পেমেন্ট যাচাই হচ্ছে, সাধারণত এক দিনের মধ্যে। ততক্ষণ ফ্রি ডেমোর পরের ${n}টি ভিডিও খোলা।`, watchOpen: 'খোলা ভিডিওগুলো দেখো',
     trust: 'bKash বা Nagad দিয়ে পেমেন্ট করো। একজন অ্যাডমিন পেমেন্ট মিলিয়ে কোর্স খুলে দেন, সাধারণত এক দিনের মধ্যে।',
-    access: (m) => (m ? `${m} মাসের অ্যাক্সেস` : 'আজীবন অ্যাক্সেস'), samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও`, modulesN: (n) => `${n}টি মডিউল, প্রতিটিতে অ্যাসাইনমেন্ট আর প্রজেক্ট`,
+    access: (m) => (m ? `${m} মাসের অ্যাক্সেস` : 'আজীবন অ্যাক্সেস'), samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও`, modulesN: (n) => `${n}টি মডিউল, প্রতিটিতে অ্যাসাইনমেন্ট আর প্রজেক্ট`, modulesOnly: (n) => `${n}টি মডিউল`,
     outlineH: 'কোর্স আউটলাইন', modulesH: 'মডিউল ধরে ধরে', assignment: 'অ্যাসাইনমেন্ট', project: 'প্রজেক্ট', assessH: 'মূল্যায়ন কীভাবে হবে',
     noVideosH: 'ক্লাসের ভিডিও আসছে', noVideosP: 'এখনই ভর্তি হয়ে জায়গা নিশ্চিত করো। প্রতিটা ক্লাস রেকর্ড হলেই এখানে যোগ হবে।',
     fullCta: 'পরের ব্যাচের ওয়েটলিস্টে যোগ দাও', fullNote: 'এই ব্যাচের সব সিট পূরণ হয়ে গেছে। ওয়েটলিস্টে যোগ দাও, পরের ব্যাচ খুললে জানাব।',
@@ -118,7 +118,7 @@ function outlineCard(o, L) {
 function priceLine(c, L) {
   return el('div', { class: 'price-line' },
     el('span', { class: 'price-now', text: c.price }),
-    c.listPrice ? el('span', { class: 'price-was' }, el('span', { class: 'sr-only', text: getLang() === 'bn' ? 'আগের দাম ' : 'Regular price ' }), c.listPrice) : null,
+    c.listPrice ? el('span', { class: 'price-was' }, el('span', { class: 'sr-only', text: getLang() === 'bn' ? 'নিয়মিত দাম ' : 'Regular price ' }), c.listPrice) : null,
     c.listPrice ? el('span', { class: 'launch', text: launchLabel(c, getLang()) }) : null);
 }
 
@@ -142,13 +142,14 @@ function renderPaid(c, v, L, pending, nodes, preview = null) {
     when ? `${L.nextBatch}: ${when}` : null,
     c.instructor ? `${L.instructorFact}: ${c.instructor}` : null,
     ...(o?.facts ?? []).slice(0, 4).map((f) => `${f.label}: ${f.value}`),
-    o?.modules?.length ? L.modulesN(num(o.modules.length)) : null,
+    o?.modules?.length ? (o.modules.some((m) => m.assignment || m.project) ? L.modulesN : L.modulesOnly)(num(o.modules.length)) : null,
     c.samples ? L.samples(num(c.samples)) : null,
     L.access(c.accessMonths ? num(c.accessMonths) : 0),
   ].filter(Boolean);
   const panel = el('aside', { class: 'card buy-panel', 'aria-label': L.premium },
     el('p', { class: 'panel-kicker', text: L.premium }),
     priceLine(c, L),
+    owned || pending ? null : bonusEl(c, getLang()),
     seats ? el('p', { class: `pc-seats${seats.low ? ' low' : ''}${seats.full ? ' full' : ''}`, text: seats.full ? seats.text : L.seatsOf(num(c.seats.left), num(c.seats.total)) }) : null,
     owned ? el('p', { class: 'owned-note', text: L.ownedNote }) : null,
     cta,

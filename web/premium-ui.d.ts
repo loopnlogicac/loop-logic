@@ -9,3 +9,5 @@ export declare function seatsInfo(seats: { total: number; left: number } | null 
 export declare function ratingInfo(r: { avg: number | null; count: number } | null | undefined, lang?: 'en' | 'bn'): { avg: number; short: string; count: string; label: string } | null;
 export declare function starsEl(value: number, cls?: string): HTMLElement;
 export declare function moneyText(m: { kind: string; value: number } | null | undefined, lang?: 'en' | 'bn'): string;
+export declare function bonusInfo(c: { bonus?: { price?: string | null } | null; freeWithOthers?: boolean } | null | undefined, lang?: 'en' | 'bn'): { text: string; value: string | null } | null;
+export declare function bonusEl(c: object | null | undefined, lang?: 'en' | 'bn'): HTMLElement | null;

@@ -18,6 +18,7 @@ import type { DocRow, Store } from '../store/store.ts';
 import type { AdminService } from './admin.ts';
 import { allCourses } from '../content/courses.ts';
 import { courseVideoOrder } from './watch.ts';
+import { premiumFacts } from './learner.ts';
 import { isInviteCode, type ReferralService } from './referrals.ts';
 
 type Json = Record<string, any>;
@@ -159,6 +160,7 @@ export class OrderService {
         price: Number(c.price) || 0, listPrice: Number(c.listPrice) > Number(c.price) ? Number(c.listPrice) : null, accessMonths: c.accessMonths ?? 0, videos: shown.length, samples: shown.filter((v: Json) => v.sample).length,
         hours: Math.round(shown.reduce((n: number, v: Json) => n + (v.seconds || 0), 0) / 360) / 10, couponsAllowed: c.couponsAllowed !== false, tint: c.tint ?? null,
       },
+      ...(({ bonus, freeWithOthers }) => ({ bonus, freeWithOthers }))(premiumFacts(allCourses().find((x) => x.id === courseId)!, lang)),
       owned, signedIn, email, methods, note: (lang === 'bn' && pay.note?.bn) || pay.note?.en || '', support: pay.support || null,
       seats: await this.seats(courseId),
       reference: OrderService.reference(learnerId, courseId),

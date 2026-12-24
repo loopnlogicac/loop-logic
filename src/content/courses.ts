@@ -76,6 +76,10 @@ export interface Course {
   aliases?: Record<string, string[]>;
   /** Premium page section: University CSE core, AI/ML and data careers, Juniors (Class 3–12), Research, or other. */
   group?: PremiumGroup | null;
+  /** The course that comes free with this one (every Premium course except that one). */
+  bonus?: { id: string; title: Bi; price: string } | null;
+  /** True for the course that comes free with every other Premium course. */
+  freeWithOthers?: boolean;
   /** Next batch: first class (YYYY-MM-DD) and the class days and time, e.g. "Fri & Sat, 8 pm". */
   batchStart?: string | null;
   batchDays?: Bi | null;
