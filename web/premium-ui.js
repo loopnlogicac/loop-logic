@@ -58,6 +58,33 @@ export function ratingInfo(r, lang = 'en') {
 /** A discount or gift amount: "10%" or "৳200". */
 export const moneyText = (m, lang = 'en') => (m?.kind === 'percent' ? `${fmtNum(m.value, lang)}%` : `৳${fmtNum(m?.value ?? 0, lang)}`);
 
+/**
+ * The free Python course that comes with every other Premium course: { text, value } for the offer line,
+ * or, on the Python course itself, { text } saying how to get it free. No offer running: null.
+ */
+export function bonusInfo(c, lang = 'en') {
+  const bn = lang === 'bn';
+  if (c?.bonus) return { text: bn ? 'এই কোর্সের সাথে পাইথন কোর্স সম্পূর্ণ ফ্রি!' : 'Python course completely free with this course!', value: c.bonus.price ? (bn ? `আলাদা কিনলে ${c.bonus.price}` : `${c.bonus.price} if bought alone`) : null };
+  if (c?.freeWithOthers) return { text: bn ? 'অন্য যেকোনো প্রিমিয়াম কোর্স কিনলে এই কোর্সটা সম্পূর্ণ ফ্রি!' : 'Completely free when you buy any other Premium course!', value: null };
+  return null;
+}
+
+const GIFT = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="8" width="17" height="4.5" rx="1"/><path d="M5 12.5V20h14v-7.5M12 8v12M12 8C9 8 7 7 7 5.3 7 4 8 3.2 9.2 3.2 11 3.2 12 5.5 12 8zm0 0c3 0 5-1 5-2.7 0-1.3-1-2.1-2.2-2.1C13 3.2 12 5.5 12 8z"/></svg>';
+/** The offer line as an element (.bonus in site.css), or null. */
+export function bonusEl(c, lang = 'en') {
+  const b = bonusInfo(c, lang);
+  if (!b) return null;
+  const e = document.createElement('div');
+  e.className = 'bonus';
+  const words = document.createElement('span');
+  const main = document.createElement('strong');
+  main.textContent = b.text;
+  words.append(main);
+  if (b.value) { const small = document.createElement('small'); small.textContent = b.value; words.append(small); }
+  e.append(svgEl('span', 'bonus-ico', GIFT), words);
+  return e;
+}
+
 /** Five stars filled to `value` (0–5), drawn with CSS (.stars). Decorative: give the number in text beside it. */
 export function starsEl(value, cls = '') {
   const e = document.createElement('span');

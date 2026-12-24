@@ -2,7 +2,7 @@
 // Nagad with a reference code, then send the transaction ID. A person checks it.
 import { api, getLang, applyI18n, mountNav, el, num, toast, currentUser, showSignIn, ago, savedInvite, forgetInvite } from './common.js';
 import { iconKey, iconSvg } from './subject-icons.js';
-import { svgEl, seatsInfo } from './premium-ui.js';
+import { svgEl, seatsInfo, bonusEl } from './premium-ui.js';
 
 const T = {
   en: {
@@ -10,7 +10,7 @@ const T = {
     videos: (n, h) => `${n} videos · ${h} hours`, samples: (n) => `${n} free demo videos you can watch first`, access: (m) => (m ? `Access for ${m} months` : 'Access for ever'),
     regular: 'Regular price', offer: 'Offer price', price: 'Price', coupon: 'Coupon or invite code', apply: 'Apply', discount: (c) => `Coupon ${c}`, invite: (c) => `Friend's invite ${c}`, total: 'To pay', remove: 'Remove',
     fullH: 'This batch is full', fullP: 'Every seat in this batch is taken. Join the waitlist and we will tell you when the next batch opens.',
-    owned: 'You already have this course.', watch: 'Start watching',
+    owned: 'You already have this course.', watch: 'Start watching', bonusOpen: 'Open your free Python course',
     pay: 'How to pay', choose: 'Pay with', personal: 'Personal number: use Send Money', merchant: 'Merchant number: use Payment', agent: 'Agent number: use Cash In',
     step1: (m) => `Open your ${m} app.`, step2: (how) => how, step3: (n) => ['Send to ', el('strong', { class: 'big', text: n }), el('button', { type: 'button', class: 'chip small buy-copy', text: 'Copy', onclick: () => navigator.clipboard?.writeText(n).then(() => toast('Number copied.')) })],
     step4: (a) => ['Amount: ', el('strong', { class: 'big', text: `৳ ${a}` })], step5: (r) => ['In “Reference”, write ', el('strong', { class: 'big', text: r })],
@@ -27,9 +27,9 @@ const T = {
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', title: (c) => `“${c}” কেনো`, back: '← কোর্সে ফিরে যাও',
     videos: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা`, samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও আগে দেখে নিতে পারো`, access: (m) => (m ? `${m} মাসের জন্য অ্যাক্সেস` : 'সারাজীবনের অ্যাক্সেস'),
-    regular: 'আগের দাম', offer: 'অফার দাম', price: 'দাম', coupon: 'কুপন বা আমন্ত্রণ কোড', apply: 'লাগাও', discount: (c) => `কুপন ${c}`, invite: (c) => `বন্ধুর আমন্ত্রণ ${c}`, total: 'দিতে হবে', remove: 'সরাও',
+    regular: 'নিয়মিত দাম', offer: 'অফার দাম', price: 'দাম', coupon: 'কুপন বা আমন্ত্রণ কোড', apply: 'লাগাও', discount: (c) => `কুপন ${c}`, invite: (c) => `বন্ধুর আমন্ত্রণ ${c}`, total: 'দিতে হবে', remove: 'সরাও',
     fullH: 'এই ব্যাচের সিট পূর্ণ', fullP: 'এই ব্যাচের সব সিট পূরণ হয়ে গেছে। ওয়েটলিস্টে যোগ দাও, পরের ব্যাচ খুললে জানাব।',
-    owned: 'এই কোর্সটি তোমার কেনা আছে।', watch: 'দেখা শুরু করো',
+    owned: 'এই কোর্সটি তোমার কেনা আছে।', watch: 'দেখা শুরু করো', bonusOpen: 'তোমার ফ্রি পাইথন কোর্স খোলো',
     pay: 'কীভাবে টাকা পাঠাবে', choose: 'যেভাবে পাঠাবে', personal: 'পার্সোনাল নম্বর: Send Money ব্যবহার করো', merchant: 'মার্চেন্ট নম্বর: Payment ব্যবহার করো', agent: 'এজেন্ট নম্বর: Cash In ব্যবহার করো',
     step1: (m) => `তোমার ${m} অ্যাপ খোলো।`, step2: (how) => how, step3: (n) => ['এই নম্বরে পাঠাও ', el('strong', { class: 'big', text: n }), el('button', { type: 'button', class: 'chip small buy-copy', text: 'কপি', onclick: () => navigator.clipboard?.writeText(n).then(() => toast('নম্বর কপি হয়েছে।')) })],
     step4: (a) => ['পরিমাণ: ', el('strong', { class: 'big', text: `৳ ${a}` })], step5: (r) => ['“Reference”-এ লেখো ', el('strong', { class: 'big', text: r })],
@@ -74,6 +74,7 @@ function render() {
     el('h2', { text: c.title }), c.blurb ? el('p', { class: 'muted', style: 'margin:0', text: c.blurb }) : null,
     el('p', { class: 'muted small', style: 'margin:0', text: [c.videos ? L.videos(num(c.videos), num(c.hours)) : null, L.access(c.accessMonths), c.samples ? L.samples(num(c.samples)) : null].filter(Boolean).join(' · ') }),
     price(L),
+    d.owned ? null : bonusEl(d, getLang()),
     (() => { const s = d.owned ? null : seatsInfo(d.seats, getLang()); return s ? el('p', { class: `pc-seats${s.low ? ' low' : ''}${s.full ? ' full' : ''}`, text: s.text }) : null; })(),
     c.couponsAllowed && !d.owned && !(d.seats && d.seats.left <= 0) ? (() => {
       const inp = el('input', { type: 'text', id: 'cp', class: 'mono', value: state.coupon, autocomplete: 'off', oninput: (e) => { state.coupon = e.target.value; } });
@@ -86,7 +87,8 @@ function render() {
 
   let right;
   if (d.owned) {
-    right = el('div', { class: 'buy-card' }, el('div', { class: 'buy-ok', text: L.owned }), el('a', { class: 'btn primary', href: `/watch.html?course=${encodeURIComponent(c.id)}`, text: L.watch }));
+    right = el('div', { class: 'buy-card' }, el('div', { class: 'buy-ok', text: L.owned }), el('a', { class: 'btn primary', href: `/watch.html?course=${encodeURIComponent(c.id)}`, text: L.watch }),
+      d.bonus ? el('a', { class: 'btn secondary', href: `/course.html?id=${encodeURIComponent(d.bonus.id)}`, text: L.bonusOpen }) : null);
   } else if (d.seats && d.seats.left <= 0) {
     right = el('div', { class: 'buy-card' }, el('h2', { text: L.fullH }), el('p', { class: 'buy-note', text: L.fullP }), el('a', { class: 'btn primary', href: '/paid-courses.html#waitlist', text: L.waitlist }));
   } else if (!d.signedIn) {

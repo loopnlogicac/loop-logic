@@ -50,7 +50,7 @@ export class TeachingService {
 
   private async rows() {
     const [grants, orders, reviews, certs] = await Promise.all(['grant', 'order', 'review', 'certificate'].map((k) => this.d.store.listDocs(k)));
-    return { grants: grants!.map((d) => d.data), orders: orders!.map((d) => d.data), reviews: reviews!.map((d) => d.data), certs: certs!.map((d): Json => ({ ...d.data, code: d.id })) };
+    return { grants: this.d.admin.withBonusStudents(grants!.map((d) => d.data)), orders: orders!.map((d) => d.data), reviews: reviews!.map((d) => d.data), certs: certs!.map((d): Json => ({ ...d.data, code: d.id })) };
   }
   private rating(reviews: Json[]) {
     return { count: reviews.length, avg: reviews.length ? Math.round((reviews.reduce((n, r) => n + Number(r.stars), 0) / reviews.length) * 10) / 10 : null };
@@ -111,9 +111,9 @@ export class TeachingService {
     this.check(staff, courseId);
     if ((this.d.admin.certificateRule(courseId) ?? 'watch') === 'off') throw new AppError('bad_input', 400, 'This course does not give certificates (Admin → Courses).', undefined, 'এই কোর্সে সার্টিফিকেট নেই।');
     const email = String(body.email ?? '').trim().toLowerCase();
-    const grant = (await this.d.store.listDocs('grant')).find((g) => g.data.courseId === courseId && String(g.data.email).toLowerCase() === email);
+    const grant = this.d.admin.withBonusStudents((await this.d.store.listDocs('grant')).map((g) => g.data)).find((g) => g.courseId === courseId && String(g.email).toLowerCase() === email);
     if (!grant) throw new AppError('bad_input', 400, 'Only students of this course can get its certificate.', undefined, 'শুধু এই কোর্সের শিক্ষার্থীরাই সার্টিফিকেট পেতে পারে।');
-    return this.d.certificates.issue(staff.email, { courseId, email, name: body.name, note: body.note }, async () => grant.data.learnerId);
+    return this.d.certificates.issue(staff.email, { courseId, email, name: body.name, note: body.note }, async () => grant.learnerId);
   }
 
   /** What wants the instructor's attention, across their classes and courses. */
