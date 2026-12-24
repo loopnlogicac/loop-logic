@@ -1,9 +1,9 @@
-// Buying a paid course with bKash or Nagad, checked by an admin.
+// Buying a paid course with bKash, Nagad or Rocket, checked by an admin.
 //
-// The student sends money in their own bKash/Nagad app to the number the admin
+// The student sends money in their own bKash, Nagad or Rocket app to the number the admin
 // set, with a reference code, then tells us the transaction ID (TrxID) and the
 // last four digits of the number they paid from. Nothing else about their
-// account is collected. An admin matches the TrxID in the bKash/Nagad app and
+// account is collected. An admin matches the TrxID in the wallet's app and
 // approves the order, which unlocks the course. A course whose price a coupon
 // brings to zero is unlocked at once.
 //
@@ -12,6 +12,7 @@
 // for the next batch. Invite codes (REF-…, see referrals.ts) go in the coupon box.
 
 import { createHash, randomUUID } from 'node:crypto';
+import { PAY_METHODS, isPayMethod, payName } from '../core/payments.ts';
 import { NoticeService } from './notices.ts';
 import { AppError } from './service.ts';
 import type { DocRow, Store } from '../store/store.ts';
@@ -152,7 +153,7 @@ export class OrderService {
     const c = this.course(courseId);
     const owned = await this.admin.hasAccess(learnerId, courseId);
     const pay = this.admin.paymentSettings();
-    const methods = (['bkash', 'nagad'] as const).filter((m) => pay[m]?.on && pay[m]?.number).map((m) => ({ id: m, number: pay[m].number, type: pay[m].type }));
+    const methods = PAY_METHODS.filter((m) => pay[m]?.on && pay[m]?.number).map((m) => ({ id: m, number: pay[m].number, type: pay[m].type }));
     const shown = (c.videos ?? []).filter((v: Json) => !v.hidden);
     return {
       course: {
@@ -201,9 +202,9 @@ export class OrderService {
       await this.notices.emit(learnerId, 'payment_approved', id, { title: c.title.en, courseId });
       return this.publicOrder({ id, ...order });
     }
-    const method = body.method === 'nagad' ? 'nagad' : body.method === 'bkash' ? 'bkash' : null;
+    const method = isPayMethod(body.method) ? body.method : null;
     const pay = this.admin.paymentSettings();
-    if (!method || !pay[method]?.on) throw bad('Choose bKash or Nagad.');
+    if (!method || !pay[method]?.on) throw bad('Choose bKash, Nagad or Rocket.');
     const trxId = str(body.trxId, 30).toUpperCase().replace(/\s+/g, '');
     if (!/^[A-Z0-9]{8,12}$/.test(trxId)) throw bad('Enter the transaction ID (TrxID) from your payment message: 8–12 letters and numbers.');
     const senderLast4 = str(body.senderLast4, 4);
@@ -259,7 +260,7 @@ export class OrderService {
       orders: all.filter((o) => !status || status === 'all' || o.status === status).slice(0, 300).map((o) => ({ ...o, duplicate: o.trxId ? (dupes.get(`${o.method}:${o.trxId}`) ?? 0) > 1 : false, rejectedBefore: rejected.get(o.learnerId) ?? 0 })),
     };
   }
-  /** Approve (after the admin found the payment in the bKash/Nagad statement and typed its amount) or reject. */
+  /** Approve (after the admin found the payment in the wallet statement and typed its amount) or reject. */
   async decide(actor: string, id: string, approve: boolean, reasonIn: unknown, seenAmountIn?: unknown) {
     const d = await this.store.getDoc('order', id);
     if (!d) throw new AppError('not_found', 404, 'No such order.');
@@ -269,7 +270,7 @@ export class OrderService {
     let seenAmount: number | null = null;
     if (approve) {
       seenAmount = Number(String(seenAmountIn ?? '').replace(/[৳,\s]/g, ''));
-      if (!Number.isFinite(seenAmount) || seenAmount <= 0) throw bad(`Find TrxID ${d.data.trxId} in your ${d.data.method === 'nagad' ? 'Nagad' : 'bKash'} statement and type the amount you see there.`);
+      if (!Number.isFinite(seenAmount) || seenAmount <= 0) throw bad(`Find TrxID ${d.data.trxId} in your ${payName(d.data.method)} statement and type the amount you see there.`);
       if (Math.round(seenAmount) !== Math.round(Number(d.data.total))) throw bad(`The amount you typed (৳${seenAmount}) does not match this order (৳${d.data.total}). Check the TrxID again, or reject the order.`);
       const others = await this.orders((o) => o.trxId === d.data.trxId && o.method === d.data.method && o.status === 'approved');
       if (others.length) throw bad('Another order with this TrxID is already approved. Reject this one.');

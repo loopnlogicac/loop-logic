@@ -7,6 +7,7 @@
 import { parseOutline } from '../content/course-outline.ts';
 import { OUTLINE_TEMPLATES, getOutlineTemplate } from '../content/outline-templates.ts';
 import { BONUS_TEMPLATE, PLANNED_COURSES, PRICE_UPDATE } from '../content/planned-courses.ts';
+import { PAY_METHODS, cleanPayNumber, payNumberOk, type PayMethod } from '../core/payments.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import { AppError } from './service.ts';
 import { viewerCode } from './devices.ts';
@@ -327,21 +328,23 @@ export class AdminService {
   }
   async logAudit(actor: string, action: string, target: string, detail: Json = {}) { await this.audit(actor, action, target, detail); }
 
-  // ── payment details shown on the buy page (bKash / Nagad numbers) ──
-  paymentSettings() {
-    return this.doc('site', 'payments')?.data ?? { bkash: { number: '', type: 'personal', on: false }, nagad: { number: '', type: 'personal', on: false }, note: { en: '', bn: '' } };
+  // ── payment details shown on the buy page (bKash / Nagad / Rocket numbers) ──
+  paymentSettings(): Json {
+    const off = () => ({ number: '', type: 'personal', on: false });
+    return { bkash: off(), nagad: off(), rocket: off(), note: { en: '', bn: '' }, ...this.doc('site', 'payments')?.data };
   }
   async savePaymentSettings(actor: string, body: Json) {
-    const one = (v: Json) => {
-      const number = str(v?.number, 20).replace(/[\s-]/g, '');
-      if (v?.on === true && !/^01\d{9}$/.test(number)) throw bad('Enter an 11-digit Bangladeshi mobile number starting with 01.');
+    const one = (m: PayMethod) => {
+      const v = body[m];
+      const number = cleanPayNumber(v?.number);
+      if (v?.on === true && !payNumberOk(m, number)) throw bad(m === 'rocket' ? 'Enter the 12-digit Rocket account number: the mobile number and its last extra digit.' : 'Enter an 11-digit Bangladeshi mobile number starting with 01.');
       return { number, type: v?.type === 'merchant' ? 'merchant' : v?.type === 'agent' ? 'agent' : 'personal', on: v?.on === true };
     };
     const support = str(body.support, 200);
     if (support && !/^https:\/\/(wa\.me|api\.whatsapp\.com|m\.me|www\.facebook\.com|facebook\.com|t\.me)\/[\w./?=&%-]+$/.test(support)) throw bad('The help link must be a WhatsApp (https://wa.me/…), Messenger (https://m.me/…), Facebook or Telegram link.');
-    const data = { bkash: one(body.bkash), nagad: one(body.nagad), note: bi(body.note, 500), support };
+    const data = { bkash: one('bkash'), nagad: one('nagad'), rocket: one('rocket'), note: bi(body.note, 500), support };
     await this.put('site', 'payments', data);
-    await this.audit(actor, 'payments.save', 'payments', { bkash: data.bkash.on, nagad: data.nagad.on });
+    await this.audit(actor, 'payments.save', 'payments', Object.fromEntries(PAY_METHODS.map((m) => [m, data[m].on])));
     return data;
   }
   async revokeAccess(actor: string, courseId: string, learnerId: string) {

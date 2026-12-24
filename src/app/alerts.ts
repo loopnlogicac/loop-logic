@@ -5,6 +5,7 @@
 //
 // Error alerts are throttled: the first error is sent at once, then at most one message per
 // window that says how many more happened. Messages never include secrets, tokens or request bodies.
+import { payName } from '../core/payments.ts';
 
 export type AlertFetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number }>;
 
@@ -94,7 +95,7 @@ export class AlertService {
   /** A student sent a payment to check. */
   payment(o: { total: number; courseTitle: string; method: string; email: string }) {
     const who = o.email.replace(/^(.).*?(@.*)$/, '$1***$2'); // never the full email in a chat app
-    void this.send(`💳 New ${o.method === 'nagad' ? 'Nagad' : 'bKash'} payment to check: ৳${o.total} for "${clip(o.courseTitle, 80)}" from ${who}. Admin → Orders.`);
+    void this.send(`💳 New ${payName(o.method)} payment to check: ৳${o.total} for "${clip(o.courseTitle, 80)}" from ${who}. Admin → Orders.`);
   }
 
   /** Warns once a day at 80% and at 100% of the site-wide AI allowance. */

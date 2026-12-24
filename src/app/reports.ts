@@ -1,3 +1,4 @@
+import { PAY_METHODS, isPayMethod, payName } from '../core/payments.ts';
 import type { Store } from '../store/store.ts';
 import { csv } from './csv.ts';
 
@@ -34,7 +35,7 @@ export class ReportService {
     const [orders, courses] = await Promise.all([this.store.listDocs('order'), this.store.listDocs('course')]);
     type Bucket = { orders: number; cents: number };
     const months = new Map<string, Bucket>(), courseTotals = new Map<string, Bucket & { title: string }>();
-    const methods = new Map<string, Bucket>(['bkash', 'nagad', 'free', 'other'].map((m) => [m, { orders: 0, cents: 0 }]));
+    const methods = new Map<string, Bucket>([...PAY_METHODS, 'free', 'other'].map((m) => [m, { orders: 0, cents: 0 }]));
     const monthFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit' });
     let count = 0, total = 0;
     const add = (b: Bucket, cents: number) => { b.orders++; b.cents += cents; };
@@ -55,13 +56,13 @@ export class ReportService {
       currency: 'BDT', timeZone: 'Asia/Dhaka', basis: 'approval', orders: count, revenue: total / 100,
       byMonth: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, b]) => ({ month, orders: b.orders, revenue: b.cents / 100 })),
       byCourse: [...courseTotals].sort(([a], [b]) => a.localeCompare(b)).map(([courseId, b]) => ({ courseId, title: b.title, orders: b.orders, revenue: b.cents / 100 })),
-      byMethod: [...methods].filter(([m, b]) => m === 'bkash' || m === 'nagad' || b.orders).map(([method, b]) => ({ method, orders: b.orders, revenue: b.cents / 100 })),
+      byMethod: [...methods].filter(([m, b]) => isPayMethod(m) || b.orders).map(([method, b]) => ({ method, orders: b.orders, revenue: b.cents / 100 })),
     };
   }
   async revenueCsv(lang: Lang = 'en') {
     const r = await this.revenue(lang);
     const L = lang === 'bn' ? { group: 'বিভাগ', item: 'আইটেম', orders: 'অনুমোদিত অর্ডার', revenue: 'আয় (BDT)', month: 'মাস', course: 'কোর্স', method: 'মাধ্যম', unknown: 'তারিখ নেই', free: 'পুরো ছাড়', other: 'অন্যান্য', total: 'মোট' } : { group: 'Group', item: 'Item', orders: 'Approved orders', revenue: 'Revenue (BDT)', month: 'Month', course: 'Course', method: 'Method', unknown: 'Unknown date', free: 'Fully discounted', other: 'Other', total: 'Total' };
-    const method = (m: string) => m === 'bkash' ? 'bKash' : m === 'nagad' ? 'Nagad' : m === 'free' ? L.free : L.other;
+    const method = (m: string) => isPayMethod(m) ? payName(m) : m === 'free' ? L.free : L.other;
     return csv([[L.group, L.item, L.orders, L.revenue], [L.total, L.total, r.orders, r.revenue], ...r.byMonth.map((b) => [L.month, b.month === 'unknown' ? L.unknown : b.month, b.orders, b.revenue]), ...r.byCourse.map((b) => [L.course, b.title, b.orders, b.revenue]), ...r.byMethod.map((b) => [L.method, method(b.method), b.orders, b.revenue])]);
   }
 }

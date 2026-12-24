@@ -466,7 +466,7 @@ async function accessCard(courseId) {
   const add = button('Give access', null, 'primary small');
   add.onclick = busy(add, async () => { await api('POST', `/api/admin/courses/${encodeURIComponent(courseId)}/access`, { email }); toast('Access given.'); route(); });
   return card('People with access',
-    el('p', { class: 'adm-hint', text: 'After you confirm a bKash or Nagad payment, give the student access here. They must have signed in once.' }),
+    el('p', { class: 'adm-hint', text: 'After you confirm a bKash, Nagad or Rocket payment, give the student access here. They must have signed in once.' }),
     row(field('Student email', input('', (v) => { email = v; }, { type: 'email', placeholder: 'student@example.com' })), add),
     grants.length ? el('div', { class: 'adm-list' }, ...grants.map((g) => el('div', { class: 'adm-list-row' }, el('span', { text: g.email }), el('span', { class: 'adm-hint', text: g.until ? `until ${dateOnly(g.until)}` : 'for ever' }),
       chip(`Code ${g.code}`, ''),
@@ -599,15 +599,16 @@ async function proPage() {
     p.ownerEmail, `${num(p.lessons.length)} lessons · ${num(p.papers.length)} papers · ${num(p.mockTests)} mock tests · ${num(p.files.length)} files`,
     chip({ draft: 'Draft', review: 'Waiting for review', approved: 'Approved' }[p.status] ?? p.status, p.status === 'approved' ? 'ok' : p.status === 'review' ? 'info' : ''),
     p.status === 'review' ? el('span', {}, button('Approve', review(p, true), 'primary small'), ' ', button('Return', review(p, false), 'small line')) : p.files.length ? el('a', { href: p.files[0].url, target: '_blank', rel: 'noopener', text: 'First file ↗' }) : '']), 'No packs yet. Instructors write them in their dashboard.'));
-  return [el('div', { class: 'adm-kpis' }, kpi('On the waitlist', num(w.count)), kpi('Paid courses', num(paid.length)), kpi('Payments', 'bKash / Nagad', 'see Orders')),
+  return [el('div', { class: 'adm-kpis' }, kpi('On the waitlist', num(w.count)), kpi('Paid courses', num(paid.length)), kpi('Payments', 'bKash / Nagad / Rocket', 'see Orders')),
     row(card('Paid courses', table(['Course', 'Price', 'Samples', ''], paid.map((c) => [c.title.en, `৳ ${num(c.price)}`, num(c.counts.samples), el('a', { href: `#course/${c.id}`, text: 'Manage access' })]), 'No paid courses yet.')),
       card('Latest waitlist sign-ups', el('p', { class: 'adm-hint', text: 'Emails are partly hidden here. The export is written to the audit log.' }), table(['Email', 'Wants', 'Joined'], w.waitlist.slice(0, 30).map((r) => [r.email, r.plan, ago(r.at)]), 'Nobody yet.'), exp)), packCard];
 }
 
-// ── orders (bKash / Nagad payments checked by hand) ──
+// ── orders (bKash / Nagad / Rocket payments checked by hand) ──
+const PAY = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket' };
 let orderTab = 'pending';
 async function ordersPage() {
-  setTitle('Orders', 'Payments for paid courses: check each one in your bKash or Nagad app, then approve');
+  setTitle('Orders', 'Payments for paid courses: check each one in your bKash, Nagad or Rocket app, then approve');
   const L = T[getLang()];
   const [d, pay, revenue] = await Promise.all([api('GET', `/api/admin/orders?status=${orderTab}`), api('GET', '/api/admin/payments'), api('GET', `/api/admin/revenue?lang=${getLang()}`)]);
   const tabs = el('div', { class: 'adm-tabs', role: 'tablist' }, ...[['pending', `Waiting · ${d.counts.pending ?? 0}`], ['approved', 'Approved'], ['rejected', 'Not accepted'], ['all', 'All']].map(([id, label]) =>
@@ -616,7 +617,7 @@ async function ordersPage() {
     let reason = null;
     let seenAmount = null;
     if (approve) {
-      seenAmount = prompt(`Open your ${o.method === 'bkash' ? 'bKash' : 'Nagad'} statement and find TrxID ${o.trxId} (sent from …${o.senderLast4}).\nType the amount you see there. It must be ৳ ${o.total} to approve.`, '');
+      seenAmount = prompt(`Open your ${PAY[o.method] ?? o.method} statement and find TrxID ${o.trxId} (sent from …${o.senderLast4}).\nType the amount you see there. It must be ৳ ${o.total} to approve.`, '');
       if (seenAmount === null || !seenAmount.trim()) return;
     }
     else { reason = prompt('Why is it not accepted? The student sees this.', 'No payment found with this TrxID'); if (!reason) return; }
@@ -625,13 +626,13 @@ async function ordersPage() {
   const p = structuredClone(pay);
   const methodRow = (key, label) => row(
     check(`Accept ${label}`, p[key].on, (on) => { p[key].on = on; }),
-    field(`${label} number`, input(p[key].number, (v) => { p[key].number = v; }, { inputmode: 'tel', placeholder: '01XXXXXXXXX' })),
+    field(`${label} number`, input(p[key].number, (v) => { p[key].number = v; }, { inputmode: 'tel', placeholder: key === 'rocket' ? '01XXXXXXXXXX' : '01XXXXXXXXX' }), key === 'rocket' ? '12 digits: the mobile number and its last extra digit' : undefined),
     field('Number type', select(p[key].type, [['personal', 'Personal (Send Money)'], ['merchant', 'Merchant (Payment)'], ['agent', 'Agent (Cash In)']], (v) => { p[key].type = v; })));
   const savePay = button('Save payment details', null, 'primary');
   savePay.onclick = busy(savePay, async () => { await api('POST', '/api/admin/payments', p); toast('Payment details saved.'); });
   const downloadRevenue = button(L.downloadCsv, null);
   downloadRevenue.onclick = busy(downloadRevenue, () => downloadFile(`/api/admin/revenue.csv?lang=${getLang()}`, 'revenue.csv'));
-  const methodTitle = (m) => m === 'bkash' ? 'bKash' : m === 'nagad' ? 'Nagad' : m === 'free' ? L.free : L.other;
+  const methodTitle = (m) => PAY[m] ? PAY[m] : m === 'free' ? L.free : L.other;
   return [
     card(L.revenue, el('p', { class: 'adm-hint', text: L.revenueHelp }), downloadRevenue,
       el('div', { class: 'adm-kpis' }, kpi(L.total, `৳ ${num(revenue.revenue)}`), kpi(L.orders, num(revenue.orders))),
@@ -643,14 +644,14 @@ async function ordersPage() {
     card('', table(['When', 'Student', 'Course', 'Amount', 'Paid with', 'Reference', ''], d.orders.map((o) => [
       ago(o.createdAt), el('strong', { text: o.email }), o.courseTitle,
       el('span', {}, el('strong', { text: `৳ ${num(o.total)}` }), o.coupon || o.referral ? el('small', { class: 'adm-hint', text: ` (৳ ${num(o.price)} − ${o.coupon ?? `invite ${o.referral}`})` }) : null),
-      o.method === 'free' ? chip('Coupon, free', 'ok') : el('span', {}, `${o.method === 'bkash' ? 'bKash' : 'Nagad'} · `, el('code', { text: o.trxId }), el('small', { class: 'adm-hint', text: ` · from …${o.senderLast4}` }), o.duplicate ? chip('TrxID used twice', 'bad') : null, o.rejectedBefore ? chip(`${o.rejectedBefore} earlier not accepted`, 'warn') : null),
+      o.method === 'free' ? chip('Coupon, free', 'ok') : el('span', {}, `${PAY[o.method] ?? o.method} · `, el('code', { text: o.trxId }), el('small', { class: 'adm-hint', text: ` · from …${o.senderLast4}` }), o.duplicate ? chip('TrxID used twice', 'bad') : null, o.rejectedBefore ? chip(`${o.rejectedBefore} earlier not accepted`, 'warn') : null),
       el('code', { text: o.reference }),
       o.status === 'pending' ? el('span', {}, button('Approve', decide(o, true), 'primary small'), ' ', button('Not accepted', decide(o, false), 'small danger'))
         : el('span', {}, statusChip(o.status === 'approved' ? 'published' : o.status), o.reason ? el('small', { class: 'adm-hint', text: ` ${o.reason}` }) : null),
     ]), orderTab === 'pending' ? 'No payments are waiting.' : 'Nothing here.')),
     card('Payment details shown on the buy page',
       el('p', { class: 'adm-hint', text: 'Students send money to these numbers with a reference code, then enter the transaction ID. Only switch on a method you check every day.' }),
-      methodRow('bkash', 'bKash'), methodRow('nagad', 'Nagad'),
+      ...Object.entries(PAY).map(([key, label]) => methodRow(key, label)),
       row(field('Extra note on the buy page (English)', input(p.note?.en, (v) => { p.note = { ...p.note, en: v }; }, { placeholder: 'e.g. Payments are checked between 9am and 11pm.' })), field('Bangla', input(p.note?.bn, (v) => { p.note = { ...p.note, bn: v }; }, { lang: 'bn' }))),
       field('Help link for payment questions (optional)', input(p.support ?? '', (v) => { p.support = v; }, { placeholder: 'https://wa.me/8801XXXXXXXXX or https://m.me/yourpage' }), 'Shown to a student whose payment is being checked. A WhatsApp or Messenger link works well.'),
       savePay),

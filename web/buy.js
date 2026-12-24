@@ -1,5 +1,5 @@
-// Buy a paid course (/buy.html?course=…): price and coupon, then pay by bKash or
-// Nagad with a reference code, then send the transaction ID. A person checks it.
+// Buy a paid course (/buy.html?course=…): price and coupon, then pay by bKash,
+// Nagad or Rocket with a reference code, then send the transaction ID. A person checks it.
 import { api, getLang, applyI18n, mountNav, el, num, toast, currentUser, showSignIn, ago, savedInvite, forgetInvite } from './common.js';
 import { iconKey, iconSvg } from './subject-icons.js';
 import { svgEl, seatsInfo, bonusEl } from './premium-ui.js';
@@ -11,7 +11,7 @@ const T = {
     regular: 'Regular price', offer: 'Offer price', price: 'Price', coupon: 'Coupon or invite code', apply: 'Apply', discount: (c) => `Coupon ${c}`, invite: (c) => `Friend's invite ${c}`, total: 'To pay', remove: 'Remove',
     fullH: 'This batch is full', fullP: 'Every seat in this batch is taken. Join the waitlist and we will tell you when the next batch opens.',
     owned: 'You already have this course.', watch: 'Start watching', bonusOpen: 'Open your free Python course',
-    pay: 'How to pay', choose: 'Pay with', personal: 'Personal number: use Send Money', merchant: 'Merchant number: use Payment', agent: 'Agent number: use Cash In',
+    pay: 'How to pay', choose: 'Pay with', personal: 'Personal number: use Send Money', merchant: 'Merchant number: use Payment', agent: 'Agent number: use Cash In', rocketNumber: 'Use all 12 digits: a Rocket account has one more digit than the mobile number.',
     step1: (m) => `Open your ${m} app.`, step2: (how) => how, step3: (n) => ['Send to ', el('strong', { class: 'big', text: n }), el('button', { type: 'button', class: 'chip small buy-copy', text: 'Copy', onclick: () => navigator.clipboard?.writeText(n).then(() => toast('Number copied.')) })],
     step4: (a) => ['Amount: ', el('strong', { class: 'big', text: `৳ ${a}` })], step5: (r) => ['In “Reference”, write ', el('strong', { class: 'big', text: r })],
     step6: 'You get a message with a transaction ID (TrxID). Enter it below.',
@@ -30,7 +30,7 @@ const T = {
     regular: 'নিয়মিত দাম', offer: 'অফার দাম', price: 'দাম', coupon: 'কুপন বা আমন্ত্রণ কোড', apply: 'লাগাও', discount: (c) => `কুপন ${c}`, invite: (c) => `বন্ধুর আমন্ত্রণ ${c}`, total: 'দিতে হবে', remove: 'সরাও',
     fullH: 'এই ব্যাচের সিট পূর্ণ', fullP: 'এই ব্যাচের সব সিট পূরণ হয়ে গেছে। ওয়েটলিস্টে যোগ দাও, পরের ব্যাচ খুললে জানাব।',
     owned: 'এই কোর্সটি তোমার কেনা আছে।', watch: 'দেখা শুরু করো', bonusOpen: 'তোমার ফ্রি পাইথন কোর্স খোলো',
-    pay: 'কীভাবে টাকা পাঠাবে', choose: 'যেভাবে পাঠাবে', personal: 'পার্সোনাল নম্বর: Send Money ব্যবহার করো', merchant: 'মার্চেন্ট নম্বর: Payment ব্যবহার করো', agent: 'এজেন্ট নম্বর: Cash In ব্যবহার করো',
+    pay: 'কীভাবে টাকা পাঠাবে', choose: 'যেভাবে পাঠাবে', personal: 'পার্সোনাল নম্বর: Send Money ব্যবহার করো', merchant: 'মার্চেন্ট নম্বর: Payment ব্যবহার করো', agent: 'এজেন্ট নম্বর: Cash In ব্যবহার করো', rocketNumber: '১২টি সংখ্যাই লেখো: রকেট অ্যাকাউন্টে মোবাইল নম্বরের চেয়ে একটি সংখ্যা বেশি থাকে।',
     step1: (m) => `তোমার ${m} অ্যাপ খোলো।`, step2: (how) => how, step3: (n) => ['এই নম্বরে পাঠাও ', el('strong', { class: 'big', text: n }), el('button', { type: 'button', class: 'chip small buy-copy', text: 'কপি', onclick: () => navigator.clipboard?.writeText(n).then(() => toast('নম্বর কপি হয়েছে।')) })],
     step4: (a) => ['পরিমাণ: ', el('strong', { class: 'big', text: `৳ ${a}` })], step5: (r) => ['“Reference”-এ লেখো ', el('strong', { class: 'big', text: r })],
     step6: 'একটি মেসেজে ট্রানজ্যাকশন আইডি (TrxID) পাবে। নিচে সেটা লেখো।',
@@ -47,8 +47,8 @@ const T = {
 const t = () => T[getLang()];
 const main = document.getElementById('main');
 const courseId = new URLSearchParams(location.search).get('course') ?? '';
-const NAMES = { bkash: 'bKash', nagad: 'Nagad' };
-const COLORS = { bkash: '#e2136e', nagad: '#ec1c24' };
+const NAMES = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket' };
+const COLORS = { bkash: '#e2136e', nagad: '#ec1c24', rocket: '#8c3494' };
 let d = null;
 const state = { coupon: '', quote: null, method: null, trx: '', last4: '' };
 
@@ -111,7 +111,7 @@ function render() {
       el('fieldset', { style: 'border:0;margin:0;padding:0' }, el('legend', { class: 'muted small', text: L.choose }),
         el('div', { class: 'buy-methods' }, ...d.methods.map((x) => el('label', { class: 'buy-method', 'data-on': String(x.id === m.id) },
           el('input', { type: 'radio', name: 'method', checked: x.id === m.id || null, onchange: () => { state.method = x.id; render(); } }), el('span', { class: 'dot', style: `background:${COLORS[x.id]}`, 'aria-hidden': 'true' }), NAMES[x.id])))),
-      el('ol', { class: 'buy-steps' }, el('li', { text: L.step1(NAMES[m.id]) }), el('li', { text: L.step2(how) }), el('li', {}, ...L.step3(m.number)), el('li', {}, ...L.step4(num(q.total))), el('li', {}, ...L.step5(d.reference)), el('li', { text: L.step6 })),
+      el('ol', { class: 'buy-steps' }, el('li', { text: L.step1(NAMES[m.id]) }), el('li', { text: m.id === 'rocket' ? `${L.step2(how)}. ${L.rocketNumber}` : L.step2(how) }), el('li', {}, ...L.step3(m.number)), el('li', {}, ...L.step4(num(q.total))), el('li', {}, ...L.step5(d.reference)), el('li', { text: L.step6 })),
       d.note ? el('p', { class: 'buy-note', text: d.note }) : null,
       el('div', { class: 'buy-row' }, el('label', { class: 'buy-field', for: 'trx' }, L.trx, trx), el('label', { class: 'buy-field', for: 'l4' }, L.last4, last4)),
       el('p', { class: 'muted small', style: 'margin:0', text: L.privacy }),
