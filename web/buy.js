@@ -10,7 +10,7 @@ const T = {
     videos: (n, h) => `${n} videos · ${h} hours`, samples: (n) => `${n} free demo videos you can watch first`, access: (m) => (m ? `Access for ${m} months` : 'Access for ever'),
     regular: 'Regular price', offer: 'Offer price', price: 'Price', coupon: 'Coupon or invite code', apply: 'Apply', discount: (c) => `Coupon ${c}`, invite: (c) => `Friend's invite ${c}`, total: 'To pay', remove: 'Remove',
     fullH: 'This batch is full', fullP: 'Every seat in this batch is taken. Join the waitlist and we will tell you when the next batch opens.',
-    owned: 'You already have this course.', watch: 'Start watching', bonusOpen: 'Open your free Python course',
+    owned: 'You already have this course.', watch: 'Start watching', passOwned: 'Your pass is active.', passLab: 'Open Project Lab', passIv: 'Open the interview bank', passTitle: (c) => `Get the ${c}`, passBack: '← About the pass', bonusOpen: 'Open your free Python course',
     pay: 'How to pay', choose: 'Pay with', personal: 'Personal number: use Send Money', merchant: 'Merchant number: use Payment', agent: 'Agent number: use Cash In', rocketNumber: 'Use all 12 digits: a Rocket account has one more digit than the mobile number.',
     step1: (m) => `Open your ${m} app.`, step2: (how) => how, step3: (n) => ['Send to ', el('strong', { class: 'big', text: n }), el('button', { type: 'button', class: 'chip small buy-copy', text: 'Copy', onclick: () => navigator.clipboard?.writeText(n).then(() => toast('Number copied.')) })],
     step4: (a) => ['Amount: ', el('strong', { class: 'big', text: `৳ ${a}` })], step5: (r) => ['In “Reference”, write ', el('strong', { class: 'big', text: r })],
@@ -29,7 +29,7 @@ const T = {
     videos: (n, h) => `${n}টি ভিডিও · ${h} ঘণ্টা`, samples: (n) => `${n}টি ফ্রি ডেমো ভিডিও আগে দেখে নিতে পারো`, access: (m) => (m ? `${m} মাসের জন্য অ্যাক্সেস` : 'সারাজীবনের অ্যাক্সেস'),
     regular: 'নিয়মিত দাম', offer: 'অফার দাম', price: 'দাম', coupon: 'কুপন বা আমন্ত্রণ কোড', apply: 'লাগাও', discount: (c) => `কুপন ${c}`, invite: (c) => `বন্ধুর আমন্ত্রণ ${c}`, total: 'দিতে হবে', remove: 'সরাও',
     fullH: 'এই ব্যাচের সিট পূর্ণ', fullP: 'এই ব্যাচের সব সিট পূরণ হয়ে গেছে। ওয়েটলিস্টে যোগ দাও, পরের ব্যাচ খুললে জানাব।',
-    owned: 'এই কোর্সটি তোমার কেনা আছে।', watch: 'দেখা শুরু করো', bonusOpen: 'তোমার ফ্রি পাইথন কোর্স খোলো',
+    owned: 'এই কোর্সটি তোমার কেনা আছে।', watch: 'দেখা শুরু করো', passOwned: 'তোমার পাস চালু আছে।', passLab: 'প্রজেক্ট ল্যাব খোলো', passIv: 'ইন্টারভিউ ব্যাংক খোলো', passTitle: (c) => `${c} নাও`, passBack: '← পাসের বিস্তারিত', bonusOpen: 'তোমার ফ্রি পাইথন কোর্স খোলো',
     pay: 'কীভাবে টাকা পাঠাবে', choose: 'যেভাবে পাঠাবে', personal: 'পার্সোনাল নম্বর: Send Money ব্যবহার করো', merchant: 'মার্চেন্ট নম্বর: Payment ব্যবহার করো', agent: 'এজেন্ট নম্বর: Cash In ব্যবহার করো', rocketNumber: '১২টি সংখ্যাই লেখো: রকেট অ্যাকাউন্টে মোবাইল নম্বরের চেয়ে একটি সংখ্যা বেশি থাকে।',
     step1: (m) => `তোমার ${m} অ্যাপ খোলো।`, step2: (how) => how, step3: (n) => ['এই নম্বরে পাঠাও ', el('strong', { class: 'big', text: n }), el('button', { type: 'button', class: 'chip small buy-copy', text: 'কপি', onclick: () => navigator.clipboard?.writeText(n).then(() => toast('নম্বর কপি হয়েছে।')) })],
     step4: (a) => ['পরিমাণ: ', el('strong', { class: 'big', text: `৳ ${a}` })], step5: (r) => ['“Reference”-এ লেখো ', el('strong', { class: 'big', text: r })],
@@ -66,9 +66,10 @@ function render() {
   const L = t();
   applyI18n({ tagline: L.tagline });
   const c = d.course;
-  document.title = `${L.title(c.title)} · Loop & Logic`;
+  const title = (c.pass ? L.passTitle : L.title)(c.title);
+  document.title = `${title} · Loop & Logic`;
   const q = state.quote ?? { total: c.price };
-  const head = [el('a', { href: `/course.html?id=${encodeURIComponent(c.id)}`, text: L.back }), el('h1', { text: L.title(c.title) })];
+  const head = [el('a', { href: `/course.html?id=${encodeURIComponent(c.id)}`, text: c.pass ? L.passBack : L.back }), el('h1', { text: title })];
   const summary = el('div', { class: 'buy-card' },
     el('div', { class: 'buy-tile', style: `background:${c.tint ?? '#e6efb5'}` }, svgEl('span', 'buy-tile-ico', iconSvg(iconKey(c), 44))),
     el('h2', { text: c.title }), c.blurb ? el('p', { class: 'muted', style: 'margin:0', text: c.blurb }) : null,
@@ -86,7 +87,9 @@ function render() {
     })() : null);
 
   let right;
-  if (d.owned) {
+  if (d.owned && c.pass) {
+    right = el('div', { class: 'buy-card' }, el('div', { class: 'buy-ok', text: L.passOwned }), el('a', { class: 'btn primary', href: '/project-lab.html', text: L.passLab }), el('a', { class: 'btn secondary', href: '/interview.html', text: L.passIv }));
+  } else if (d.owned) {
     right = el('div', { class: 'buy-card' }, el('div', { class: 'buy-ok', text: L.owned }), el('a', { class: 'btn primary', href: `/watch.html?course=${encodeURIComponent(c.id)}`, text: L.watch }),
       d.bonus ? el('a', { class: 'btn secondary', href: `/course.html?id=${encodeURIComponent(d.bonus.id)}`, text: L.bonusOpen }) : null);
   } else if (d.seats && d.seats.left <= 0) {

@@ -6,7 +6,7 @@ import { MemoryStore } from '../src/store/store.ts';
 import { TutorialService } from '../src/app/tutorials.ts';
 import { WatchService } from '../src/app/watch.ts';
 import { AdminService } from '../src/app/admin.ts';
-import { allCourses, premiumGroup, setExtraCourses } from '../src/content/courses.ts';
+import { allCourses, everyCourse, premiumGroup, setExtraCourses } from '../src/content/courses.ts';
 import { setExtraVideos } from '../src/content/videos.ts';
 import { premiumFacts } from '../src/app/learner.ts';
 import { iconKey, iconSvg, ICON_KEYS } from '../web/subject-icons.js';
@@ -23,7 +23,7 @@ test('every planned course lands in its audience section; an admin can move one'
   const admin = make(store);
   await admin.init();
   try {
-    const paid = allCourses().filter((c) => c.access === 'paid');
+    const paid = everyCourse().filter((c) => c.access === 'paid' && !c.pass);
     const by = (g: string) => paid.filter((c) => c.group === g).map((c) => c.title.en);
     assert.equal(by('cse').length, 9);
     assert.equal(by('career').length, 5);
@@ -31,9 +31,9 @@ test('every planned course lands in its audience section; an admin can move one'
     assert.deepEqual(by('research'), ['Research Methods for CS and AI']);
     const doc = (await store.listDocs('course')).find((d) => d.data.outlineTemplate === 'research-methods')!;
     await admin.saveCourse('boss@example.com', { ...doc.data, group: 'career' }, doc.id);
-    assert.equal(allCourses().find((c) => c.id === doc.id)!.group, 'career', 'the admin choice wins');
+    assert.equal(everyCourse().find((c) => c.id === doc.id)!.group, 'career', 'the admin choice wins');
     await admin.saveCourse('boss@example.com', { ...doc.data, group: 'nonsense' }, doc.id);
-    assert.equal(allCourses().find((c) => c.id === doc.id)!.group, 'research', 'unknown section: back to automatic');
+    assert.equal(everyCourse().find((c) => c.id === doc.id)!.group, 'research', 'unknown section: back to automatic');
   } finally { setExtraCourses([]); setExtraVideos([], []); }
 });
 

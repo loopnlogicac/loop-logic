@@ -4,12 +4,14 @@
 export interface PlannedCourse {
   template: string; // id in outline-templates.ts
   price: number; // what students pay (taka)
-  listPrice: number; // regular price, shown crossed out
+  listPrice?: number; // regular price, shown crossed out
   accessMonths: number;
   includesInterview?: boolean;
   includesOffice?: boolean;
   certificate: 'watch' | 'manual' | 'off';
   tint?: string;
+  /** Sold only from Project Lab and the interview page, not listed as a course. */
+  pass?: boolean;
 }
 
 export const PLANNED_COURSES: PlannedCourse[] = [
@@ -33,6 +35,7 @@ export const PLANNED_COURSES: PlannedCourse[] = [
   { template: 'cse-oop-python', price: 1000, listPrice: 1500, accessMonths: 6, certificate: 'manual' },
   { template: 'cse-electronic-devices', price: 1350, listPrice: 2000, accessMonths: 6, certificate: 'manual' },
   { template: 'cse-engineering-math', price: 1350, listPrice: 2000, accessMonths: 6, certificate: 'manual' },
+  { template: 'project-lab-pass', price: 1500, accessMonths: 12, includesInterview: true, includesOffice: true, certificate: 'off', pass: true },
 ];
 
 /**
@@ -40,6 +43,27 @@ export const PLANNED_COURSES: PlannedCourse[] = [
  * Prices an admin sets afterwards are kept. For the next change: a new id, and only the templates that change.
  */
 export const PRICE_UPDATE = { id: '2026-12-25', templates: ['cse-c-programming', 'cse-data-structures', 'cse-algorithms', 'cse-dbms'] };
+
+/**
+ * Courses taken off sale once per id. Nothing is deleted: students who have one keep it, and an admin puts it
+ * back with the "Off sale" switch in Admin → Courses.
+ */
+export const OFF_SALE_UPDATE = {
+  id: '2026-12-25', templates: [
+    'ml-foundations', 'ml-internship-bootcamp', 'data-analyst-track', 'prompts-to-agents', 'deep-learning-foundations', 'cse-discrete-math',
+    'junior-cp-level-1', 'junior-cp-level-2', 'junior-cp-level-3', 'junior-cp-level-4', 'research-methods',
+  ],
+};
+
+/** Courses whose outline and description are replaced by the ones in outline-templates.ts, once per id. */
+export const OUTLINE_UPDATE = {
+  id: '2026-12-25', templates: ['cse-c-programming', 'cse-data-structures', 'cse-algorithms', 'cse-dbms', 'cse-oop-java', 'cse-oop-python', 'cse-engineering-math'],
+};
+
+/** The written tutorial that goes with each course, shown on its page (an admin can change it: "Linked tutorial"). */
+export const TEMPLATE_TRACKS: Record<string, string> = {
+  'cse-c-programming': 'c', 'cse-data-structures': 'data-structures', 'cse-algorithms': 'algorithms', 'cse-dbms': 'dbms', 'cse-oop-java': 'oop-java', 'cse-oop-python': 'python',
+};
 
 /** The Python course is free with every other Premium course: whoever has one of those has this one too. */
 export const BONUS_TEMPLATE = 'cse-oop-python';

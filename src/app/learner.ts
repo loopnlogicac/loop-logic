@@ -98,6 +98,8 @@ export class LearnerService {
     return {
       ...this.courseCard(c, lang),
       outline: c.access === 'paid' ? c.outline ?? null : null,
+      pass: c.pass === true,
+      track: c.access === 'paid' ? c.track ?? null : null,
       playlists: c.access === 'paid' ? [] : c.playlists.map((p) => ({ id: p.youtubeId ?? p.id, title: p.title, videos: p.videos, url: coursePlaylistUrl(c, p) })),
       lessonList: c.lessons.map((lid) => {
         const l = getLesson(lid)!;

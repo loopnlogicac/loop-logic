@@ -117,14 +117,15 @@ export function pageMeta(pathname: string, query: URLSearchParams, base: string,
     } else meta.noindex = true;
   } else if (path === '/course.html') {
     const c = getCourse(query.get('id') ?? '');
-    if (c) {
+    if (c && !c.unlisted) {
       meta.canonical = `${base}/course.html?id=${encodeURIComponent(c.id)}`;
       meta.title = `${c.title.en} · ${c.access === 'paid' ? 'Course' : 'Free video course'} · ${SITE}`;
       meta.description = short(c.blurb.en);
       meta.ld.push({ '@context': 'https://schema.org', '@type': 'Course', name: c.title.en, description: meta.description, url: meta.canonical, provider: org, isAccessibleForFree: c.access !== 'paid', inLanguage: ['bn', 'en'] });
     } else meta.noindex = true;
   } else if (path === '/watch.html') {
-    const c = getCourse(query.get('course') ?? '');
+    const found = getCourse(query.get('course') ?? '');
+    const c = found?.unlisted ? undefined : found;
     const v = query.get('v') ?? '';
     const ok = c && v && d.search.watchableVideos(c).includes(v);
     const vid = ok ? getVideo(v) : undefined;

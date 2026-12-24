@@ -6,7 +6,7 @@
 
 import { parseOutline } from '../content/course-outline.ts';
 import { OUTLINE_TEMPLATES, getOutlineTemplate } from '../content/outline-templates.ts';
-import { BONUS_TEMPLATE, PLANNED_COURSES, PRICE_UPDATE } from '../content/planned-courses.ts';
+import { BONUS_TEMPLATE, OFF_SALE_UPDATE, OUTLINE_UPDATE, PLANNED_COURSES, PRICE_UPDATE, TEMPLATE_TRACKS } from '../content/planned-courses.ts';
 import { PAY_METHODS, cleanPayNumber, payNumberOk, type PayMethod } from '../core/payments.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import { AppError } from './service.ts';
@@ -171,7 +171,8 @@ export class AdminService {
     const playlists: ChannelPlaylist[] = [];
     const videos: ChannelVideo[] = [];
     const courses: Course[] = [];
-    const bonus = this.bonusCourse();
+    const bonusDoc = this.bonusCourse();
+    const bonus = bonusDoc?.data.offSale ? undefined : bonusDoc;
     // Order: courses an admin added by hand, newest first; then the course plan's courses in plan order.
     const ranked = [...this.docs('course')].sort((a, b) => {
       const ra = typeof a.data.planRank === 'number' ? a.data.planRank : -1, rb = typeof b.data.planRank === 'number' ? b.data.planRank : -1;
@@ -192,10 +193,11 @@ export class AdminService {
         percentOff: c.access === 'paid' && c.listPrice > c.price ? Math.round((1 - c.price / c.listPrice) * 100) : null,
         outline: c.access === 'paid' ? c.outline ?? null : null,
         accessMonths: c.access === 'paid' ? c.accessMonths ?? 0 : null,
-        sampleIds: shown.filter((v: Json) => v.sample).map((v: Json) => v.id), tint: c.tint ?? null, dynamic: true,
+        sampleIds: shown.filter((v: Json) => v.sample).map((v: Json) => v.id), tint: c.tint ?? null, dynamic: true, track: c.linkedTrack || null,
+        ...(c.access === 'paid' && (c.offSale || c.pass) ? { unlisted: true, pass: c.pass === true } : {}),
         aliases: c.access === 'paid' && c.aliases ? c.aliases : undefined,
         ...(c.access === 'paid' ? {
-          bonus: bonus && bonus.id !== d.id ? { id: bonus.id, title: bonus.data.title, price: taka(bonus.data.price) } : null, freeWithOthers: bonus?.id === d.id,
+          bonus: bonus && bonus.id !== d.id && !c.pass ? { id: bonus.id, title: bonus.data.title, price: taka(bonus.data.price) } : null, freeWithOthers: bonus?.id === d.id,
           group: premiumGroup(c), batchStart: c.batchStart ?? null, batchDays: c.batchDays ?? null, offerEnds: c.offerEnds ?? null,
           instructor: c.instructor || null,
           instructorPhoto: c.instructorPhoto ? `/api/courses/${encodeURIComponent(d.id)}/instructor-photo?v=${createHash('sha256').update(c.instructorPhoto).digest('hex').slice(0, 10)}` : null,
@@ -259,7 +261,7 @@ export class AdminService {
   async hasAccess(learnerId: string, courseId: string) {
     if (await this.hasGrant(learnerId, courseId)) return true;
     if (this.bonusCourse()?.id !== courseId) return false;
-    const others = this.docs('course').filter((d) => d.data.access === 'paid' && d.id !== courseId);
+    const others = this.docs('course').filter((d) => d.data.access === 'paid' && !d.data.pass && d.id !== courseId);
     return (await Promise.all(others.map((d) => this.hasGrant(learnerId, d.id)))).includes(true);
   }
   /** Adds the students who have the bonus course through another Premium course to a list of grants. */
@@ -269,7 +271,8 @@ export class AdminService {
     const end = (g: Json) => (g.until ? Date.parse(g.until) : Infinity);
     const best = new Map<string, Json>();
     for (const g of grants) {
-      if (this.doc('course', g.courseId)?.data.access !== 'paid') continue;
+      const from = this.doc('course', g.courseId)?.data;
+      if (from?.access !== 'paid' || from.pass) continue;
       const seen = best.get(g.learnerId);
       if (!seen || end(g) > end(seen)) best.set(g.learnerId, g);
     }
@@ -313,14 +316,22 @@ export class AdminService {
     const d = this.doc('course', courseId);
     return Boolean(email && d && d.data.access === 'paid' && (this.isAdmin(email) || (d.data.instructorEmails ?? []).includes(email.toLowerCase())));
   }
-  /** Published premium courses that also unlock Project Lab (set in Admin → Courses; the field keeps its old name, includesOffice). */
-  /** Published premium courses that also unlock the full ML interview practice bank. */
-  interviewCourses() { return this.docs('course').filter((d) => d.data.access === 'paid' && d.data.published && d.data.includesInterview).map((d) => ({ id: d.id, price: Number(d.data.price) || null })); }
+  private opening(field: 'includesInterview' | 'includesOffice') { return this.docs('course').filter((d) => d.data.access === 'paid' && d.data.published && d.data[field]); }
+  /** Those of them on sale now, the pass first (it is the cheapest way in). */
+  private onSale(rows: DocRow[]) { return rows.filter((d) => !d.data.offSale).sort((a, b) => Number(b.data.pass === true) - Number(a.data.pass === true)).map((d) => ({ id: d.id, price: Number(d.data.price) || null })); }
+  /** Premium courses on sale that also unlock the full ML interview practice bank. */
+  interviewCourses() { return this.onSale(this.opening('includesInterview')); }
+  /** Premium courses on sale that also unlock Project Lab (set in Admin → Courses; the field keeps its old name, includesOffice). */
+  projectLabCourses() { return this.onSale(this.opening('includesOffice')); }
+  /** True when the learner has a course that opens this practice area, on sale or not. */
+  async opensFor(learnerId: string, field: 'includesInterview' | 'includesOffice') {
+    for (const d of this.opening(field)) if (await this.hasAccess(learnerId, d.id)) return true;
+    return false;
+  }
   /** The certificate rule an admin chose for one of their courses (built-in courses: undefined). */
   certificateRule(id: string): 'watch' | 'manual' | 'off' | undefined { const r = this.doc('course', id)?.data.certificate; return r === 'watch' || r === 'manual' || r === 'off' ? r : this.doc('course', id) ? 'watch' : undefined; }
   /** The learner id of a signed-in member with this email, if they have signed in before. */
   async learnerIdForEmail(email: string) { return (await this.store.listDocs('member').catch(() => [])).find((m) => m.data.email === email.toLowerCase())?.id ?? null; }
-  projectLabCourses() { return this.docs('course').filter((d) => d.data.access === 'paid' && d.data.published && d.data.includesOffice).map((d) => ({ id: d.id, price: Number(d.data.price) || null })); }
   couponDoc(code: string) { return this.doc('coupon', code.toUpperCase())?.data; }
   async useCoupon(code: string) {
     const d = this.doc('coupon', code.toUpperCase());
@@ -446,23 +457,34 @@ export class AdminService {
   /**
    * Puts the course plan's premium courses on the Premium page, once: published, with their outline and
    * launch price, ready for videos later. Courses that already exist (same outline or name) are left alone,
-   * and a course an admin deletes is never created again. A price update in the plan (PRICE_UPDATE) is
-   * copied to the existing courses once.
+   * and a course an admin deletes is never created again. Price, outline and off-sale updates in the plan
+   * (PRICE_UPDATE, OUTLINE_UPDATE, OFF_SALE_UPDATE) are applied to the existing courses once each.
    */
   async seedPlannedCourses(actor = 'system (course plan)') {
     const record = this.doc('site', 'planned-courses')?.data ?? {};
     const done = new Set<string>((record.seeded ?? []) as string[]);
     const norm = (s: unknown) => String(s ?? '').trim().toLowerCase();
-    const added: string[] = [];
-    const repriced: string[] = [];
+    const existing = (template: string) => {
+      const title = norm(getOutlineTemplate(template)?.title.en);
+      return this.docs('course').find((d) => d.data.access === 'paid' && (d.data.outlineTemplate === template || norm(d.data.title?.en) === title));
+    };
+    const added: string[] = [], repriced: string[] = [], outlined: string[] = [], offSale: string[] = [];
     if (record.priceUpdate !== PRICE_UPDATE.id) {
       for (const p of PLANNED_COURSES.filter((x) => PRICE_UPDATE.templates.includes(x.template))) {
-        const title = norm(getOutlineTemplate(p.template)?.title.en);
-        const row = this.docs('course').find((d) => d.data.access === 'paid' && (d.data.outlineTemplate === p.template || norm(d.data.title?.en) === title));
+        const row = existing(p.template);
         if (!row || (row.data.price === p.price && row.data.listPrice === p.listPrice)) continue;
         await this.put('course', row.id, { ...row.data, price: p.price, listPrice: p.listPrice });
         await this.audit(actor, 'course.price', row.id, { from: row.data.price, to: p.price, listPrice: p.listPrice });
         repriced.push(row.id);
+      }
+    }
+    if (record.outlineUpdate !== OUTLINE_UPDATE.id) {
+      for (const id of OUTLINE_UPDATE.templates) {
+        const row = existing(id), t = getOutlineTemplate(id);
+        if (!row || !t || row.data.outlineText === t.text) continue;
+        await this.put('course', row.id, { ...row.data, blurb: t.blurb, outlineText: t.text, outline: parseOutline(t.text), linkedTrack: row.data.linkedTrack || TEMPLATE_TRACKS[id] || null });
+        await this.audit(actor, 'course.outline', row.id, { template: id });
+        outlined.push(row.id);
       }
     }
     for (const p of PLANNED_COURSES) {
@@ -473,7 +495,7 @@ export class AdminService {
         await this.saveCourse(actor, {
           access: 'paid', title: t.title, blurb: t.blurb, subject: t.subject, price: p.price, listPrice: p.listPrice, accessMonths: p.accessMonths,
           includesInterview: p.includesInterview === true, includesOffice: p.includesOffice === true, certificate: p.certificate, tint: p.tint,
-          outlineText: t.text, outlineTemplate: t.id, published: true,
+          outlineText: t.text, outlineTemplate: t.id, linkedTrack: TEMPLATE_TRACKS[t.id], pass: p.pass === true, published: true,
         });
         const row = this.docs('course').find((d) => d.data.outlineTemplate === t.id);
         if (row) await this.put('course', row.id, { ...row.data, planRank: PLANNED_COURSES.indexOf(p) });
@@ -481,12 +503,22 @@ export class AdminService {
       }
       done.add(p.template);
     }
-    if (added.length || done.size !== ((record.seeded ?? []) as string[]).length || record.priceUpdate !== PRICE_UPDATE.id) {
-      await this.put('site', 'planned-courses', { seeded: [...done], priceUpdate: PRICE_UPDATE.id, at: this.now().toISOString() });
+    if (record.offSaleUpdate !== OFF_SALE_UPDATE.id) {
+      for (const id of OFF_SALE_UPDATE.templates) {
+        const row = existing(id);
+        if (!row || row.data.offSale === true) continue;
+        await this.put('course', row.id, { ...row.data, offSale: true });
+        await this.audit(actor, 'course.off_sale', row.id, {});
+        offSale.push(row.id);
+      }
+    }
+    const updates = { priceUpdate: PRICE_UPDATE.id, outlineUpdate: OUTLINE_UPDATE.id, offSaleUpdate: OFF_SALE_UPDATE.id };
+    if (added.length || done.size !== ((record.seeded ?? []) as string[]).length || Object.entries(updates).some(([k, v]) => record[k] !== v)) {
+      await this.put('site', 'planned-courses', { seeded: [...done], ...updates, at: this.now().toISOString() });
     }
     if (added.length) await this.audit(actor, 'course.seed_plan', 'premium', { added });
-    if (added.length || repriced.length) this.apply();
-    return { added, repriced };
+    if (added.length || repriced.length || outlined.length || offSale.length) this.apply();
+    return { added, repriced, outlined, offSale };
   }
 
   /** Ready-made outlines from the course plan, with the course each one is already used by. */
@@ -587,6 +619,9 @@ export class AdminService {
       // Accounts that teach this course: they see its students, progress and reviews in the instructor panel.
       instructorEmails: access === 'paid' ? emailList(body.instructorEmails) : [],
       seatsFrom: access === 'paid' ? (body.resetSeats === true ? this.now().toISOString() : prev?.data.seatsFrom ?? null) : null,
+      // Off sale: left out of every list and not for sale, but open to students who already have it. A pass opens practice areas only.
+      offSale: access === 'paid' && (body.offSale === undefined ? prev?.data.offSale === true : body.offSale === true),
+      pass: access === 'paid' && (body.pass === undefined ? prev?.data.pass === true : body.pass === true),
       published: body.published === true, syncedAt: this.now().toISOString(), createdAt: prev?.data.createdAt ?? this.now().toISOString(),
       ...(typeof prev?.data.planRank === 'number' ? { planRank: prev.data.planRank } : {}),
     };

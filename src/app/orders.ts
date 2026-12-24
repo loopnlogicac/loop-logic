@@ -17,7 +17,7 @@ import { NoticeService } from './notices.ts';
 import { AppError } from './service.ts';
 import type { DocRow, Store } from '../store/store.ts';
 import type { AdminService } from './admin.ts';
-import { allCourses } from '../content/courses.ts';
+import { getCourse } from '../content/courses.ts';
 import { courseVideoOrder } from './watch.ts';
 import { premiumFacts } from './learner.ts';
 import { isInviteCode, type ReferralService } from './referrals.ts';
@@ -52,9 +52,10 @@ export class OrderService {
     return `LL${createHash('sha256').update(`${learnerId}:${courseId}`).digest('hex').slice(0, 6).toUpperCase()}`;
   }
 
-  private course(courseId: string) {
+  /** The course, if it can be bought now (offSaleToo: also one that is off sale, for people who paid or have it). */
+  private course(courseId: string, offSaleToo = false) {
     const c = this.admin.courseDoc(courseId);
-    if (!c || !c.published || c.access !== 'paid') throw new AppError('not_found', 404, 'This course is not for sale.');
+    if (!c || !c.published || c.access !== 'paid' || (c.offSale && !offSaleToo)) throw new AppError('not_found', 404, 'This course is not for sale.');
     return c;
   }
   /**
@@ -72,9 +73,14 @@ export class OrderService {
     return ok;
   }
 
+  /** True while a payment from this student for this course waits to be checked. */
+  async isPending(learnerId: string, courseId: string) {
+    return (await this.orders((o) => o.learnerId === learnerId && o.courseId === courseId && o.status === 'pending')).length > 0;
+  }
+
   /** How many videos open early for this course: up to PREVIEW_WHILE_PENDING, never more than it has beyond the free demos. */
   earlyCount(courseId: string) {
-    const c = allCourses().find((x) => x.id === courseId);
+    const c = getCourse(courseId);
     if (!c || c.access !== 'paid') return 0;
     return Math.min(PREVIEW_WHILE_PENDING, Math.max(0, courseVideoOrder(c).length - (c.sampleIds ?? []).length));
   }
@@ -150,8 +156,8 @@ export class OrderService {
 
   /** What the buy page shows. */
   async page(learnerId: string, email: string | null, signedIn: boolean, courseId: string, lang: Lang) {
-    const c = this.course(courseId);
     const owned = await this.admin.hasAccess(learnerId, courseId);
+    const c = this.course(courseId, owned || (signedIn && await this.isPending(learnerId, courseId)));
     const pay = this.admin.paymentSettings();
     const methods = PAY_METHODS.filter((m) => pay[m]?.on && pay[m]?.number).map((m) => ({ id: m, number: pay[m].number, type: pay[m].type }));
     const shown = (c.videos ?? []).filter((v: Json) => !v.hidden);
@@ -159,9 +165,9 @@ export class OrderService {
       course: {
         id: courseId, title: (lang === 'bn' && c.title.bn) || c.title.en, blurb: (lang === 'bn' && c.blurb?.bn) || c.blurb?.en || '', code: c.code || null,
         price: Number(c.price) || 0, listPrice: Number(c.listPrice) > Number(c.price) ? Number(c.listPrice) : null, accessMonths: c.accessMonths ?? 0, videos: shown.length, samples: shown.filter((v: Json) => v.sample).length,
-        hours: Math.round(shown.reduce((n: number, v: Json) => n + (v.seconds || 0), 0) / 360) / 10, couponsAllowed: c.couponsAllowed !== false, tint: c.tint ?? null,
+        hours: Math.round(shown.reduce((n: number, v: Json) => n + (v.seconds || 0), 0) / 360) / 10, couponsAllowed: c.couponsAllowed !== false, tint: c.tint ?? null, pass: c.pass === true,
       },
-      ...(({ bonus, freeWithOthers }) => ({ bonus, freeWithOthers }))(premiumFacts(allCourses().find((x) => x.id === courseId)!, lang)),
+      ...(({ bonus, freeWithOthers }) => ({ bonus, freeWithOthers }))(premiumFacts(getCourse(courseId)!, lang)),
       owned, signedIn, email, methods, note: (lang === 'bn' && pay.note?.bn) || pay.note?.en || '', support: pay.support || null,
       seats: await this.seats(courseId),
       reference: OrderService.reference(learnerId, courseId),

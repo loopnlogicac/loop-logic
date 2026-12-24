@@ -49,7 +49,7 @@ import type { ReportService } from '../app/reports.ts';
 import { StaleStateError, type Store } from '../store/store.ts';
 import { AuthError, clearAnonCookie, type Authenticator } from './auth.ts';
 import { LESSONS } from '../content/lessons.ts';
-import { allCourses } from '../content/courses.ts';
+import { allCourses, everyCourse, getCourse } from '../content/courses.ts';
 import type { NoticeService } from '../app/notices.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -287,7 +287,7 @@ export function buildRoutes(d: AppDeps): Route[] {
     const courses = d.admin?.projectLabCourses() ?? [];
     const role = isIn && d.admin ? d.admin.roleOf(ctx.email) : 'learner';
     let unlocked = role === 'admin' || role === 'instructor';
-    if (!unlocked && isIn && d.admin) for (const c of courses) if (await d.admin.hasAccess(ctx.learnerId, c.id)) { unlocked = true; break; }
+    if (!unlocked && isIn && d.admin) unlocked = await d.admin.opensFor(ctx.learnerId, 'includesOffice');
     return { unlocked, course: courses[0] ?? null };
   };
   const certs = () => { if (!d.certificates) throw new AppError('unavailable', 503, 'Certificates are unavailable.'); return d.certificates; };
@@ -298,8 +298,18 @@ export function buildRoutes(d: AppDeps): Route[] {
     const courses = d.admin?.interviewCourses() ?? [];
     const role = isIn && d.admin ? d.admin.roleOf(ctx.email) : 'learner';
     let full = role === 'admin' || role === 'instructor';
-    if (!full && isIn && d.admin) for (const c of courses) if (await d.admin.hasAccess(ctx.learnerId, c.id)) { full = true; break; }
+    if (!full && isIn && d.admin) full = await d.admin.opensFor(ctx.learnerId, 'includesInterview');
     return { full, unlock: courses[0] ?? null };
+  };
+  /** A course that is off sale opens only for staff and for students who have it or whose payment is being checked. */
+  const openCourse = async (ctx: Ctx) => {
+    const c = getCourse(ctx.params.id ?? '');
+    if (!c?.unlisted || c.pass) return;
+    if (Boolean(ctx.signedIn) || d.auth.mode === 'supabase') {
+      const role = d.admin?.roleOf(ctx.email);
+      if (role === 'admin' || role === 'instructor' || await d.admin?.hasAccess(ctx.learnerId, c.id) || await d.orders?.isPending(ctx.learnerId, c.id)) return;
+    }
+    throw new AppError('not_found', 404, 'Course not found');
   };
   const startedAt = Date.now();
   const search = d.search ?? (d.search = new SearchService(tutorials, d.admin));
@@ -449,7 +459,7 @@ export function buildRoutes(d: AppDeps): Route[] {
       if (!p) throw new AppError('not_found', 404, 'No photo.');
       return new Download(p.body, p.mime, 'instructor', { inline: true, cacheSeconds: 86_400 }); // the URL changes with the photo
     }),
-    route('GET', '/api/courses/:id', async ({ params, query, learnerId }) => (await withStats([await learner.course(params.id!, learnerId, lang(query.get('lang')))]))[0]),
+    route('GET', '/api/courses/:id', async (ctx) => { await openCourse(ctx); const { params, query, learnerId } = ctx; return (await withStats([await learner.course(params.id!, learnerId, lang(query.get('lang')))]))[0]; }),
     // reviews: anyone can read them; only the course's students can write one
     route('GET', '/api/courses/:id/reviews', ({ params, query, learnerId, signedIn }) => rev().forCourse(params.id!, learnerId, Boolean(signedIn) || d.auth.mode === 'supabase', Number(query.get('page')) || 0)),
     route('PUT', '/api/courses/:id/reviews/mine', ({ params, body, learnerId, email, signedIn }) => rev().save(params.id!, learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase', body ?? {})),
@@ -485,7 +495,9 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('POST', '/api/profile/reset', ({ body, learnerId }) => learner.reset(learnerId, body.scope)),
 
     // video courses (YouTube playlists played in the site)
-    route('GET', '/api/courses/:id/videos', ({ req, params, query, learnerId, email, signedIn }) => {
+    route('GET', '/api/courses/:id/videos', async (ctx) => {
+      await openCourse(ctx);
+      const { req, params, query, learnerId, email, signedIn } = ctx;
       const role = (Boolean(signedIn) || d.auth.mode === 'supabase') && email && d.admin ? d.admin.roleOf(email) : 'learner';
       return watch.view(params.id!, learnerId, lang(query.get('lang')), query.get('v'), { email, deviceId: req.headers['x-device'], userAgent: String(req.headers['user-agent'] ?? ''), staff: role === 'admin' || role === 'instructor' });
     }),
@@ -684,7 +696,7 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('POST', '/api/buy/:course/quote', ({ params, body, learnerId, email }) => ord().quote(learnerId, email, params.course!, body.coupon)),
     route('POST', '/api/buy/:course', ({ params, body, learnerId, email, signedIn }) => ord().submit(learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase', params.course!, body)),
     route('GET', '/api/my-orders', ({ learnerId }) => ord().mine(learnerId)),
-    route('GET', '/api/my-course-access', ({ learnerId, signedIn }) => ord().myAccess(learnerId, Boolean(signedIn) || d.auth.mode === 'supabase', allCourses().filter((c) => c.access === 'paid').map((c) => c.id))),
+    route('GET', '/api/my-course-access', ({ learnerId, signedIn }) => ord().myAccess(learnerId, Boolean(signedIn) || d.auth.mode === 'supabase', everyCourse().filter((c) => c.access === 'paid').map((c) => c.id))),
     route('POST', '/api/orders/:id/cancel', ({ params, learnerId }) => ord().cancel(learnerId, params.id!)),
     route('GET', '/api/admin/orders', ({ query }) => ord().adminList(String(query.get('status') ?? 'pending')), 'admin'),
     route('POST', '/api/admin/orders/:id/approve', ({ params, body, email }) => ord().decide(email!, params.id!, true, null, body.seenAmount), 'admin'),
