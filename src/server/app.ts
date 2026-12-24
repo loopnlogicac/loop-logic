@@ -679,7 +679,7 @@ export function buildRoutes(d: AppDeps): Route[] {
       if (!d.notices) throw new AppError('unavailable', 503, 'Notifications are unavailable.');
       return d.notices.readAll(learnerId);
     }, 'learner'),
-    // buying a paid course (bKash / Nagad, checked by an admin)
+    // buying a paid course (bKash / Nagad / Rocket, checked by an admin)
     route('GET', '/api/buy/:course', ({ params, query, learnerId, email, signedIn }) => ord().page(learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase', params.course!, lang(query.get('lang')))),
     route('POST', '/api/buy/:course/quote', ({ params, body, learnerId, email }) => ord().quote(learnerId, email, params.course!, body.coupon)),
     route('POST', '/api/buy/:course', ({ params, body, learnerId, email, signedIn }) => ord().submit(learnerId, email, Boolean(signedIn) || d.auth.mode === 'supabase', params.course!, body)),

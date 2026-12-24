@@ -37,6 +37,24 @@ test('payment numbers must be real mobile numbers', async () => {
   assert.equal(s.bkash.number, '01712345678');
 });
 
+test('Rocket: 12-digit account number, shown in full, and a payment goes through', async () => {
+  const { store, admin, orders, course } = await setup();
+  // Settings saved before Rocket existed still open.
+  await store.putDoc({ kind: 'site', id: 'payments', data: { bkash: { on: false, number: '', type: 'personal' }, nagad: { on: false, number: '', type: 'personal' }, note: { en: '', bn: '' } }, updatedAt: '' });
+  await admin.init();
+  assert.equal(admin.paymentSettings().rocket.on, false);
+  await assert.rejects(admin.savePaymentSettings('boss@example.com', { rocket: { on: true, number: '01712345678' } }), /12-digit Rocket/);
+  await assert.rejects(admin.savePaymentSettings('boss@example.com', { nagad: { on: true, number: '017123456789' } }), /11-digit/);
+  await admin.savePaymentSettings('boss@example.com', { bkash: { on: true, number: '+8801712345678' }, rocket: { on: true, number: '+88 017123456789' } });
+  const page = await orders.page('s-1', 'a@x.com', true, course.id, 'en');
+  assert.deepEqual(page.methods.map((m) => [m.id, m.number]), [['bkash', '01712345678'], ['rocket', '017123456789']], 'the country code goes, every other digit stays');
+  const o = await orders.submit('s-1', 'a@x.com', true, course.id, { method: 'rocket', trxId: '1234567890', senderLast4: '6789' });
+  assert.deepEqual([o.method, o.status], ['rocket', 'pending']);
+  await assert.rejects(orders.decide('boss@example.com', o.id, true, null, ''), /in your Rocket statement/);
+  await orders.decide('boss@example.com', o.id, true, null, '500');
+  assert.equal(await admin.hasAccess('s-1', course.id), true);
+});
+
 test('a student pays by bKash, the admin approves, the course unlocks', async () => {
   const { store, admin, watch, orders, course } = await setup();
   await admin.savePaymentSettings('boss@example.com', { bkash: { on: true, number: '01712345678' } });
@@ -45,7 +63,7 @@ test('a student pays by bKash, the admin approves, the course unlocks', async ()
   assert.deepEqual(page.methods.map((m) => m.id), ['bkash']);
   assert.match(page.reference, /^LL[0-9A-F]{6}$/);
   await assert.rejects(orders.submit('anon', null, false, course.id, {}), /Sign in first/);
-  await assert.rejects(orders.submit('s-1', 'rafi@gmail.com', true, course.id, { method: 'nagad', trxId: 'ABC12345XY', senderLast4: '1234' }), /bKash or Nagad/);
+  await assert.rejects(orders.submit('s-1', 'rafi@gmail.com', true, course.id, { method: 'nagad', trxId: 'ABC12345XY', senderLast4: '1234' }), /bKash, Nagad or Rocket/);
   await assert.rejects(orders.submit('s-1', 'rafi@gmail.com', true, course.id, { method: 'bkash', trxId: 'x', senderLast4: '1234' }), /transaction ID/);
   const o = await orders.submit('s-1', 'rafi@gmail.com', true, course.id, { method: 'bkash', trxId: 'bfk3x9q2la', senderLast4: '4321' });
   assert.equal(o.status, 'pending');
