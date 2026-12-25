@@ -3,6 +3,7 @@ import { api, getLang, applyI18n, mountNav, el, num, ago, errorBox, ensureSigned
 import { launchLabel, batchLine, seatsInfo, ratingInfo, starsEl, bonusEl } from './premium-ui.js';
 import { reviewsSection } from './reviews.js';
 import { thumbEl, parseOutlineLine, splitModuleTitle } from './course-thumbs.js';
+import { resourceGroups } from './course-resources.js';
 
 const T = {
   en: {
@@ -25,6 +26,9 @@ const T = {
     writtenH: 'Modules to read and practise', writtenP: (m, n, l) => `${m} modules with ${n} topics${l ? ` and ${l} interactive labs` : ''}, with quizzes and practice to go with your classes. These are free for everyone.`, writtenBtn: 'Open the modules', topicsN: (n) => `${n} topics`, labTag: 'Lab',
     passTag: 'Practice pass', passAbout: 'About the pass', passOwned: 'Your pass is active.', passLab: 'Open Project Lab', passIv: 'Open the interview bank', passBuy: (p) => `Get the pass · ${p}`, passBuyShort: 'Get the pass',
     seatsOf: (left, total) => `${left} of ${total} seats left in this batch`, ratingsN: (n) => `${n} ratings`,
+    resH: 'Resources', resP: (n) => `${n} study files in order: slides, notes, books and past questions. Each one opens in Google Drive.`, filesN: (n) => `${n} files`,
+    resG: { books: 'Books and syllabus', slides: 'Slides', notes: 'Notes and problem sets', questions: 'Previous questions', lab: 'Lab and projects' },
+    kinds: { pdf: 'PDF', slides: 'Slides', doc: 'Word', sheet: 'Sheet', image: 'Image', file: 'File' },
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে',
@@ -46,6 +50,9 @@ const T = {
     writtenH: 'পড়া আর অনুশীলনের মডিউল', writtenP: (m, n, l) => `${m}টি মডিউলে ${n}টি টপিক${l ? ` আর ${l}টি ইন্টারঅ্যাকটিভ ল্যাব` : ''}, সাথে কুইজ আর অনুশীলন; ক্লাসের পাশাপাশি পড়ার জন্য। এগুলো সবার জন্য ফ্রি।`, writtenBtn: 'মডিউলগুলো খোলো', topicsN: (n) => `${n}টি টপিক`, labTag: 'ল্যাব',
     passTag: 'প্র্যাকটিস পাস', passAbout: 'পাসে যা আছে', passOwned: 'তোমার পাস চালু আছে।', passLab: 'প্রজেক্ট ল্যাব খোলো', passIv: 'ইন্টারভিউ ব্যাংক খোলো', passBuy: (p) => `পাস নাও · ${p}`, passBuyShort: 'পাস নাও',
     seatsOf: (left, total) => `এই ব্যাচে ${total}টির মধ্যে ${left}টি সিট বাকি`, ratingsN: (n) => `${n}টি রেটিং`,
+    resH: 'রিসোর্স', resP: (n) => `ক্রম অনুযায়ী ${n}টি পড়ার ফাইল: স্লাইড, নোট, বই আর আগের প্রশ্ন। প্রতিটা গুগল ড্রাইভে খুলবে।`, filesN: (n) => `${n}টি ফাইল`,
+    resG: { books: 'বই আর সিলেবাস', slides: 'স্লাইড', notes: 'নোট আর প্রবলেম সেট', questions: 'আগের প্রশ্ন', lab: 'ল্যাব আর প্রজেক্ট' },
+    kinds: { pdf: 'PDF', slides: 'স্লাইড', doc: 'Word', sheet: 'শিট', image: 'ছবি', file: 'ফাইল' },
   },
 };
 const t = () => T[getLang()];
@@ -179,6 +186,21 @@ function writtenCard(tr, L) {
     el('a', { class: 'btn secondary', href: base, text: L.writtenBtn }));
 }
 
+/** The course's study files in Google Drive, group by group in study order. */
+function resourcesCard(c, L) {
+  const groups = resourceGroups(c.id);
+  if (!groups.length) return null;
+  const total = groups.reduce((n, g) => n + g.files.length, 0);
+  return el('section', { class: 'card outline resources', id: 'resources', 'aria-labelledby': 'resources-h' },
+    el('h2', { id: 'resources-h', text: L.resH }),
+    el('p', { class: 'about', text: L.resP(num(total)) }),
+    el('div', { class: 'modules' }, ...groups.map((g, i) => el('details', { class: 'module', open: i === 0 },
+      el('summary', {}, el('span', { class: 'num', 'aria-hidden': 'true', text: num(i + 1) }), el('span', { class: 't', text: L.resG[g.key] ?? g.key }), el('span', { class: 'd', text: L.filesN(num(g.files.length)) })),
+      el('div', { class: 'body' }, el('ol', { class: 'res-list' }, ...g.files.map((f) => el('li', {},
+        el('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', text: f.title }),
+        el('span', { class: 'res-kind', text: L.kinds[f.kind] ?? L.kinds.file })))))))));
+}
+
 function priceLine(c, L) {
   return el('div', { class: 'price-line' },
     el('span', { class: 'price-now', text: c.price }),
@@ -227,7 +249,7 @@ function renderPaid(c, v, L, pending, nodes, preview = null, written = null) {
   const videos = c.pass ? null : v.progress.total > 0
     ? videoCard(c, v, L)
     : el('div', { class: 'card empty no-videos', id: 'videos' }, el('h2', { text: L.noVideosH }), el('p', { text: L.noVideosP }));
-  nodes.push(el('div', { class: 'premium-layout' }, el('div', { style: 'display:grid;grid-template-columns:minmax(0,1fr);gap:24px;min-width:0' }, ...[outlineCard(o, L, c.pass ? L.passAbout : undefined), writtenCard(written, L), videos, c.pass ? null : reviewsSection(c.id, (s) => fillRating(s, L))].filter(Boolean)), panel));
+  nodes.push(el('div', { class: 'premium-layout' }, el('div', { style: 'display:grid;grid-template-columns:minmax(0,1fr);gap:24px;min-width:0' }, ...[outlineCard(o, L, c.pass ? L.passAbout : undefined), writtenCard(written, L), videos, resourcesCard(c, L), c.pass ? null : reviewsSection(c.id, (s) => fillRating(s, L))].filter(Boolean)), panel));
   document.body.classList.toggle('has-buy-bar', !owned && !pending && !full);
   document.body.classList.remove('buy-bar-on');
   document.querySelector('.buy-bar')?.remove();
@@ -319,6 +341,8 @@ function render(c, v, tut, mine, written) {
   right.append(certSlot(c.id, v));
   if (!c.lessonList.length && !c.practice) nodes.push(right);
   else nodes.push(el('div', { class: 'two-col' }, left, right));
+  const res = resourcesCard(c, L);
+  if (res) nodes.push(res);
   nodes.push(reviewsSection(c.id, (s) => fillRating(s, L)));
   main.replaceChildren(...nodes);
   if (location.hash === '#reviews') document.getElementById('reviews')?.scrollIntoView();
