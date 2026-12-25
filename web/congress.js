@@ -1,70 +1,71 @@
 // Personalization demo: one lesson that changes while the visitor reads it, and the same
-// lesson for three example students. The server replays the actions through the real
-// lesson rules and learner model (src/app/personalization-demo.ts); this page only shows the result.
+// lesson for three example students. The server replays the actions and works out the page
+// (src/app/personalization-demo.ts); this file only shows the result.
 import { api, getLang, applyI18n, mountNav, el, errorBox, digits } from './common.js';
 
 const T = {
   en: {
     tagline: 'Learn with purpose', foot: 'Loop & Logic · nothing you do on this page is saved',
     title: 'One lesson, made for each student',
-    sub: 'Read, tap a word, answer a question. The lesson changes while you read, and it always tells you why.',
+    sub: 'Read, tap a word, ask for Bangla or answer a question. The lesson changes as you go, and it always tells you why.',
     who: 'Who is reading?', you: 'You', youAbout: 'Try it yourself', restart: 'Start again',
-    levels: ['Simpler', 'Standard', 'Technical'],
-    hint: 'Tap a dotted word if you don’t know it. Look up three and the lesson gets simpler. Three right answers in a row make it more technical.',
+    hint: 'Tap any dotted word you don’t know. Each part of the lesson has its own level.',
     hintExample: (n) => `${n} is a made-up example student. This is the page our code gives them.`,
-    extra: 'Extra example: ', feel: 'This lesson is', hard: 'Too hard', easy: 'Too easy',
-    why: 'Why this version?', whyNone: 'Nothing has triggered a change, so this is the standard version.',
-    seen: 'What the site noticed', seenNone: 'Nothing yet. Start reading.',
-    right: 'Answered correctly', wrong: 'Answered wrongly', looked: (w) => `Looked up “${w}”`, slow: (s) => `Spent ${s} seconds on one paragraph, over twice the expected time`,
-    saidHard: 'Said it was too hard', saidEasy: 'Said it was too easy', down: 'lesson made simpler', up: 'lesson made more technical',
-    mastery: 'Estimated mastery', masteryNone: 'Answer a question to see an estimate.', notYet: 'no answer yet',
-    nextQ: { easy: 'Next question: easy', medium: 'Next question: medium', hard: 'Next question: hard' },
+    level: (n, of) => `Level ${n} of ${of}`, simpler: 'Simpler', technical: 'More technical',
+    hard: 'Too hard', easy: 'Too easy', bangla: 'Explain in Bangla', inBangla: 'This part in Bangla',
+    link: 'From what you know: ', steps: 'Step by step', right: 'Right.', wrong: 'Not quite.',
+    why: 'Why it looks like this', whyNone: 'You haven’t done anything yet, so every part starts at the standard version, level 4.',
+    levels: 'Level for each part', mastery: (p) => `estimated mastery ${p}`, noAnswer: 'no answer yet',
+    words: 'Words', wordsNone: 'Words you look up or use correctly appear here.', wordsHint: 'Wrong about a word? Tap to correct it.',
+    known: 'Knows', learning: 'Still learning', seen: 'What the site noticed', seenNone: 'Nothing yet. Start reading.',
+    did: { right: (x) => `Answered “${x}” correctly`, wrong: (x) => `Answered “${x}” wrongly`, lookup: (x) => `Looked up “${x}”`, bangla: (x) => `Asked for Bangla in “${x}”`, too_hard: (x) => `Said “${x}” is too hard`, too_easy: (x) => `Said “${x}” is too easy`, know: (x) => `Said they know “${x}”`, unknow: (x) => `Said they are still learning “${x}”` },
     next: 'Study next', open: 'Open the lesson',
     three: 'The same paragraph for three students',
-    threeNote: 'Ayesha, Rafi and Nila are made-up examples, not study results. Their pages, reasons and percentages are worked out by our real code from what each of them did.',
-    how: 'How it works: clear rules choose the lesson version, and a statistical model (Bayesian Knowledge Tracing) estimates mastery from the answers. The model still uses standard starting values, not values fitted to our students. All three versions were written in advance, so the facts stay the same, and this page makes no AI calls. Student accounts use the same rules and model, and students can switch personalization off.',
+    threeNote: 'Ayesha, Rafi and Nila are made-up examples, not study results. Only what they did is made up. Our code worked out their pages from it.',
+    how: 'How it works: this is a preview of our next version. Clear rules choose the level, the explained words and the Bangla from what the reader does, and a statistical model (Bayesian Knowledge Tracing) estimates mastery from the answers. The text and the Bangla were written in advance, so this page makes no AI calls. Lessons on the site today adapt with three levels. Next, AI will predict what each student will find hard, on every lesson, and we will measure how often it is right.',
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · এই পাতায় তুমি যা করো তার কিছুই জমা থাকে না',
     title: 'একই পাঠ, প্রত্যেক শিক্ষার্থীর মতো করে',
-    sub: 'পড়ো, কোনো শব্দে চাপ দাও, প্রশ্নের উত্তর দাও। পড়তে পড়তেই পাঠ বদলায়, আর কেন বদলাল তা সবসময় জানায়।',
+    sub: 'পড়ো, কোনো শব্দে চাপ দাও, প্রশ্নের উত্তর দাও। সঙ্গে সঙ্গে পাঠ বদলায়, আর কেন বদলাল তা সবসময় জানায়।',
     who: 'কে পড়ছে?', you: 'তুমি', youAbout: 'নিজে করে দেখো', restart: 'আবার শুরু করো',
-    levels: ['সহজ', 'সাধারণ', 'কারিগরি'],
-    hint: 'ডট দেওয়া কোনো শব্দ না জানলে তাতে চাপ দাও। তিনটি শব্দের মানে দেখলে পাঠ সহজ হয়। পরপর তিনটি ঠিক উত্তর দিলে আরও কারিগরি হয়।',
+    hint: 'ডট দেওয়া কোনো শব্দ না জানলে তাতে চাপ দাও। পাঠের প্রতিটি অংশের আলাদা স্তর আছে। ব্র্যাকেটে বাংলা দেখতে ওপরের বোতাম দিয়ে ইংরেজি পাঠে যাও।',
     hintExample: (n) => `${n} একজন বানানো উদাহরণ শিক্ষার্থী। আমাদের কোড তাকে এই পাতাটি দেয়।`,
-    extra: 'বাড়তি উদাহরণ: ', feel: 'এই পাঠ', hard: 'বেশি কঠিন', easy: 'বেশি সহজ',
-    why: 'এই সংস্করণ কেন?', whyNone: 'বদলানোর মতো কিছু এখনো ঘটেনি, তাই এটি সাধারণ সংস্করণ।',
-    seen: 'সাইট যা লক্ষ করেছে', seenNone: 'এখনো কিছু না। পড়া শুরু করো।',
-    right: 'ঠিক উত্তর', wrong: 'ভুল উত্তর', looked: (w) => `“${w}” শব্দের মানে দেখা হয়েছে`, slow: (s) => `এক অনুচ্ছেদে ${s} সেকেন্ড, স্বাভাবিক সময়ের দ্বিগুণের বেশি`,
-    saidHard: 'জানানো হয়েছে: বেশি কঠিন', saidEasy: 'জানানো হয়েছে: বেশি সহজ', down: 'পাঠ সহজ করা হলো', up: 'পাঠ আরও কারিগরি করা হলো',
-    mastery: 'আনুমানিক দক্ষতা', masteryNone: 'অনুমান দেখতে একটি প্রশ্নের উত্তর দাও।', notYet: 'এখনো উত্তর নেই',
-    nextQ: { easy: 'পরের প্রশ্ন: সহজ', medium: 'পরের প্রশ্ন: মাঝারি', hard: 'পরের প্রশ্ন: কঠিন' },
+    level: (n, of) => `স্তর ${n} / ${of}`, simpler: 'সহজ', technical: 'কারিগরি',
+    hard: 'বেশি কঠিন', easy: 'বেশি সহজ', bangla: '', inBangla: '',
+    link: 'তোমার জানা থেকে: ', steps: 'ধাপে ধাপে', right: 'ঠিক।', wrong: 'ঠিক হয়নি।',
+    why: 'পাতাটি এমন কেন', whyNone: 'তুমি এখনো কিছু করোনি, তাই প্রতিটি অংশ সাধারণ সংস্করণ, স্তর ৪ থেকে শুরু।',
+    levels: 'প্রতিটি অংশের স্তর', mastery: (p) => `আনুমানিক দক্ষতা ${p}`, noAnswer: 'এখনো উত্তর নেই',
+    words: 'শব্দ', wordsNone: 'যে শব্দের মানে দেখবে বা ঠিকভাবে ব্যবহার করবে, তা এখানে আসবে।', wordsHint: 'কোনো শব্দ ভুল জায়গায় আছে? চাপ দিয়ে ঠিক করো।',
+    known: 'জানা', learning: 'এখনো শিখছে', seen: 'সাইট যা লক্ষ করেছে', seenNone: 'এখনো কিছু না। পড়া শুরু করো।',
+    did: { right: (x) => `“${x}”: ঠিক উত্তর`, wrong: (x) => `“${x}”: ভুল উত্তর`, lookup: (x) => `“${x}” শব্দের মানে দেখা হয়েছে`, bangla: (x) => `“${x}” অংশে বাংলা চাওয়া হয়েছে`, too_hard: (x) => `“${x}” বেশি কঠিন বলা হয়েছে`, too_easy: (x) => `“${x}” বেশি সহজ বলা হয়েছে`, know: (x) => `“${x}” জানা বলা হয়েছে`, unknow: (x) => `“${x}” এখনো শেখা হচ্ছে বলা হয়েছে` },
     next: 'এরপর যা পড়বে', open: 'পাঠটি খোলো',
     three: 'একই অনুচ্ছেদ, তিনজন শিক্ষার্থী',
-    threeNote: 'আয়েশা, রাফি আর নীলা বানানো উদাহরণ, কোনো গবেষণার ফল নয়। তারা যা করেছে তা থেকে তাদের পাতা, কারণ আর শতাংশ আমাদের আসল কোডই হিসাব করেছে।',
-    how: 'যেভাবে কাজ করে: স্পষ্ট নিয়ম পাঠের সংস্করণ বেছে নেয়, আর একটি পরিসংখ্যান মডেল (Bayesian Knowledge Tracing) উত্তর থেকে দক্ষতা অনুমান করে। মডেলটি এখনো সাধারণ শুরুর মান ব্যবহার করে, আমাদের শিক্ষার্থীদের তথ্যে মেলানো মান নয়। তিনটি সংস্করণই আগে থেকে লেখা, তাই তথ্য একই থাকে, আর এই পাতা কোনো এআই ব্যবহার করে না। শিক্ষার্থীদের অ্যাকাউন্টেও একই নিয়ম আর মডেল চলে, আর তারা চাইলে তা বন্ধ করতে পারে।',
+    threeNote: 'আয়েশা, রাফি আর নীলা বানানো উদাহরণ, কোনো গবেষণার ফল নয়। শুধু তারা কী করেছে সেটুকু বানানো। তা থেকে তাদের পাতা আমাদের কোডই তৈরি করেছে।',
+    how: 'যেভাবে কাজ করে: এটি আমাদের পরের সংস্করণের নমুনা। পাঠক যা করে তা দেখে স্পষ্ট নিয়ম ঠিক করে কোন স্তর, কোন শব্দের ব্যাখ্যা আর কোথায় বাংলা দেখানো হবে; আর একটি পরিসংখ্যান মডেল (Bayesian Knowledge Tracing) উত্তর থেকে দক্ষতা অনুমান করে। সব লেখা আগে থেকে তৈরি, তাই এই পাতা কোনো এআই ব্যবহার করে না। সাইটের পাঠ এখন তিনটি স্তরে বদলায়। এরপর প্রতিটি পাঠে এআই অনুমান করবে কোন শিক্ষার্থীর কোথায় কঠিন লাগবে, আর সেই অনুমান কতবার ঠিক হয় তা আমরা মাপব।',
   },
 };
 const t = () => T[getLang() === 'bn' ? 'bn' : 'en'];
 const main = document.getElementById('main');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const STEP_MS = 1100;
+const STEP_MS = 1300;
 
 let data = null; // the first view and the three students, step by step
 let who = 'you';
 let events = []; // the visitor's own actions
 let mine = null; // the page those actions lead to
 let view = null; // what is on screen
-let playing = 0; // changes whenever a new view takes over, so an old replay stops
+let playing = 0; // changes whenever another view takes over, so an old replay stops
 let busy = false;
 
 const student = () => data.students.find((s) => s.id === who);
+const words = (idea) => idea.parts.map((p) => p.s).join('|');
 
-/** Shows one student's steps one after another, so the audience sees the moment the lesson changes. */
+/** Shows one student's steps one after another, so the audience sees each change happen. */
 async function play(id) {
   who = id;
   const run = ++playing;
-  const steps = student().steps;
+  const { steps } = student();
   view = calm ? steps.at(-1) : data.start;
   draw();
   if (calm) return;
@@ -85,92 +86,107 @@ async function act(event) {
   busy = true;
   const before = view;
   try {
-    const next = await api('POST', '/api/congress/try', { events: [...events, event], lang: getLang() });
+    mine = await api('POST', '/api/congress/try', { events: [...events, event], lang: getLang() });
     events = [...events, event];
-    mine = next;
-    if (who === 'you') { view = next; draw(before); }
+    if (who === 'you') { view = mine; draw(before); }
   } catch (e) {
     document.getElementById('pd-error').textContent = e.message;
   } finally { busy = false; }
 }
 
-/** The paragraph with its key words: tap for the meaning, or the meaning in brackets once term help is on. */
-function paragraph(b, v, before, tappable) {
-  const p = el('p', { class: `pd-text${before && before.blocks.find((x) => x.id === b.id)?.text !== b.text ? ' changed' : ''}` });
-  const opened = new Set(v.seen.filter((e) => e.type === 'lookup' && e.block === b.id).map((e) => e.term));
-  const explained = new Set();
-  let at = 0;
-  for (const w of b.terms) {
-    p.append(b.text.slice(at, w.at));
-    at = w.at + w.match.length;
-    const show = v.termHelp || opened.has(w.term);
-    if (show || !tappable) p.append(el('b', { text: w.match }));
-    else p.append(el('button', { type: 'button', class: 'pd-term', text: w.match, onclick: () => act({ type: 'lookup', block: b.id, term: w.term }) }));
-    if (show && !explained.has(w.term)) { explained.add(w.term); p.append(' ', el('span', { class: 'pd-def', text: `(${w.definition.replace(/[.।]$/, '')})` })); }
-  }
-  p.append(b.text.slice(at));
-  return p;
+/** The paragraph: dotted words can be tapped; meanings and Bangla sit in brackets after them. */
+function paragraph(idea, { changed = false, tap = false } = {}) {
+  return el('p', { class: `pd-text${changed ? ' changed' : ''}` }, ...idea.parts.map((p) => {
+    if (p.t === 'text') return p.s;
+    if (p.t === 'meaning') return el('span', { class: 'pd-def', text: ` (${p.s})` });
+    if (p.t === 'bangla') return el('span', { class: 'pd-def bn', lang: 'bn', text: ` (${p.s})` });
+    return tap && !p.explained
+      ? el('button', { type: 'button', class: 'pd-term', text: p.s, onclick: () => act({ type: 'lookup', idea: idea.id, term: p.term }) })
+      : el('b', { text: p.s });
+  }));
 }
 
-function question(b, v) {
+function meter(level) {
+  return el('span', { class: 'pd-meter', 'aria-hidden': 'true' }, ...Array.from({ length: data.levels }, (_, i) => el('i', { class: i < level ? 'on' : '' })));
+}
+
+function question(idea) {
   const L = t();
-  const done = v.seen.find((e) => e.type === 'answer' && e.block === b.id);
-  return el('fieldset', { class: 'pd-quiz' }, el('legend', { text: b.question }),
-    el('div', { class: 'pd-opts' }, ...b.options.map((o, i) => el('button', {
-      type: 'button', text: o, disabled: Boolean(done) || who !== 'you',
-      class: done && i === done.answer ? 'right' : done && i === done.choice ? 'wrong' : '',
-      onclick: () => act({ type: 'answer', block: b.id, choice: i }),
+  const a = idea.answered;
+  return el('fieldset', { class: 'pd-quiz' }, el('legend', { text: idea.question }),
+    el('div', { class: 'pd-opts' }, ...idea.options.map((o, i) => el('button', {
+      type: 'button', text: o, disabled: Boolean(a) || who !== 'you',
+      class: a && i === a.answer ? 'right' : a && i === a.choice ? 'wrong' : '',
+      onclick: () => act({ type: 'answer', idea: idea.id, choice: i }),
     }))),
-    done ? el('p', { class: 'pd-explain', text: `${done.correct ? L.right : L.wrong}. ${done.explanation}` }) : null);
+    a ? el('p', { class: 'pd-explain', text: `${a.correct ? L.right : L.wrong} ${a.explanation}` }) : null,
+    idea.steps ? el('div', { class: 'pd-extra' }, el('b', { text: L.steps }), el('ol', {}, ...idea.steps.map((s) => el('li', { text: s })))) : null);
+}
+
+function part(idea, before) {
+  const L = t();
+  const old = before?.ideas.find((x) => x.id === idea.id);
+  const ask = (text, event, disabled = false) => el('button', { type: 'button', class: 'chip', text, disabled, onclick: () => act({ ...event, idea: idea.id }) });
+  return el('section', { class: 'pd-block', 'data-idea': idea.id },
+    el('div', { class: 'pd-head' }, el('h3', { text: idea.title }), el('span', { class: 'pd-level' }, meter(idea.level), digits(L.level(idea.level, data.levels)))),
+    idea.link ? el('p', { class: 'pd-link' }, el('b', { text: L.link }), idea.link) : null,
+    paragraph(idea, { changed: Boolean(old) && words(old) !== words(idea), tap: who === 'you' }),
+    idea.inBangla ? el('div', { class: 'pd-extra', lang: 'bn' }, el('b', { lang: 'en', text: L.inBangla }), el('p', { text: idea.inBangla })) : null,
+    who === 'you' ? el('div', { class: 'pd-feel' },
+      ask(L.hard, { type: 'feedback', value: 'too_hard' }, idea.level === 1), ask(L.easy, { type: 'feedback', value: 'too_easy' }, idea.level === data.levels),
+      L.bangla ? ask(L.bangla, { type: 'bangla' }, Boolean(idea.inBangla)) : null) : null,
+    question(idea));
 }
 
 function side(v) {
   const L = t();
-  const said = (e) => (e.type === 'answer' ? (e.correct ? L.right : L.wrong) : e.type === 'lookup' ? L.looked(e.word) : e.type === 'slow' ? L.slow(digits(e.seconds)) : e.value === 'too_hard' ? L.saidHard : L.saidEasy);
+  const kind = (e) => (e.type === 'answer' ? (e.value ? 'right' : 'wrong') : e.type === 'feedback' ? e.value : e.type === 'know' ? (e.value ? 'know' : 'unknow') : e.type);
+  const chips = (state) => {
+    const list = v.words.filter((w) => w.state === state);
+    return list.length ? el('div', { class: 'pd-words' }, el('span', { class: 'small muted', text: L[state] }), ...list.map((w) => (who === 'you'
+      ? el('button', { type: 'button', class: state, text: w.word, onclick: () => act({ type: 'know', term: w.term, value: state !== 'known' }) })
+      : el('span', { class: state, text: w.word })))) : null;
+  };
   return el('aside', { class: 'pd-side' },
     el('section', { class: 'card', 'aria-live': 'polite' }, el('h2', { text: L.why }),
-      el('ol', { class: 'pd-steps' }, ...L.levels.map((x, i) => el('li', { 'aria-current': v.level === i + 1 ? 'step' : null, text: x }))),
-      ...(v.reasons.length ? v.reasons.map((r) => el('p', { text: r })) : [el('p', { class: 'muted', text: L.whyNone })])),
+      ...(v.reasons.length ? v.reasons.map((r, i) => el('p', { class: i ? 'pd-older' : 'pd-latest', text: r })) : [el('p', { class: 'muted', text: digits(L.whyNone) })])),
+    el('section', { class: 'card' }, el('h2', { text: L.levels }),
+      ...v.ideas.map((i) => el('div', { class: 'pd-idea' }, el('div', {}, el('span', { text: i.title }), el('b', { text: digits(i.level) })), meter(i.level),
+        el('span', { class: 'small muted', text: i.pKnown === null ? L.noAnswer : digits(L.mastery(`${Math.round(i.pKnown * 100)}%`)) }))),
+      el('div', { class: 'pd-ends small muted' }, el('span', { text: L.simpler }), el('span', { text: L.technical }))),
+    el('section', { class: 'card' }, el('h2', { text: L.words }),
+      v.words.length ? [chips('learning'), chips('known'), who === 'you' ? el('p', { class: 'small muted', text: L.wordsHint }) : null] : el('p', { class: 'muted', text: L.wordsNone })),
     el('section', { class: 'card' }, el('h2', { text: L.seen }),
-      v.seen.length ? el('ul', { class: 'pd-seen' }, ...v.seen.map((e) => el('li', { class: e.change ? 'moved' : '' }, said(e), e.change ? el('b', { text: ` → ${e.change < 0 ? L.down : L.up}` }) : null))) : el('p', { class: 'muted', text: L.seenNone })),
-    el('section', { class: 'card' }, el('h2', { text: L.mastery }),
-      v.mastery.some((m) => m.pKnown !== null) ? null : el('p', { class: 'muted', text: L.masteryNone }),
-      ...(v.mastery.some((m) => m.pKnown !== null) ? v.mastery.map((m) => el('div', { class: 'pd-idea' },
-        el('div', {}, el('span', { text: m.title }), el('b', { text: m.pKnown === null ? L.notYet : digits(`${Math.round(m.pKnown * 100)}%`) })),
-        m.pKnown === null ? null : el('meter', { min: 0, max: 1, low: 0.4, high: 0.75, optimum: 1, value: m.pKnown, 'aria-label': m.title }),
-        m.nextQuestion ? el('span', { class: 'muted small', text: L.nextQ[m.nextQuestion] }) : null)) : [])),
+      v.seen.length ? el('ul', { class: 'pd-seen' }, ...v.seen.map((e) => el('li', { class: e.moved.length ? 'moved' : '' }, L.did[kind(e)](e.about),
+        e.moved.length ? el('b', { text: digits(e.moved.map((m) => `${m.title} ${m.from} → ${m.to}`).join(', ')) }) : null))) : el('p', { class: 'muted', text: L.seenNone })),
     v.next ? el('section', { class: 'card' }, el('h2', { text: `${L.next}: ${v.next.title}` }), el('p', { text: digits(v.next.reason) }),
       el('p', { style: 'margin-top:10px' }, el('a', { class: 'btn secondary small', href: v.next.href, text: L.open }))) : null);
 }
 
 function draw(before = null) {
   const L = t();
-  const v = view;
+  const focus = document.activeElement?.closest?.('[data-who]')?.dataset.who;
   const people = [{ id: 'you', name: L.you, about: L.youAbout }, ...data.students];
   main.replaceChildren(
     el('div', { class: 'page-head' }, el('h1', { text: L.title }), el('p', { text: L.sub })),
     el('div', { class: 'pd-who', role: 'group', 'aria-label': L.who }, ...people.map((p) => el('button', { type: 'button', 'data-who': p.id, 'aria-pressed': String(p.id === who), onclick: () => (p.id === 'you' ? showMine() : play(p.id)) }, el('b', { text: p.name }), el('span', { text: p.about })))),
     el('div', { class: 'pd-grid' },
       el('article', { class: 'card pd-lesson' },
-        el('div', { class: 'pd-head' }, el('h2', { text: data.title }), el('span', { class: 'pd-level', text: L.levels[v.level - 1] })),
+        el('div', { class: 'pd-head' }, el('h2', { text: data.title }), who === 'you' && events.length ? el('button', { type: 'button', class: 'btn ghost small pd-restart', text: L.restart, onclick: restart }) : null),
         el('p', { class: 'pd-hint', text: who === 'you' ? L.hint : L.hintExample(student().name) }),
-        ...v.blocks.map((b) => el('section', { class: 'pd-block' }, paragraph(b, v, before, who === 'you'),
-          b.extraExample ? el('p', { class: 'pd-extra' }, el('b', { text: L.extra }), b.extraExample.replace(/^[^:]{0,30}:\s*/, '')) : null,
-          question(b, v))),
-        who === 'you' ? el('div', { class: 'pd-feel' }, el('span', { text: L.feel }),
-          el('button', { type: 'button', class: 'chip', text: L.hard, disabled: v.level === 1, onclick: () => act({ type: 'feedback', value: 'too_hard' }) }),
-          el('button', { type: 'button', class: 'chip', text: L.easy, disabled: v.level === 3, onclick: () => act({ type: 'feedback', value: 'too_easy' }) }),
-          events.length ? el('button', { type: 'button', class: 'btn ghost small', text: L.restart, onclick: restart }) : null) : null,
-        el('p', { id: 'pd-error', role: 'alert', class: 'small' })),
-      side(v)),
+        el('p', { id: 'pd-error', role: 'alert' }),
+        ...view.ideas.map((i) => part(i, before))),
+      side(view)),
     el('section', {}, el('h2', { text: L.three }), el('p', { class: 'muted', text: L.threeNote })),
     el('div', { class: 'pd-three' }, ...data.students.map((s) => {
       const last = s.steps.at(-1);
-      return el('section', { class: 'card' }, el('span', { class: 'pd-level', text: L.levels[last.level - 1] }), el('h3', { text: s.name }), el('p', { class: 'muted small', text: s.about }),
-        paragraph(last.blocks[0], last, null, false), el('p', { class: 'pd-why', text: last.reasons[0] ?? L.whyNone }));
+      return el('section', { class: 'card' }, el('h3', { text: s.name }), el('p', { class: 'muted small', text: s.about }),
+        el('span', { class: 'pd-level' }, meter(last.ideas[0].level), digits(L.level(last.ideas[0].level, data.levels))), paragraph(last.ideas[0]));
     })),
     el('p', { class: 'pd-how', text: L.how }));
+  if (focus) main.querySelector(`[data-who="${focus}"]`)?.focus({ preventScroll: true });
 }
+
 async function load() {
   try {
     const lang = getLang();
