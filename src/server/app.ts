@@ -30,6 +30,7 @@ import type { MasteryService } from '../app/mastery.ts';
 import type { KnowledgeService } from '../learner/knowledge-service.ts';
 import type { ConsentService } from '../app/consent.ts';
 import type { PilotService } from '../app/pilot.ts';
+import { PersonalizationDemo } from '../app/personalization-demo.ts';
 import type { AdminService } from '../app/admin.ts';
 import type { YoutubeSync } from '../app/youtube-sync.ts';
 import type { QuestionBankService } from '../app/question-bank.ts';
@@ -313,6 +314,7 @@ export function buildRoutes(d: AppDeps): Route[] {
   };
   const startedAt = Date.now();
   const search = d.search ?? (d.search = new SearchService(tutorials, d.admin));
+  const demo = new PersonalizationDemo(d.knowledge ?? null);
   const pilot = () => {
     if (!d.pilot) throw new AppError('unavailable', 503, 'The study is not running on this server.');
     return d.pilot;
@@ -483,6 +485,9 @@ export function buildRoutes(d: AppDeps): Route[] {
     route('POST', '/api/pilot/enroll', (ctx) => pilot().enroll(ctx.learnerId, isIn(ctx), ctx.body ?? {}, lang(ctx.body?.lang)), 'learner'),
     route('POST', '/api/pilot/pre', ({ learnerId, body }) => pilot().submitPre(learnerId, body.answers, lang(body.lang)), 'learner'),
     route('POST', '/api/pilot/post', ({ learnerId, body }) => pilot().submitPost(learnerId, body.answers, lang(body.lang)), 'learner'),
+    // personalization demo (/congress.html): no account, nothing stored, no AI call
+    route('GET', '/api/congress', ({ query }) => demo.open(lang(query.get('lang'))), 'none'),
+    route('POST', '/api/congress/try', ({ body }) => demo.try(body?.events, lang(body?.lang)), 'none'),
     route('POST', '/api/pilot/withdraw', ({ learnerId, body }) => pilot().withdraw(learnerId, lang(body.lang)), 'learner'),
     route('GET', '/api/admin/pilot.csv', async () => new Download(await pilot().exportCsv(), 'text/csv; charset=utf-8', 'pilot-results.csv'), 'admin'),
     route('GET', '/api/consent', ({ learnerId }) => consent().status(learnerId), 'learner'),
