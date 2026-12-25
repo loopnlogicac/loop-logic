@@ -26,9 +26,9 @@ const T = {
     writtenH: 'Modules to read and practise', writtenP: (m, n, l) => `${m} modules with ${n} topics${l ? ` and ${l} interactive labs` : ''}, with quizzes and practice to go with your classes. These are free for everyone.`, writtenBtn: 'Open the modules', topicsN: (n) => `${n} topics`, labTag: 'Lab',
     passTag: 'Practice pass', passAbout: 'About the pass', passOwned: 'Your pass is active.', passLab: 'Open Project Lab', passIv: 'Open the interview bank', passBuy: (p) => `Get the pass · ${p}`, passBuyShort: 'Get the pass',
     seatsOf: (left, total) => `${left} of ${total} seats left in this batch`, ratingsN: (n) => `${n} ratings`,
-    resH: 'Resources', resP: (n) => `${n} study files in order: slides, notes, books and past questions. Each one opens in Google Drive.`, filesN: (n) => `${n} files`,
+    resH: 'Resources', resP: (n) => `${n} study files in order: slides, notes, books and past questions. Tap a file to read it here, or open it in Google Drive.`, filesN: (n) => `${n} files`, resDrive: 'Open in Drive ↗', resClose: 'Close',
     resG: { books: 'Books and syllabus', slides: 'Slides', notes: 'Notes and problem sets', questions: 'Previous questions', lab: 'Lab and projects' },
-    kinds: { pdf: 'PDF', slides: 'Slides', doc: 'Word', sheet: 'Sheet', image: 'Image', file: 'File' },
+    kinds: { pdf: 'PDF', slides: 'Slides', doc: 'Word', sheet: 'Sheet', image: 'Image', video: 'Video', file: 'File' },
   },
   bn: {
     tagline: 'উদ্দেশ্য নিয়ে শেখা', foot: 'লুপ অ্যান্ড লজিক · উত্তর আসে শুধু পর্যালোচিত নোট আর অনুমোদিত ওয়েবসাইট থেকে',
@@ -50,9 +50,9 @@ const T = {
     writtenH: 'পড়া আর অনুশীলনের মডিউল', writtenP: (m, n, l) => `${m}টি মডিউলে ${n}টি টপিক${l ? ` আর ${l}টি ইন্টারঅ্যাকটিভ ল্যাব` : ''}, সাথে কুইজ আর অনুশীলন; ক্লাসের পাশাপাশি পড়ার জন্য। এগুলো সবার জন্য ফ্রি।`, writtenBtn: 'মডিউলগুলো খোলো', topicsN: (n) => `${n}টি টপিক`, labTag: 'ল্যাব',
     passTag: 'প্র্যাকটিস পাস', passAbout: 'পাসে যা আছে', passOwned: 'তোমার পাস চালু আছে।', passLab: 'প্রজেক্ট ল্যাব খোলো', passIv: 'ইন্টারভিউ ব্যাংক খোলো', passBuy: (p) => `পাস নাও · ${p}`, passBuyShort: 'পাস নাও',
     seatsOf: (left, total) => `এই ব্যাচে ${total}টির মধ্যে ${left}টি সিট বাকি`, ratingsN: (n) => `${n}টি রেটিং`,
-    resH: 'রিসোর্স', resP: (n) => `ক্রম অনুযায়ী ${n}টি পড়ার ফাইল: স্লাইড, নোট, বই আর আগের প্রশ্ন। প্রতিটা গুগল ড্রাইভে খুলবে।`, filesN: (n) => `${n}টি ফাইল`,
+    resH: 'রিসোর্স', resP: (n) => `ক্রম অনুযায়ী ${n}টি পড়ার ফাইল: স্লাইড, নোট, বই আর আগের প্রশ্ন। ফাইলে চাপ দিলে এখানেই পড়া যাবে, চাইলে গুগল ড্রাইভেও খোলা যাবে।`, filesN: (n) => `${n}টি ফাইল`, resDrive: 'ড্রাইভে খোলো ↗', resClose: 'বন্ধ করো',
     resG: { books: 'বই আর সিলেবাস', slides: 'স্লাইড', notes: 'নোট আর প্রবলেম সেট', questions: 'আগের প্রশ্ন', lab: 'ল্যাব আর প্রজেক্ট' },
-    kinds: { pdf: 'PDF', slides: 'স্লাইড', doc: 'Word', sheet: 'শিট', image: 'ছবি', file: 'ফাইল' },
+    kinds: { pdf: 'PDF', slides: 'স্লাইড', doc: 'Word', sheet: 'শিট', image: 'ছবি', video: 'ভিডিও', file: 'ফাইল' },
   },
 };
 const t = () => T[getLang()];
@@ -186,6 +186,36 @@ function writtenCard(tr, L) {
     el('a', { class: 'btn secondary', href: base, text: L.writtenBtn }));
 }
 
+/**
+ * Shows a study file in Drive's own viewer over the page, with a close button and a link to the file in Drive.
+ * The list's plain links still open Drive in a new tab (with a modifier key, or with no script).
+ */
+function openResource(f, L, opener) {
+  document.getElementById('res-viewer')?.remove();
+  const others = [...document.body.children];
+  const close = () => {
+    box.remove();
+    document.removeEventListener('keydown', onKey);
+    document.body.classList.remove('res-open');
+    for (const n of others) n.inert = false;
+    opener?.focus();
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const x = el('button', { type: 'button', class: 'res-x', 'aria-label': L.resClose, title: L.resClose, text: '×', onclick: close });
+  const box = el('div', { id: 'res-viewer', class: 'res-viewer', onclick: (e) => { if (e.target === box) close(); } },
+    el('div', { class: 'res-panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'res-title' },
+      el('div', { class: 'res-bar' },
+        el('h2', { id: 'res-title', text: f.title }),
+        el('a', { class: 'btn secondary small', href: f.url, target: '_blank', rel: 'noopener noreferrer', text: L.resDrive }),
+        x),
+      el('iframe', { class: 'res-frame', src: f.preview, title: f.title, allow: 'autoplay; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' })));
+  for (const n of others) n.inert = true;
+  document.body.classList.add('res-open');
+  document.body.append(box);
+  document.addEventListener('keydown', onKey);
+  x.focus();
+}
+
 /** The course's study files in Google Drive, group by group in study order. */
 function resourcesCard(c, L) {
   const groups = resourceGroups(c.id);
@@ -197,7 +227,7 @@ function resourcesCard(c, L) {
     el('div', { class: 'modules' }, ...groups.map((g, i) => el('details', { class: 'module', open: i === 0 },
       el('summary', {}, el('span', { class: 'num', 'aria-hidden': 'true', text: num(i + 1) }), el('span', { class: 't', text: L.resG[g.key] ?? g.key }), el('span', { class: 'd', text: L.filesN(num(g.files.length)) })),
       el('div', { class: 'body' }, el('ol', { class: 'res-list' }, ...g.files.map((f) => el('li', {},
-        el('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', text: f.title }),
+        el('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', text: f.title, onclick: (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); openResource(f, L, e.currentTarget); } }),
         el('span', { class: 'res-kind', text: L.kinds[f.kind] ?? L.kinds.file })))))))));
 }
 
