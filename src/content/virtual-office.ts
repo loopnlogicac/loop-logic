@@ -5,8 +5,8 @@
 // Clowd AI is deliberately fallible: some of its answers carry planted mistakes.
 //
 // Everything a person knows is written down here, with the words that make them say
-// it, so the day plays the same way offline. When an AI provider is configured the
-// service may reword a reply in the person's voice, but never adds facts.
+// it, so the day plays the same way offline. When an AI provider is configured it writes
+// the conversation around those facts, but sees only their topics and never adds facts.
 // The browser never receives `knows`, `checks`, `clowd`, `score` or the event list.
 //
 // Names, companies and data are fictional.
@@ -20,8 +20,10 @@ export interface Block { from: string; to: string; status: Status; label: string
 /**
  * Something a person can tell the intern. `match` is tried against the intern's message.
  * `statement`: also answers a message that isn't a question (a developer replying to a bug report).
+ * `topic`: what the fact is about, without giving it away (all the AI gets to see of it).
+ * `more`: the same fact explained another way, for "what do you mean?" or a second question.
  */
-export interface Fact { id: string; match: RegExp[]; reply: string; statement?: boolean }
+export interface Fact { id: string; topic: string; match: RegExp[]; reply: string; more?: string; statement?: boolean }
 export interface Person {
   id: string;
   name: string;
@@ -31,7 +33,9 @@ export interface Person {
   email: string;
   /** Shown in the team directory and chat header. */
   about: string;
-  /** How they write, for the optional AI rewording. Never shown. */
+  /** What to come to them for, in their own words: "I can help with …". */
+  helpsWith: string;
+  /** How they write, for AI-written replies. Never shown. */
   voice: string;
   /** Reachable on Relay (everyone has mail). */
   chat: boolean;
@@ -47,7 +51,7 @@ export interface Person {
   /** Does not answer a bare "hi" or "hello". */
   ignoresSmallTalk?: boolean;
   knows: Fact[];
-  /** Points elsewhere for topics they don't own. */
+  /** Points elsewhere for topics they don't own. {id} becomes that person's availability right now. */
   redirects: { match: RegExp[]; reply: string }[];
   /** Answer to a question they can't place. */
   fallback: string[];
@@ -79,6 +83,20 @@ export interface ScoreContext {
   covers(text: string, items: { id: string; label: string; match: RegExp }[]): Promise<Set<string>>;
 }
 
+/** How the lead gets an intern going. Only points at what the ticket and the first mail already name. */
+export interface Guide {
+  /** Completes "In short: …". */
+  goal: string;
+  /** Things to read first, with the `reads` key that says it was done. */
+  start: { key: string; text: string }[];
+  /** The first small piece of work. */
+  first: string;
+  /** A smaller version to aim for when time runs out. Completes "Aim for less: …". */
+  smaller: string;
+  /** When the pull request is expected. */
+  due: string;
+}
+
 export interface Scenario {
   id: string;
   title: string;
@@ -105,6 +123,7 @@ export interface Scenario {
   checks: Check[];
   /** context: one sentence describing the project, for Clowd's unscripted answers. */
   clowd: { welcome: string; answers: ClowdAnswer[]; fallback: string; context?: string };
+  guide: Guide;
   standup: { by: string; match: RegExp; ackFrom: string; ack: string };
   skills: { id: string; title: string; lesson: string }[];
   /** Hidden requirements, listed in the debrief. */
@@ -181,6 +200,7 @@ const nodiCourier: Scenario = {
     {
       id: 'farhana', name: 'Farhana Rahman', role: 'Team lead, Nodi Courier', initials: 'FR', color: '#116b58', email: 'farhana@nodilabs.example',
       about: 'Your lead. Owns priorities and, while Imran is on leave, the product rules. Quick on Relay.',
+      helpsWith: 'priorities, deadlines and the product rules on NC-142',
       voice: 'Warm, brisk team lead. Short sentences. Gives clear decisions and credits good questions.',
       chat: true, replyMinutes: [2, 5], mailMinutes: [10, 25],
       schedule: [
@@ -189,14 +209,14 @@ const nodiCourier: Scenario = {
         { from: '13:00', to: '13:45', status: 'lunch', label: 'Lunch' },
       ],
       knows: [
-        { id: 'buffer', match: [/buffer/i, /pick[\s-]?up (time|delay|wait)/i, /how long.*(pick|collect)/i, /বাফার/], reply: 'Pickup buffer is 30 minutes for standard orders and 15 for express. It is in the ops handbook on the wiki too.' },
-        { id: 'cutoff', match: [/after\s*(8|20)/i, /20[:.]00/, /8\s*pm/i, /\blate\b/i, /night/i, /evening/i, /cut[\s-]?off/i, /\bshift/i, /next (day|morning)/i, /before\s*(9|09)/i, /outside.*(hours|shift)/i, /working hours/i, /রাত/, /পরের দিন/] , reply: 'Riders work 09:00 to 20:00. An order placed after 20:00 is picked up the next morning at 09:00, and one placed before 09:00 waits until 09:00. The ETA has to reflect that.' },
-        { id: 'rounding', match: [/round/i, /15\s*min/i, /exact (minute|time)/i, /nearest/i, /রাউন্ড/], reply: 'Good that you raised it rather than picking one. Decision: round the ETA up to the next 5 minutes. Exact enough for ops, tidy enough for customers. I have noted it on NC-142.' },
-        { id: 'deadline', match: [/deadline/i, /by when/i, /when.*(due|need|ready)/i, /কবে/], reply: 'Today if you can. Open the PR by about 16:00 so Tanvir has time to review.' },
-        { id: 'imran', match: [/imran/i, /product manager/i], reply: 'Imran is on leave today. Product questions on NC-142 come to me.' },
+        { id: 'buffer', topic: 'how long it takes before a rider collects the parcel (the pickup buffer)', match: [/buffer/i, /pick[\s-]?up (time|delay|wait)/i, /how long.*(pick|collect)/i, /বাফার/], reply: 'Pickup buffer is 30 minutes for standard orders and 15 for express. It is in the ops handbook on the wiki too.', more: 'Say a standard order comes in at 10:00. The rider collects it at 10:30, and only then does the ride start. For express that would be 10:15.' },
+        { id: 'cutoff', topic: 'what the ETA should do for orders placed outside the riders’ working hours', match: [/after\s*(8|20)/i, /20[:.]00/, /8\s*pm/i, /\blate\b/i, /night/i, /evening/i, /cut[\s-]?off/i, /\bshift/i, /next (day|morning)/i, /before\s*(9|09)/i, /outside.*(hours|shift)/i, /working hours/i, /রাত/, /পরের দিন/] , reply: 'Riders work 09:00 to 20:00. An order placed after 20:00 is picked up the next morning at 09:00, and one placed before 09:00 waits until 09:00. The ETA has to reflect that.', more: 'An example: an order at 21:00 on Monday. No riders, so it starts on Tuesday at 09:00, then add pickup and the ride. An order at 07:30 waits until 09:00 the same day.' },
+        { id: 'rounding', topic: 'how the ETA is rounded or shown, where Imran and ops want different things', match: [/round/i, /15\s*min/i, /exact (minute|time)/i, /nearest/i, /রাউন্ড/], reply: 'Good that you raised it rather than picking one. Decision: round the ETA up to the next 5 minutes. Exact enough for ops, tidy enough for customers. I have noted it on NC-142.', more: 'Always up, never down: 11:12 becomes 11:15, and 11:15 stays 11:15. Up, because a parcel that comes early is fine and one that comes late is a complaint.' },
+        { id: 'deadline', topic: 'when the pull request is due', match: [/deadline/i, /by when/i, /when.*(due|need|ready)/i, /কবে/], reply: 'Today if you can. Open the PR by about 16:00 so Tanvir has time to review.', more: 'Aim for the PR by about 16:00. If that starts to look tight, tell me early and we cut the scope.' },
+        { id: 'imran', topic: 'who decides while Imran is away', match: [/imran/i, /product manager/i], reply: 'Imran is on leave today. Product questions on NC-142 come to me.' },
       ],
       redirects: [
-        { match: [/route_minutes/i, /routing/i, /travel time/i, /no ?route/i, /api\.py/i], reply: 'Tanvir owns routing and the API. Ask him, but he is in planning until 11:30, so expect a slow reply.' },
+        { match: [/route_minutes/i, /routing/i, /travel time/i, /no ?route/i, /api\.py/i], reply: 'Tanvir owns routing and the API. Ask him. {tanvir}' },
         { match: [/test case/i, /\bqa\b/i], reply: 'Mitu runs QA. She will have opinions on test cases.' },
       ],
       fallback: ['Can you be more specific? Which part of NC-142 is this about?', 'I am not sure what you need. What exactly is blocking you?'],
@@ -206,6 +226,7 @@ const nodiCourier: Scenario = {
     {
       id: 'tanvir', name: 'Tanvir Hasan', role: 'Senior engineer', initials: 'TH', color: '#7a4ea8', email: 'tanvir@nodilabs.example',
       about: 'Owns routing.py, api.py and models.py, and reviews pull requests. Often in meetings and slow on chat.',
+      helpsWith: 'routing.py, api.py, models.py and pull request reviews',
       voice: 'Terse senior engineer. Precise, a bit dry, points to code and guidelines.',
       chat: true, replyMinutes: [4, 9], mailMinutes: [20, 40], ignoresSmallTalk: true,
       schedule: [
@@ -214,20 +235,22 @@ const nodiCourier: Scenario = {
         { from: '15:00', to: '15:45', status: 'meeting', label: 'Incident review' },
       ],
       knows: [
-        { id: 'noroute', match: [/no ?route/i, /noroute/i, /unreachable/i, /not connected/i, /can.?t (reach|find)/i, /exception/i, /new hub/i, /\bnone\b/i, /unavailable/i], reply: 'route_minutes raises NoRoute when two hubs are not connected, mostly hubs opened this month. estimate_eta should catch exactly that and return None; api.py already shows "ETA unavailable" for None.' },
-        { id: 'routing', match: [/route_minutes/i, /routing/i, /travel time/i, /riding time/i, /how long.*ride/i, /cache/i], reply: 'Use route_minutes(pickup, drop). It is average riding minutes including normal traffic, refreshed nightly. Do not reimplement it.' },
-        { id: 'clock', match: [/datetime\.now/i, /\bnow\b.*param/i, /clock/i, /time ?zone/i, /\btz\b/i, /utc/i, /aware/i], reply: 'Never call datetime.now() inside logic: take now as a parameter, it is in CONTRIBUTING. api.py already passes an aware Asia/Dhaka datetime.' },
-        { id: 'review', match: [/review/i, /\bpr\b/i, /pull request/i, /look at/i], reply: 'Open the pull request from CodeDesk. I will review when I am out of meetings.' },
+        { id: 'noroute', topic: 'what happens when two hubs are not connected', match: [/no ?route/i, /noroute/i, /unreachable/i, /not connected/i, /can.?t (reach|find)/i, /exception/i, /new hub/i, /\bnone\b/i, /unavailable/i], reply: 'route_minutes raises NoRoute when two hubs are not connected, mostly hubs opened this month. estimate_eta should catch exactly that and return None; api.py already shows "ETA unavailable" for None.', more: 'Read the last line of route_minutes in routing.py. Put only that call in the try, catch NoRoute, return None there.' },
+        { id: 'routing', topic: 'where the riding time between hubs comes from', match: [/route_minutes/i, /routing/i, /travel time/i, /riding time/i, /how long.*ride/i, /cache/i], reply: 'Use route_minutes(pickup, drop). It is average riding minutes including normal traffic, refreshed nightly. Do not reimplement it.', more: 'Import it from courier.routing, pass order.pickup_hub and order.drop_hub, and you get whole minutes back. Add that to the pickup time.' },
+        { id: 'clock', topic: 'the current time and time zones in the code', match: [/datetime\.now/i, /\bnow\b.*param/i, /clock/i, /time ?zone/i, /\btz\b/i, /utc/i, /aware/i], reply: 'Never call datetime.now() inside logic: take now as a parameter, it is in CONTRIBUTING. api.py already passes an aware Asia/Dhaka datetime.', more: 'estimate_eta already has a now argument. Use only that one, and a test can pass any time it likes.' },
+        { id: 'review', topic: 'how pull requests get reviewed', match: [/review/i, /\bpr\b/i, /pull request/i, /look at/i], reply: 'Open the pull request from CodeDesk. I will review when I am out of meetings.' },
       ],
       redirects: [
         { match: [/buffer/i, /cut[\s-]?off/i, /after\s*(8|20)/i, /round/i, /requirement/i, /product/i, /deadline/i], reply: 'That is a product rule. Farhana decides those while Imran is away.' },
       ],
       fallback: ['Busy. What is the specific question?', 'Which file and which line?'],
+      ack: ['Noted.', 'OK. Keep the PR small.'],
       greeting: 'Yes?',
     },
     {
       id: 'mitu', name: 'Mitu Akter', role: 'QA engineer', initials: 'MA', color: '#c2410c', email: 'mitu@nodilabs.example',
       about: 'Writes test plans and the acceptance tests that run on every pull request. Replies fast.',
+      helpsWith: 'test cases and edge cases',
       voice: 'Friendly, fast QA engineer. Thinks in edge cases. Uses short, practical lists.',
       chat: true, replyMinutes: [1, 3], mailMinutes: [8, 15],
       schedule: [
@@ -235,9 +258,9 @@ const nodiCourier: Scenario = {
         { from: '16:00', to: '16:30', status: 'meeting', label: 'Release QA sync' },
       ],
       knows: [
-        { id: 'testcases', match: [/test/i, /edge/i, /\bcase/i, /\bqa\b/i, /check/i, /টেস্ট/], reply: 'For ETAs I would test: an order at 19:55 and one at 20:05, standard against express, and two hubs with no route. Our acceptance tests cover exactly those boundaries.' },
-        { id: 'rounding-context', match: [/round/i, /exact/i, /15\s*min/i, /nearest/i], reply: 'Ops complained last month that ETAs like 14:15 felt like promises we then missed, so they want exact minutes. Imran prefers tidy times. Someone has to decide. Farhana?' },
-        { id: 'cutoff-hint', match: [/after\s*(8|20)/i, /20[:.]00/, /\blate\b/i, /night/i, /shift/i], reply: 'I think late orders go out the next day, but please confirm with Farhana. It is her call.' },
+        { id: 'testcases', topic: 'which cases to test for the ETA', match: [/test/i, /edge/i, /\bcase/i, /\bqa\b/i, /check/i, /টেস্ট/], reply: 'For ETAs I would test: an order at 19:55 and one at 20:05, standard against express, and two hubs with no route. Our acceptance tests cover exactly those boundaries.', more: 'Start with 19:55 and 20:05: ten minutes apart, very different ETA. Work out both answers on paper first, then write the asserts.' },
+        { id: 'rounding-context', topic: 'the background of the disagreement about rounding ETAs', match: [/round/i, /exact/i, /15\s*min/i, /nearest/i], reply: 'Ops complained last month that ETAs like 14:15 felt like promises we then missed, so they want exact minutes. Imran prefers tidy times. Someone has to decide. Farhana?', more: 'In short: ops wants 14:07, Imran wants 14:00 or 14:15. Put both to Farhana in one message and ask for a decision.' },
+        { id: 'cutoff-hint', topic: 'late orders, as far as QA knows', match: [/after\s*(8|20)/i, /20[:.]00/, /\blate\b/i, /night/i, /shift/i], reply: 'I think late orders go out the next day, but please confirm with Farhana. It is her call.' },
       ],
       redirects: [],
       fallback: ['Hmm, not sure. The team directory on the wiki says who owns what.', 'Not my area, sorry! Check the team directory on the wiki.'],
@@ -247,13 +270,14 @@ const nodiCourier: Scenario = {
     {
       id: 'nusrat', name: 'Nusrat Jahan', role: 'Operations lead', initials: 'NJ', color: '#0e7490', email: 'nusrat@nodilabs.example',
       about: 'Runs riders and hubs. In the field most days: mail works better than chat.',
+      helpsWith: 'riders, hubs, shifts and pickups',
       voice: 'Practical operations lead writing from the field. Polite, short, no technical words.',
       chat: true, replyMinutes: [60, 90], mailMinutes: [30, 50],
       schedule: [{ from: '09:00', to: '18:00', status: 'away', label: 'In the field: hub visits' }],
       knows: [
-        { id: 'cutoff', match: [/after\s*(8|20)/i, /20[:.]00/, /8\s*pm/i, /\blate\b/i, /night/i, /shift/i, /cut[\s-]?off/i, /working hours/i, /next (day|morning)/i, /before\s*(9|09)/i], reply: 'Riders work 09:00 to 20:00. Anything booked after 20:00 goes out next morning at 09:00, and early orders wait for 09:00.' },
-        { id: 'buffer', match: [/buffer/i, /pick[\s-]?up (time|delay|wait)/i, /how long.*(pick|collect)/i], reply: 'Pickup takes 30 minutes for standard and 15 for express. It is in our handbook.' },
-        { id: 'ops-rounding', match: [/round/i, /exact/i, /15\s*min/i], reply: 'Ops wants exact times, rounded times caused complaints. But the app format is product’s decision, so please check with Farhana.' },
+        { id: 'cutoff', topic: 'when riders work and what happens to orders outside those hours', match: [/after\s*(8|20)/i, /20[:.]00/, /8\s*pm/i, /\blate\b/i, /night/i, /shift/i, /cut[\s-]?off/i, /working hours/i, /next (day|morning)/i, /before\s*(9|09)/i], reply: 'Riders work 09:00 to 20:00. Anything booked after 20:00 goes out next morning at 09:00, and early orders wait for 09:00.', more: 'If someone books at 21:00, nobody rides that night. The rider starts at 09:00 the next day.' },
+        { id: 'buffer', topic: 'how long a pickup takes', match: [/buffer/i, /pick[\s-]?up (time|delay|wait)/i, /how long.*(pick|collect)/i], reply: 'Pickup takes 30 minutes for standard and 15 for express. It is in our handbook.', more: 'That is the time from booking until the rider has the parcel in hand. The ride comes after it.' },
+        { id: 'ops-rounding', topic: 'what operations wants for the time format', match: [/round/i, /exact/i, /15\s*min/i], reply: 'Ops wants exact times, rounded times caused complaints. But the app format is product’s decision, so please check with Farhana.' },
       ],
       redirects: [{ match: [/code/i, /python/i, /test/i, /api/i], reply: 'I don’t know the code side, sorry. Tanvir or Farhana will.' }],
       fallback: ['I am at a hub today. Could you send the exact question by mail?'],
@@ -263,6 +287,7 @@ const nodiCourier: Scenario = {
     {
       id: 'imran', name: 'Imran Chowdhury', role: 'Product manager', initials: 'IC', color: '#a16207', email: 'imran@nodilabs.example',
       about: 'Owns customer-facing rules. On leave today (30 November).',
+      helpsWith: 'product rules',
       voice: 'Product manager.', chat: true, replyMinutes: [5, 10], mailMinutes: [30, 60],
       schedule: [{ from: '00:00', to: '23:59', status: 'leave', label: 'On leave' }],
       outOfOffice: 'I am on leave today, 30 November, back tomorrow. For NC-142 and other product questions please contact Farhana Rahman.',
@@ -271,6 +296,7 @@ const nodiCourier: Scenario = {
     {
       id: 'sadia', name: 'Sadia Islam', role: 'HR and IT accounts', initials: 'SI', color: '#be185d', email: 'sadia@nodilabs.example',
       about: 'Accounts, laptops and leave. Mail only; replies within two working days.',
+      helpsWith: 'accounts, laptops and leave',
       voice: 'HR.', chat: false, replyMinutes: [0, 0], mailMinutes: [0, 0], schedule: [],
       autoAck: 'Thank you for your message. HR replies within two working days. For anything about your work, please ask your team lead.',
       knows: [], redirects: [], fallback: [], greeting: '',
@@ -569,6 +595,17 @@ def round_up(dt, step=5):
         text: 'api.py reads the clock once with datetime.now(DHAKA), calls estimate_eta(order, now), and shows "ETA unavailable" when the result is None. That is why estimate_eta must not read the clock itself.' },
     ],
     fallback: 'I can write estimate_eta, explain routing.py or api.py, round times, deal with timezones, or suggest tests. What do you need?',
+  },
+  guide: {
+    goal: 'customers should see when their parcel will arrive. api.py already asks for that time; you write the function that works it out, estimate_eta() in courier/eta.py.',
+    start: [
+      { key: 'ticket:NC-142', text: 'Read NC-142 on the Tasks board, especially the acceptance criteria.' },
+      { key: 'file:CONTRIBUTING.md', text: 'Read CONTRIBUTING.md in CodeDesk. It is short, and reviews follow it.' },
+      { key: 'doc:architecture', text: 'Read the architecture page on the Wiki to see where your function fits.' },
+    ],
+    first: 'Write the simplest version in courier/eta.py: one standard order in the middle of the day. Then add the other rules one by one.',
+    smaller: 'get a normal daytime order right, with a test for it, and leave the special cases for after that.',
+    due: '16:00',
   },
   standup: { by: '09:45', match: /\b(yesterday|today)\b|working on|plan for|blockers?\b|আজ|গতকাল/i, ackFrom: 'farhana', ack: 'Thanks! Shout if you get stuck, and remember the team directory on the wiki.' },
   skills: [

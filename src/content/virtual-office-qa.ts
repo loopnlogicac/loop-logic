@@ -195,6 +195,7 @@ export const softwareQa: Scenario = {
     {
       id: 'nadia', name: 'Nadia Haque', role: 'QA lead, Nodi Shop', initials: 'NH', color: '#116b58', email: 'nadia@nodilabs.example',
       about: 'Your lead. Owns the test strategy, reviews QA pull requests and passes the go / no-go to the release meeting. In release planning 10:00 to 11:00.',
+      helpsWith: 'the test strategy, severity, deadlines and the go or no-go',
       voice: 'Calm, precise QA lead. Asks for evidence, never for opinions.',
       chat: true, replyMinutes: [2, 5], mailMinutes: [10, 25],
       schedule: [
@@ -202,9 +203,9 @@ export const softwareQa: Scenario = {
         { from: '13:15', to: '14:00', status: 'lunch', label: 'Lunch' },
       ],
       knows: [
-        { id: 'severity', match: [/severity/i, /\bs[123]\b/i, /priorit/i, /block(s|er|ing)?\b/i, /how (serious|bad|critical)/i, /critical/i, /\bmajor\b|\bminor\b/i], reply: 'Our scale: S1 means a wrong amount is charged or checkout breaks, and any open S1 blocks the release. S2 breaks a rule for some customers. S3 is minor. It is section 2 of QA_HANDBOOK.md.' },
-        { id: 'deadline', match: [/deadline/i, /by when/i, /when.*(due|need|ready)/i, /go[\s/-]*no[\s-]*go/i, /recommend/i, /\brelease\b/i, /কবে/], reply: 'Test plan, tests and bug reports in one pull request by about 15:30, so I can review it. Your go or no-go to me by 16:30, with the reasons. The release is Thursday 09:00.' },
-        { id: 'env', match: [/staging/i, /environment/i, /where (do|should|can) i test/i, /\bprod(uction)?\b/i, /test (data|customer|account)s?/i], reply: 'Test on staging with the test customers on the wiki page, never on production. Coupon codes behave the same there.' },
+        { id: 'severity', topic: 'how serious a bug is and what blocks the release', match: [/severity/i, /serious|severe/i, /\bs[123]\b/i, /priorit/i, /block(s|er|ing)?\b/i, /how (serious|bad|critical)/i, /critical/i, /\bmajor\b|\bminor\b/i], reply: 'Our scale: S1 means a wrong amount is charged or checkout breaks, and any open S1 blocks the release. S2 breaks a rule for some customers. S3 is minor. It is section 2 of QA_HANDBOOK.md.', more: 'Ask one question first: does a customer pay a wrong amount? If yes, it is S1 and we do not release.' },
+        { id: 'deadline', topic: 'when the work, the go or no-go and the release are due', match: [/deadline/i, /by when/i, /when.*(due|need|ready)/i, /go[\s/-]*no[\s-]*go/i, /recommend/i, /\brelease\b/i, /কবে/], reply: 'Test plan, tests and bug reports in one pull request by about 15:30, so I can review it. Your go or no-go to me by 16:30, with the reasons. The release is Thursday 09:00.', more: 'Pull request first, about 15:30. Then one message to me by 16:30: go or no-go, and the bugs behind it.' },
+        { id: 'env', topic: 'where to test and with which data', match: [/staging/i, /environment/i, /where (do|should|can) i test/i, /\bprod(uction)?\b/i, /test (data|customer|account)s?/i], reply: 'Test on staging with the test customers on the wiki page, never on production. Coupon codes behave the same there.' },
       ],
       redirects: [
         { match: [/rule/i, /should (it|the|a)/i, /supposed/i, /spec/i, /minimum/i, /deliver/i, /cancel/i, /expir/i, /\bcap\b/i, /banner|campaign/i], reply: 'Tania owns the coupon rules. Check with her, and get the answer in writing.' },
@@ -217,6 +218,7 @@ export const softwareQa: Scenario = {
     {
       id: 'rakib', name: 'Rakib Hasan', role: 'Backend developer', initials: 'RH', color: '#7a4ea8', email: 'rakib@nodilabs.example',
       about: 'Wrote SHOP-311 (shop/coupons.py and shop/models.py). In a design review 10:30 to 12:00. Proud of his code.',
+      helpsWith: 'shop/coupons.py and shop/models.py',
       voice: 'Busy, slightly defensive developer. Short sentences. Comes round quickly when shown exact steps.',
       chat: true, replyMinutes: [4, 10], mailMinutes: [20, 40], ignoresSmallTalk: true,
       schedule: [
@@ -224,9 +226,9 @@ export const softwareQa: Scenario = {
         { from: '13:00', to: '14:00', status: 'lunch', label: 'Lunch' },
       ],
       knows: [
-        { id: 'repro', statement: true, match: [/^(?=[\s\S]*\b(steps?|reproduc\w*)\b)(?=[\s\S]*\bexpected\b)(?=[\s\S]*\bactual\b)/i], reply: 'OK, with your steps I can reproduce it. I only ever tried a ৳520 cart inside Dhaka, so I never hit this. I will fix it tomorrow morning and hand it back to you for a retest.' },
-        { id: 'pushback', statement: true, match: [/^(?![\s\S]*\b(steps?|expected|actual|reproduc\w*)\b)[\s\S]*\b(bugs?|wrong|broken|fails?|failing|not (applied|working|work)|issues?|problems?|defects?|incorrect)\b/i], reply: 'Works on my machine: I tried SAVE20 on a cart this morning and it applied fine. Which cart, which coupon, what time, what you expected and what you got? Without steps I can’t reproduce it.' },
-        { id: 'code', match: [/coupons\.py|apply_coupon|models\.py|used_coupons|how does|implementation|the code/i], reply: 'apply_coupon in shop/coupons.py is mine, and models.py. It takes the cart, the code, the customer and now, and returns the discount in whole taka, or None.' },
+        { id: 'repro', topic: 'reproducing a bug that was reported with exact steps', statement: true, match: [/^(?=[\s\S]*\b(steps?|reproduc\w*)\b)(?=[\s\S]*\bexpected\b)(?=[\s\S]*\bactual\b)/i], reply: 'OK, with your steps I can reproduce it. I only ever tried a ৳520 cart inside Dhaka, so I never hit this. I will fix it tomorrow morning and hand it back to you for a retest.' },
+        { id: 'pushback', topic: 'a bug report that has no steps yet', statement: true, match: [/^(?![\s\S]*\b(steps?|expected|actual|reproduc\w*)\b)[\s\S]*\b(bugs?|wrong|broken|fails?|failing|not (applied|working|work)|issues?|problems?|defects?|incorrect)\b/i], reply: 'Works on my machine: I tried SAVE20 on a cart this morning and it applied fine. Which cart, which coupon, what time, what you expected and what you got? Without steps I can’t reproduce it.', more: 'I believe you saw something, but I can’t fix what I can’t see. Send me the steps one by one, what you expected, and what you got.' },
+        { id: 'code', topic: 'how the coupon code is built', match: [/coupons\.py|apply_coupon|models\.py|used_coupons|how does|implementation|the code/i], reply: 'apply_coupon in shop/coupons.py is mine, and models.py. It takes the cart, the code, the customer and now, and returns the discount in whole taka, or None.' },
       ],
       redirects: [
         { match: [/rule/i, /should/i, /supposed/i, /spec/i, /banner|campaign/i], reply: 'What the rules should be is Tania’s call. I built what I understood.' },
@@ -238,6 +240,7 @@ export const softwareQa: Scenario = {
     {
       id: 'tania', name: 'Tania Akter', role: 'Product manager, Nodi Shop', initials: 'TA', color: '#0e7490', email: 'tania@nodilabs.example',
       about: 'Owns the coupon rules and the wiki page about them. In customer interviews 11:00 to 12:30 and 15:00 to 16:00.',
+      helpsWith: 'the coupon rules',
       voice: 'Friendly, decisive product manager. Gives the rule and the reason behind it.',
       chat: true, replyMinutes: [3, 8], mailMinutes: [15, 30],
       schedule: [
@@ -246,11 +249,11 @@ export const softwareQa: Scenario = {
         { from: '15:00', to: '16:00', status: 'meeting', label: 'Customer interviews' },
       ],
       knows: [
-        { id: 'delivery', match: [/deliver/i, /shipping/i, /whole order/i, /banner/i, /campaign/i, /marketing/i, /shuvo/i, /items only/i], reply: 'Items only. The delivery fee is never discounted; that is how our margins work. Shuvo’s campaign copy is wrong and I have asked him to change it to “20% off your items”. Test against the rules page.' },
-        { id: 'reuse', match: [/once/i, /one use/i, /per customer/i, /reuse|use it again|again/i, /twice|second time/i, /cancel/i, /refund/i, /\bused\b/i], reply: 'One use per customer, counting completed orders only. If an order is cancelled, the customer gets the coupon back and can use it again. That is not on the wiki yet, sorry; I will add it.' },
-        { id: 'min-inclusive', match: [/minimum/i, /\bmin\b/i, /\b500\b/, /at least/i, /exactly/i, /threshold/i], reply: 'At least ৳500 of items: a cart of exactly ৳500 qualifies. The delivery fee doesn’t count towards the minimum.' },
-        { id: 'expiry', match: [/expir/i, /valid/i, /\b31\b/, /last day/i, /until/i, /midnight/i, /time ?zone/i], reply: 'Valid until 23:59 on the expiry date, Dhaka time. On 31 December SAVE20 must still work all day.' },
-        { id: 'cap', match: [/\bcap\b/i, /max(imum)? discount/i, /\b300\b/, /\blimit\b/i], reply: 'SAVE20 gives at most ৳300 off, however big the cart.' },
+        { id: 'delivery', topic: 'whether the discount covers the delivery fee, where the campaign email and the rules page disagree', match: [/deliver/i, /shipping/i, /whole order/i, /banner/i, /campaign/i, /marketing/i, /shuvo/i, /items only/i], reply: 'Items only. The delivery fee is never discounted; that is how our margins work. Shuvo’s campaign copy is wrong and I have asked him to change it to “20% off your items”. Test against the rules page.', more: 'Example: ৳1,000 of items and ৳60 delivery with SAVE20. The discount is ৳200, and the customer still pays the full ৳60 for delivery.' },
+        { id: 'reuse', topic: 'using a coupon more than once, also after a cancelled order', match: [/once/i, /one use/i, /per customer/i, /reuse|use it again|again/i, /twice|second time/i, /cancel/i, /refund/i, /\bused\b/i], reply: 'One use per customer, counting completed orders only. If an order is cancelled, the customer gets the coupon back and can use it again. That is not on the wiki yet, sorry; I will add it.', more: 'So a completed order uses the coupon up. A cancelled one doesn’t, and that customer may try again.' },
+        { id: 'min-inclusive', topic: 'the minimum amount for a coupon', match: [/minimum/i, /\bmin\b/i, /\b500\b/, /at least/i, /exactly/i, /threshold/i], reply: 'At least ৳500 of items: a cart of exactly ৳500 qualifies. The delivery fee doesn’t count towards the minimum.', more: 'So ৳499 of items is refused, ৳500 is accepted, and ৳450 of items plus delivery is still refused.' },
+        { id: 'expiry', topic: 'until when a coupon is valid', match: [/expir/i, /valid/i, /\b31\b/, /last day/i, /until/i, /midnight/i, /time ?zone/i], reply: 'Valid until 23:59 on the expiry date, Dhaka time. On 31 December SAVE20 must still work all day.', more: 'So at 23:59 on 31 December it works, and at 00:00 on 1 January it doesn’t.' },
+        { id: 'cap', topic: 'the largest discount SAVE20 can give', match: [/\bcap\b/i, /max(imum)? discount/i, /\b300\b/, /\blimit\b/i], reply: 'SAVE20 gives at most ৳300 off, however big the cart.', more: 'Example: ৳2,000 of items would be ৳400 at 20%, so the customer gets ৳300.' },
       ],
       redirects: [
         { match: [/coupons\.py|apply_coupon|\bcode\b|python/i], reply: 'I don’t read the code. Rakib wrote it.' },
@@ -263,11 +266,12 @@ export const softwareQa: Scenario = {
     {
       id: 'shuvo', name: 'Shuvo Roy', role: 'Marketing, campaigns', initials: 'SR', color: '#a16207', email: 'shuvo@nodilabs.example',
       about: 'Runs the SAVE20 launch campaign. The email to 80,000 customers is scheduled for Thursday 10:00.',
+      helpsWith: 'the campaign email and its schedule',
       voice: 'Upbeat marketer under deadline pressure. Emojis.',
       chat: true, replyMinutes: [1, 3], mailMinutes: [5, 15],
       schedule: [],
       knows: [
-        { id: 'campaign', match: [/campaign/i, /banner/i, /\bemail\b/i, /thursday/i, /launch/i, /copy/i, /whole order/i], reply: 'The email goes out Thursday 10:00 to 80,000 customers: “20% off your whole order, delivery included!” 🎉 Please don’t hold the release, it is scheduled.' },
+        { id: 'campaign', topic: 'the launch campaign: its text and timing', match: [/campaign/i, /banner/i, /\bemail\b/i, /thursday/i, /launch/i, /copy/i, /whole order/i], reply: 'The email goes out Thursday 10:00 to 80,000 customers: “20% off your whole order, delivery included!” 🎉 Please don’t hold the release, it is scheduled.' },
       ],
       redirects: [
         { match: [/rule/i, /minimum/i, /cap/i, /expir/i, /cancel/i, /deliver/i], reply: 'Rules are Tania’s, I just write the copy 😅' },
@@ -279,6 +283,7 @@ export const softwareQa: Scenario = {
     {
       id: 'sadia', name: 'Sadia Islam', role: 'HR and IT accounts', initials: 'SI', color: '#64748b', email: 'sadia@nodilabs.example',
       about: 'Accounts, laptops and leave. Mail only; replies within two working days.',
+      helpsWith: 'accounts, laptops and leave',
       voice: 'HR.', chat: false, replyMinutes: [0, 0], mailMinutes: [0, 0], schedule: [],
       autoAck: 'Thank you for your message. HR replies within two working days. For anything about your work, please ask your team lead.',
       knows: [], redirects: [], fallback: [], greeting: '',
@@ -522,6 +527,17 @@ NEXT_DAY = datetime(2027, 1, 1, 0, 0, tzinfo=DHAKA)
         text: 'apply_coupon looks the code up, refuses it if now.date() >= expires or if the item total is <= the minimum or if the code is in customer.used_coupons, and otherwise returns (items + delivery fee) × percent // 100 for a percent coupon, or the fixed amount. used_coupons is in models.py.' },
     ],
     fallback: 'I can draft tests, explain apply_coupon, suggest boundary cases or help word a bug report. What do you need?',
+  },
+  guide: {
+    goal: 'we need to know before Thursday whether the coupon codes follow the rules. You deliver a test plan, automated tests and bug reports, and then your go or no-go.',
+    start: [
+      { key: 'ticket:QA-214', text: 'Read QA-214 on the Tasks board, especially the acceptance criteria.' },
+      { key: 'file:QA_HANDBOOK.md', text: 'Read QA_HANDBOOK.md in CodeDesk. It says how we test and how we report bugs.' },
+      { key: 'doc:coupon-rules', text: 'Read the coupon rules page on the Wiki. Every test comes from there.' },
+    ],
+    first: 'Take one coupon rule, write down three cases for it (just below, at and just above the limit), and turn them into tests in tests/test_coupons.py.',
+    smaller: 'test the rules about money first and report every bug you find there. List the rules you didn’t get to under "Not tested" in the plan.',
+    due: '15:30',
   },
   standup: { by: '09:45', match: /\b(yesterday|today)\b|working on|plan for|blockers?\b|আজ|গতকাল/i, ackFrom: 'nadia', ack: 'Thanks! Rules page and the handbook first, then the code.' },
   skills: [

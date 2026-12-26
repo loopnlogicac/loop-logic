@@ -92,6 +92,7 @@ export const machineLearning: Scenario = {
     {
       id: 'zarin', name: 'Zarin Tasnim', role: 'Support ML team lead', initials: 'ZT', color: '#116b58', email: 'zarin@nodilabs.example',
       about: 'Your lead. Owns ML-58 and decides trade-offs between support and Trust & Safety. Quick on Relay between meetings.',
+      helpsWith: 'priorities, deadlines and trade-offs on ML-58',
       voice: 'Thoughtful, decisive team lead. Explains the reason behind a decision in one sentence.',
       chat: true, replyMinutes: [2, 5], mailMinutes: [10, 25],
       schedule: [
@@ -100,12 +101,12 @@ export const machineLearning: Scenario = {
         { from: '15:00', to: '16:00', status: 'meeting', label: 'Leadership sync' },
       ],
       knows: [
-        { id: 'margin', match: [/margin/i, /0\.5\s*%/, /0\.005/, /how (strict|safe|much)/i, /\b1\s*%/, /\blimit\b/i, /recall/i, /phishing/i, /trade[\s-]?off/i, /\bt&s\b|trust (&|and) safety/i, /mahin/i, /\b95\s*%?/, /target/i], reply: 'Thanks for laying out both sides. Decision: the 1% limit is a hard promise to support, so aim for at most 0.5% on the validation set. Validation has only about 965 real messages, so 1% there is just 9 messages, too thin to bet on. We accept a lower recall; Mahin’s team gets a weekly list of borderline messages to review. I have noted it on ML-58.' },
-        { id: 'deadline', match: [/deadline/i, /by when/i, /when.*(due|need|ready)/i, /কবে/], reply: 'Today if you can. Open the PR by about 16:00 so Fahim can review it.' },
-        { id: 'sabbir', match: [/sabbir/i, /handoff|handover/i], reply: 'Sabbir moved to the payments team this week. He is still reachable on Relay, just slow.' },
+        { id: 'margin', topic: 'how strict to be about the 1% limit, where support and Trust & Safety want different things', match: [/margin/i, /0\.5\s*%/, /0\.005/, /how (strict|safe|much)/i, /\b1\s*%/, /\blimit\b/i, /recall/i, /phishing/i, /trade[\s-]?off/i, /\bt&s\b|trust (&|and) safety/i, /mahin/i, /\b95\s*%?/, /target/i], reply: 'Thanks for laying out both sides. Decision: the 1% limit is a hard promise to support, so aim for at most 0.5% on the validation set. Validation has only about 965 real messages, so 1% there is just 9 messages, too thin to bet on. We accept a lower recall; Mahin’s team gets a weekly list of borderline messages to review. I have noted it on ML-58.', more: 'Think of it as room for bad luck. If validation lands exactly on the limit, new messages will go over it about half the time. So we aim for half the limit and accept that some more spam gets through.' },
+        { id: 'deadline', topic: 'when the pull request is due', match: [/deadline/i, /by when/i, /when.*(due|need|ready)/i, /কবে/], reply: 'Today if you can. Open the PR by about 16:00 so Fahim can review it.', more: 'Aim for the PR by about 16:00. If that looks tight, tell me early and we cut the scope.' },
+        { id: 'sabbir', topic: 'where Sabbir is now and the handover', match: [/sabbir/i, /handoff|handover/i], reply: 'Sabbir moved to the payments team this week. He is still reachable on Relay, just slow.' },
       ],
       redirects: [
-        { match: [/validat/i, /test set/i, /split/i, /accuracy/i, /metric/i, /data\.py/i], reply: 'Fahim owns how we evaluate models. Ask him, but he is in the review board until 12:00.' },
+        { match: [/validat/i, /test set/i, /split/i, /accuracy/i, /metric/i, /data\.py/i], reply: 'Fahim owns how we evaluate models. Ask him. {fahim}' },
       ],
       fallback: ['Can you be more specific? Which part of ML-58 is this about?', 'Not sure what you need. What exactly is blocking you?'],
       ack: ['Thanks for the update!', 'Noted, thanks. Shout if anything blocks you.'],
@@ -114,6 +115,7 @@ export const machineLearning: Scenario = {
     {
       id: 'fahim', name: 'Fahim Kabir', role: 'Senior ML engineer', initials: 'FK', color: '#7a4ea8', email: 'fahim@nodilabs.example',
       about: 'Owns spamfilter/data.py and the evaluation rules; reviews every pull request. In the model review board most of the morning.',
+      helpsWith: 'evaluation rules, data.py and pull request reviews',
       voice: 'Exacting senior ML engineer. Terse, cites CONTRIBUTING, dislikes accuracy as a metric.',
       chat: true, replyMinutes: [4, 9], mailMinutes: [20, 40], ignoresSmallTalk: true,
       schedule: [
@@ -121,24 +123,26 @@ export const machineLearning: Scenario = {
         { from: '13:00', to: '14:00', status: 'lunch', label: 'Lunch' },
       ],
       knows: [
-        { id: 'no-test-tuning', match: [/threshold/i, /tun(e|ing)/i, /test set/i, /validat/i, /\bsplit/i, /pick|choose/i, /overfit/i, /hold[\s-]?out/i], reply: 'Pick the threshold on a validation split, never on the test set; the test set gives one final number, once. Split train/validation/test 60/20/20, stratified, seed 42. How far under 1% to aim is Zarin’s call.' },
-        { id: 'metric', match: [/accuracy/i, /metric/i, /measure/i, /how good/i, /false positive/i, /\bfpr\b/i], reply: 'Accuracy hides the problem: most messages are real. Report the false positive rate on real messages and recall on spam.' },
-        { id: 'balanced', match: [/balanced/i, /class[\s_]?weight/i], reply: 'class_weight="balanced" gives every spam message about six times the weight of a real one, so scores go up across the board. With a low threshold on top, real messages get flagged.' },
+        { id: 'no-test-tuning', topic: 'how to choose the threshold, and which data to use for it', match: [/threshold/i, /tun(e|ing)/i, /test set/i, /validat/i, /\bsplit/i, /pick|choose/i, /overfit/i, /hold[\s-]?out/i], reply: 'Pick the threshold on a validation split, never on the test set; the test set gives one final number, once. Split train/validation/test 60/20/20, stratified, seed 42. How far under 1% to aim is Zarin’s call.', more: 'Fit on train. Try thresholds on validation and keep the best one. Then run test once and write that number down. If you go back and change the threshold after that, the test number is worthless.' },
+        { id: 'metric', topic: 'which metrics to report', match: [/accuracy/i, /metric/i, /measure/i, /how good/i, /false positive/i, /\bfpr\b/i], reply: 'Accuracy hides the problem: most messages are real. Report the false positive rate on real messages and recall on spam.', more: 'False positive rate: real messages flagged, divided by all real messages. Recall: spam caught, divided by all spam.' },
+        { id: 'balanced', topic: 'what class_weight="balanced" does to the scores', match: [/balanced/i, /class[\s_]?weight/i], reply: 'class_weight="balanced" gives every spam message about six times the weight of a real one, so scores go up across the board. With a low threshold on top, real messages get flagged.', more: 'Without it the scores sit closer to the real probabilities. With it everything shifts up, so a threshold that looked safe before is not safe any more.' },
       ],
       redirects: [
         { match: [/limit/i, /1\s*%/, /margin/i, /recall target/i, /phishing/i, /deadline/i], reply: 'That is a product trade-off. Zarin decides.' },
       ],
       fallback: ['Busy. What exactly is the question?', 'Which file and which line?'],
+      ack: ['Noted.', 'OK. Held-out numbers in the PR, please.'],
       greeting: 'Yes?',
     },
     {
       id: 'sabbir', name: 'Sabbir Hossain', role: 'ML engineer (moved to Payments)', initials: 'SH', color: '#c2410c', email: 'sabbir@nodilabs.example',
       about: 'Started the ML-58 retrain, then moved to the payments team this week. Happy to help, but replies slowly.',
+      helpsWith: 'what I changed on ML-58 before I left',
       voice: 'Friendly, slightly apologetic engineer who left work half done. Casual.',
       chat: true, replyMinutes: [35, 60], mailMinutes: [40, 70],
       schedule: [{ from: '09:00', to: '18:00', status: 'away', label: 'Payments team · replies slowly' }],
       knows: [
-        { id: 'cause', match: [/why/i, /threshold/i, /0\.3/, /balanced/i, /class[\s_]?weight/i, /flag/i, /false positive/i, /real (customer|message)/i, /what did you (change|do)/i, /change/i, /handoff|handover/i, /status/i], reply: 'Sorry for leaving it half done! After the phishing wave Mahin asked us to catch more spam, so I switched on class_weight="balanced" and dropped the threshold from 0.5 to 0.3. I only checked accuracy on the training data (99.5%), never on held-out messages. That is probably why real customers get flagged.' },
+        { id: 'cause', topic: 'what was changed in the filter and why real messages get flagged', match: [/why/i, /threshold/i, /0\.3/, /balanced/i, /class[\s_]?weight/i, /flag/i, /false positive/i, /real (customer|message)/i, /what did you (change|do)/i, /change/i, /handoff|handover/i, /status/i], reply: 'Sorry for leaving it half done! After the phishing wave Mahin asked us to catch more spam, so I switched on class_weight="balanced" and dropped the threshold from 0.5 to 0.3. I only checked accuracy on the training data (99.5%), never on held-out messages. That is probably why real customers get flagged.', more: 'Two changes that push the same way: the weighting raises every score, and the lower threshold flags more of them. Try undoing each one on held-out messages and you will see it!' },
       ],
       redirects: [{ match: [/limit/i, /deadline/i, /margin/i], reply: 'Zarin decides that now, ask her.' }],
       fallback: ['Hmm, not sure. HANDOFF.md has what I remember!'],
@@ -148,12 +152,13 @@ export const machineLearning: Scenario = {
     {
       id: 'joya', name: 'Joya Sarkar', role: 'Customer support lead', initials: 'JS', color: '#0e7490', email: 'joya@nodilabs.example',
       about: 'Runs the support team that answers customers’ SMS. Raised the hidden-messages problem. Fast on Relay.',
+      helpsWith: 'how the hidden messages affect customers',
       voice: 'Warm but firm support lead. Talks about customers, not models.',
       chat: true, replyMinutes: [1, 4], mailMinutes: [10, 20],
       schedule: [{ from: '13:30', to: '14:15', status: 'lunch', label: 'Lunch' }],
       knows: [
-        { id: 'limit', match: [/1\s*%/, /\blimit\b/i, /how many/i, /false positive/i, /real (customer|message)/i, /complain/i, /hidden|spam folder/i, /flag/i, /agree(ment|d)/i], reply: 'Last week about 6 in every 100 genuine customer messages ended up in the spam folder, and those customers waited a day for an answer. Our agreement with ML: at most 1 in 100 real messages may be hidden, measured on messages the model has never seen.' },
-        { id: 'folder', match: [/folder/i, /what happens/i, /where do/i, /review/i], reply: 'Messages marked spam go to a folder nobody reads, so a false positive means a customer is simply ignored.' },
+        { id: 'limit', topic: 'how many real messages may be hidden, and what is happening now', match: [/1\s*%/, /\blimit\b/i, /how many/i, /false positive/i, /real (customer|message)/i, /complain/i, /hidden|spam folder/i, /flag/i, /agree(ment|d)/i], reply: 'Last week about 6 in every 100 genuine customer messages ended up in the spam folder, and those customers waited a day for an answer. Our agreement with ML: at most 1 in 100 real messages may be hidden, measured on messages the model has never seen.', more: 'So out of 100 customers who write to us, at most one may be missed. Last week it was about six.' },
+        { id: 'folder', topic: 'what happens to messages marked as spam', match: [/folder/i, /what happens/i, /where do/i, /review/i], reply: 'Messages marked spam go to a folder nobody reads, so a false positive means a customer is simply ignored.' },
       ],
       redirects: [{ match: [/threshold/i, /model/i, /code/i, /python/i, /recall/i], reply: 'I don’t know the model side. Fahim or Zarin will.' }],
       fallback: ['Not sure I follow. Is this about the hidden messages?'],
@@ -163,11 +168,12 @@ export const machineLearning: Scenario = {
     {
       id: 'mahin', name: 'Mahin Alam', role: 'Trust & Safety analyst', initials: 'MA', color: '#a16207', email: 'mahin@nodilabs.example',
       about: 'Fights fraud and phishing aimed at Nodi customers. Wants the filter to catch as much spam as possible.',
+      helpsWith: 'phishing and spam attacks',
       voice: 'Intense, security-minded analyst. Direct, a bit alarmed about phishing.',
       chat: true, replyMinutes: [2, 6], mailMinutes: [15, 30],
       schedule: [{ from: '14:00', to: '15:00', status: 'meeting', label: 'Security review' }],
       knows: [
-        { id: 'tns', match: [/phishing/i, /recall/i, /catch/i, /security/i, /why/i, /threshold/i, /95/], reply: 'Two weeks ago a phishing wave asked customers for their wallet PIN. I want the filter to catch at least 95% of spam. Please don’t make it softer.' },
+        { id: 'tns', topic: 'what Trust & Safety wants from the filter, and why', match: [/phishing/i, /recall/i, /catch/i, /security/i, /why/i, /threshold/i, /95/], reply: 'Two weeks ago a phishing wave asked customers for their wallet PIN. I want the filter to catch at least 95% of spam. Please don’t make it softer.' },
       ],
       redirects: [{ match: [/code/i, /python/i, /split/i], reply: 'Not my area. Fahim knows the code.' }],
       fallback: ['What’s the question? Short version please.'],
@@ -177,6 +183,7 @@ export const machineLearning: Scenario = {
     {
       id: 'sadia', name: 'Sadia Islam', role: 'HR and IT accounts', initials: 'SI', color: '#64748b', email: 'sadia@nodilabs.example',
       about: 'Accounts, laptops and leave. Mail only; replies within two working days.',
+      helpsWith: 'accounts, laptops and leave',
       voice: 'HR.', chat: false, replyMinutes: [0, 0], mailMinutes: [0, 0], schedule: [],
       autoAck: 'Thank you for your message. HR replies within two working days. For anything about your work, please ask your team lead.',
       knows: [], redirects: [], fallback: [], greeting: '',
@@ -413,6 +420,17 @@ X_train, X_val, y_train, y_val = train_test_split(X_rest, y_rest, test_size=0.25
         text: 'data.py reads data/sms_spam.tsv (label, tab, text) and returns two lists: texts, and labels with 1 for spam and 0 for real messages. Fahim owns it.' },
     ],
     fallback: 'I can write evaluate(), pick a threshold, split the data, explain class weights or suggest tests. What do you need?',
+  },
+  guide: {
+    goal: 'real customers’ messages must stop landing in the spam folder, and we need numbers that show it. Sabbir left the code half done in spamfilter/train.py, and you finish it.',
+    start: [
+      { key: 'ticket:ML-58', text: 'Read ML-58 on the Tasks board, especially the acceptance criteria.' },
+      { key: 'file:HANDOFF.md', text: 'Read HANDOFF.md in CodeDesk: what Sabbir changed and what is still open.' },
+      { key: 'file:CONTRIBUTING.md', text: 'Read CONTRIBUTING.md. It is short, and reviews follow it.' },
+    ],
+    first: 'Write evaluate() in spamfilter/train.py first, so you can see how many real messages get flagged. Then go after the cause.',
+    smaller: 'evaluate() working, plus the numbers for the filter as it is now. Then we know where we stand and the fix can follow.',
+    due: '16:00',
   },
   standup: { by: '09:45', match: /\b(yesterday|today)\b|working on|plan for|blockers?\b|আজ|গতকাল/i, ackFrom: 'zarin', ack: 'Thanks! Shout if you get stuck. HANDOFF.md first.' },
   skills: [
