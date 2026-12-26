@@ -12,6 +12,7 @@ import type { Store } from '../store/store.ts';
 import { LANGUAGES } from './video-extras.ts';
 import { getVideo } from '../content/videos.ts';
 import { markdownToHtml } from './markdown.ts';
+import { taughtWords, wordPattern, type TaughtWord } from './tutorial-words.ts';
 import { TutorialIndex, type SectionInput, type SearchHit, type Bi as SearchBi } from '../library/tutorial-search.ts';
 
 type Lang = 'en' | 'bn';
@@ -101,6 +102,8 @@ export class TutorialService {
   /** Search index for the AI Teacher; rebuilt after admin-written topics change. */
   private index: TutorialIndex | null = null;
   private labCache = new Map<string, Json | null>();
+  /** topic id → the words it teaches (from its own text). */
+  private wordCache = new Map<string, TaughtWord[]>();
 
   constructor(store: Store, kitDir: string) {
     this.store = store;
@@ -159,6 +162,7 @@ export class TutorialService {
   /** Replaces every admin-added track and topic with the given ones. */
   applyCustom(tracks: CustomTrackDef[], topics: CustomTopicDef[]) {
     this.index = null;
+    this.wordCache.clear();
     for (const [id, t] of [...this.tracks]) if (t.custom) { this.tracks.delete(id); delete TRACK_INFO[id]; }
     for (const t of this.tracks.values()) {
       for (const m of t.curriculum.modules ?? []) m.topics = (m.topics ?? []).filter((pt: Json) => !pt.custom);
@@ -273,6 +277,39 @@ export class TutorialService {
     return { t, x };
   }
 
+  private taught(x: Topic): TaughtWord[] {
+    let w = this.wordCache.get(x.id);
+    if (!w) this.wordCache.set(x.id, (w = taughtWords(x.bodyEn)));
+    return w;
+  }
+
+  /** The words one topic teaches, as reading-profile keys. */
+  wordKeys(trackId: string, topicId: string): string[] {
+    const x = this.tracks.get(trackId)?.topics.get(topicId);
+    return x ? this.taught(x).map((w) => `${trackId}:${w.term.toLowerCase()}`) : [];
+  }
+
+  /** Is this a word one of the track's lessons teaches? */
+  isWord(trackId: string, term: string): boolean {
+    const t = this.tracks.get(trackId);
+    return Boolean(t) && t!.order.some((id) => this.taught(t!.topics.get(id)!).some((w) => w.term.toLowerCase() === term));
+  }
+
+  /** Words from earlier lessons of the track that this lesson uses, each with the lesson that taught it. */
+  private wordsUsed(t: Track, x: Topic) {
+    const own = new Set([...x.bodyEn.matchAll(/<dfn[^>]*>([\s\S]*?)<\/dfn>/g)].map((m) => textOf(m[1]!).trim().toLowerCase()));
+    const out = new Map<string, { term: string; meaning: string; topic: string; title: string }>();
+    for (const id of t.order.slice(0, Math.max(0, t.order.indexOf(x.id)))) {
+      const from = t.topics.get(id)!;
+      for (const w of this.taught(from)) {
+        const key = w.term.toLowerCase();
+        if (own.has(key) || out.has(key) || !wordPattern(w.term).test(x.text)) continue;
+        out.set(key, { term: key, meaning: w.meaning, topic: id, title: pick(from.json.title, 'en') });
+      }
+    }
+    return [...out.values()];
+  }
+
   topic(trackId: string, topicId: string, lang: Lang) {
     const { t, x } = this.topicOr404(trackId, topicId, lang);
     const j = x.json;
@@ -304,6 +341,7 @@ export class TutorialService {
       videos: (j.videos ?? []).map((v: Json) => { const vid = getVideo(String(v.videoId)); return vid ? { videoId: vid.id, title: vid.title, note: v.note ?? null } : null; }).filter(Boolean),
       references: (j.references ?? []).filter((r: Json) => typeof r.url === 'string' && r.url.startsWith('https://')).map((r: Json) => ({ title: r.title ?? r.url, url: r.url })),
       links,
+      words: useBn ? [] : this.wordsUsed(t, x),
       prev: nav(t.order[i - 1]), next: nav(t.order[i + 1]),
     };
   }

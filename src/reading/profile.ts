@@ -11,6 +11,13 @@ export const READING_RULES_VERSION = 'reading-rules@1.0.0';
 export type { Subject };
 export type Preset = 'light' | 'sepia' | 'dark' | 'contrast';
 
+/** Bangla beside English tutorial text: chosen by the learner, or 'auto' = from how often they ask for it. */
+export type BanglaMode = 'auto' | 'off' | 'some' | 'more';
+export type WordState = 'learning' | 'known';
+export const BANGLA_SOME = 3;
+export const BANGLA_MORE = 8;
+const MAX_WORDS = 400;
+
 export interface ReadingProfile {
   version: string;
   enabled: boolean;
@@ -22,6 +29,9 @@ export interface ReadingProfile {
   prereqAsked: string[];
   depthAsked: Record<Subject, 'enough' | 'full' | null>;
   display: { preset: Preset; large: boolean };
+  bangla: { asks: number; mode: BanglaMode };
+  /** Words looked up (learning) or no longer explained (known), as "track:word". */
+  words: Record<string, WordState>;
   suggestions: { id: string; text: Bi; apply: Partial<ReadingProfile['display']> }[];
   reasons: { rule: string; text: Bi; at: string }[];
   counters: {
@@ -45,6 +55,8 @@ export function defaultProfile(): ReadingProfile {
     prereqAsked: [],
     depthAsked: perSubject<'enough' | 'full' | null>(null),
     display: { preset: 'light', large: false },
+    bangla: { asks: 0, mode: 'auto' },
+    words: {},
     suggestions: [],
     reasons: [],
     counters: { termSelections: perSubject(0), tooLong: 0, quizStreak: perSubject(0), lateReads: 0, zooms: 0 },
@@ -62,6 +74,8 @@ export function normalizeProfile(raw: Partial<ReadingProfile> | undefined): Read
     termHelp: { ...d.termHelp, ...raw.termHelp },
     depthAsked: { ...d.depthAsked, ...raw.depthAsked },
     display: { ...d.display, ...raw.display },
+    bangla: { ...d.bangla, ...raw.bangla },
+    words: { ...raw.words },
     counters: {
       ...d.counters,
       ...raw.counters,
@@ -77,9 +91,18 @@ export type ReadingSignal =
   | { kind: 'quiz'; subject: Subject; correct: boolean }
   | { kind: 'struggle'; concepts: string[] } // long active time AND a selection/re-read on the same block
   | { kind: 'prereq'; concept: string; prerequisite: string; correct: boolean }
+  | { kind: 'bangla' }
+  | { kind: 'bangla_mode'; value: BanglaMode }
+  | { kind: 'word'; key: string; state: WordState }
   | { kind: 'late_read' }
   | { kind: 'zoom' }
   | { kind: 'setting'; display?: Partial<ReadingProfile['display']>; level?: { subject: Subject; value: ReadLevel }; enabled?: boolean };
+
+/** How much Bangla this learner sees beside the English without asking. */
+export function banglaAmount(p: ReadingProfile): 'off' | 'some' | 'more' {
+  if (p.bangla.mode !== 'auto') return p.bangla.mode;
+  return p.bangla.asks >= BANGLA_MORE ? 'more' : p.bangla.asks >= BANGLA_SOME ? 'some' : 'off';
+}
 
 const clampLevel = (n: number): ReadLevel => (n < 1 ? 1 : n > 3 ? 3 : (n as ReadLevel));
 
@@ -143,6 +166,28 @@ export function applySignal(p0: ReadingProfile, s: ReadingSignal, now = new Date
     case 'prereq': {
       if (!p.prereqAsked.includes(s.concept)) p.prereqAsked.push(s.concept);
       if (s.correct && !p.knownConcepts.includes(s.prerequisite)) p.knownConcepts.push(s.prerequisite);
+      break;
+    }
+    case 'bangla': {
+      const before = banglaAmount(p);
+      p.bangla.asks += 1;
+      const after = banglaAmount(p);
+      if (after !== before) {
+        reason('R6_bangla', after === 'some'
+          ? { en: `You asked for Bangla ${p.bangla.asks} times, so the hardest paragraph of each section now shows Bangla in brackets. The lesson stays in English.`, bn: `তুমি ${p.bangla.asks} বার বাংলা চেয়েছ, তাই এখন ইংরেজি পাঠে প্রতিটি অংশের সবচেয়ে কঠিন অনুচ্ছেদের পাশে ব্র্যাকেটে বাংলা দেখানো হচ্ছে।` }
+          : { en: 'You often ask for Bangla, so more paragraphs now show it in brackets.', bn: 'তুমি প্রায়ই বাংলা চাও, তাই এখন আরও বেশি অনুচ্ছেদে ব্র্যাকেটে বাংলা দেখানো হচ্ছে।' });
+      }
+      break;
+    }
+    case 'bangla_mode': {
+      p.bangla.mode = s.value;
+      break;
+    }
+    case 'word': {
+      delete p.words[s.key]; // re-added last, so the oldest words are the ones dropped at the limit
+      p.words[s.key] = s.state;
+      const keys = Object.keys(p.words);
+      for (const k of keys.slice(0, Math.max(0, keys.length - MAX_WORDS))) delete p.words[k];
       break;
     }
     case 'late_read': {

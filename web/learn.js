@@ -8,6 +8,7 @@ import { mountLab, renderFigure } from './lab-player.js';
 import { codeRunner, runnerStatus } from './runner.js';
 import { adaptiveStrings, adaptiveQuiz } from './adaptive-quiz.js';
 import { readingStyleStrings, readingStyle } from './reading-style.js';
+import { readingHelpStrings, readingHelp } from './reading-help.js';
 
 let RUN = { enabled: false, languages: [] };
 
@@ -55,6 +56,7 @@ Object.assign(T.en, adaptiveStrings.en);
 Object.assign(T.bn, adaptiveStrings.bn);
 Object.assign(T.en, readingStyleStrings.en);
 Object.assign(T.bn, readingStyleStrings.bn);
+Object.assign(T.en, readingHelpStrings.en);
 const q = new URLSearchParams(location.search);
 const trackId = q.get('track');
 const topicId = q.get('topic');
@@ -196,6 +198,7 @@ async function renderTopic() {
         checks.before, langNote, toc, el('div', { id: 'ad-side', class: 'ad-slot' }), body, el('div', { id: 'ad-inline', class: 'ad-slot' }), keyPts, checks.after, quiz, practice, exam, videos, refs, studyPlan(L, { track: d.track.id, topic: d.topic.id }), pager)));
   fillAdSlots();
   readingStyle({ body, track: d.track.id, topic: d.topic.id, keyPoints: d.keyPoints, L }).then((bar) => rsSlot.replaceWith(bar)).catch(() => rsSlot.remove());
+  readingHelp({ body, d, L, topicHref: href }).then((panel) => { if (panel) main.querySelector('.tut-title')?.append(panel); }).catch(() => {}); // the lesson works without it
   api('POST', '/api/learn-activity', { kind: 'view', track: d.track.id, topic: d.topic.id }).catch(() => {});
   main.querySelector('.tut-title').after(savedEditor(`tutorial:${d.track.id}:${d.topic.id}`, L));
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();

@@ -554,8 +554,24 @@ export function buildRoutes(d: AppDeps): Route[] {
       const r = await tutorials.gradeQuiz(params.track!, params.topic!, learnerId, body.answers, lang(body.lang), body.review === true);
       // Tutorial quiz answers feed the reading profile, like quiz answers in lessons.
       const results = Object.values(r.results ?? {}) as { correct: boolean }[];
-      if (results.length) await reading.addSignals(learnerId, results.map((x) => ({ kind: 'quiz' as const, subject: tutorialSubject(params.track!), correct: x.correct })));
+      if (results.length) await reading.addSignals(learnerId, [
+        ...results.map((x) => ({ kind: 'quiz' as const, subject: tutorialSubject(params.track!), correct: x.correct })),
+        // Every question right: the words this lesson teaches are not explained again in later lessons.
+        ...(r.score === r.total ? tutorials.wordKeys(params.track!, params.topic!).map((key) => ({ kind: 'word' as const, key, state: 'known' as const })) : []),
+      ]);
       return r;
+    }),
+    // reading help on tutorials: Bangla beside the English, and the words this learner looked up or knows
+    route('GET', '/api/reading-help/:track', ({ params, learnerId }) => reading.readingHelp(learnerId, params.track!)),
+    route('POST', '/api/reading-help/:track', async ({ params, body, learnerId }) => {
+      const track = params.track!;
+      const term = typeof body?.term === 'string' ? body.term.toLowerCase().slice(0, 80) : '';
+      const signal = body?.type === 'bangla' ? { kind: 'bangla' as const }
+        : body?.type === 'bangla_mode' && (body.value === 'off' || body.value === 'some' || body.value === 'more') ? { kind: 'bangla_mode' as const, value: body.value as 'off' | 'some' | 'more' }
+          : body?.type === 'word' && (body.state === 'learning' || body.state === 'known') && tutorials.isWord(track, term) ? { kind: 'word' as const, key: `${track}:${term}`, state: body.state as 'learning' | 'known' }
+            : null;
+      if (!signal) throw new AppError('bad_input', 400, 'Unknown reading help action.');
+      return reading.readingHelp(learnerId, track, await reading.addSignals(learnerId, [signal]));
     }),
     // reading style on tutorials, and the quick check before an explanation
     route('GET', '/api/learn/:track/:topic/style', ({ params, query, learnerId }) => style().suggestion(learnerId, params.track!, lang(query.get('lang')))),

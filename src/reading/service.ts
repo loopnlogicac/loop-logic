@@ -21,7 +21,7 @@ import type { SiteSearch } from '../library/site-search.ts';
 import type { Embedder } from '../library/hybrid.ts';
 import { embeddingGrounding, JUDGE_RULES, judgePrompt, lexicalGrounding, parseJudge, type GroundingInput, type GroundingResult } from '../ai/grounding.ts';
 import type { ReadingEventRow, Store } from '../store/store.ts';
-import { applySignal, defaultProfile, normalizeProfile, type ReadingProfile, type ReadingSignal, type Subject } from './profile.ts';
+import { banglaAmount, applySignal, defaultProfile, normalizeProfile, type ReadingProfile, type ReadingSignal, type Subject } from './profile.ts';
 
 export type HelpAction = 'understand' | 'search' | 'quiz' | 'ask';
 export type SelectionType = 'term' | 'formula' | 'example' | 'concept';
@@ -301,6 +301,14 @@ export class ReadingService {
   /** Reading evidence from other pages (tutorial quizzes, quick checks) updates the same profile. */
   async addSignals(learnerId: string, signals: ReadingSignal[]): Promise<ReadingProfile> {
     return this.signal(learnerId, signals);
+  }
+
+  /** What the tutorial pages remember for this learner: Bangla beside the English, and their words in one track. */
+  async readingHelp(learnerId: string, track: string, saved?: ReadingProfile) {
+    const p = saved ?? await this.profile(learnerId);
+    const on = p.enabled;
+    const mine = Object.entries(on ? p.words : {}).filter(([k]) => k.startsWith(`${track}:`)).map(([k, state]) => [k.slice(track.length + 1), state] as const);
+    return { enabled: on, bangla: on ? banglaAmount(p) : 'off' as const, asks: on ? p.bangla.asks : 0, words: Object.fromEntries(mine) };
   }
 
   private async spend(learnerId: string, client?: AiClient) {
