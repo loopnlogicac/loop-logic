@@ -1,11 +1,13 @@
 // Lesson reader: adaptive text, select-to-ask sidebar, reading signals.
 // Server text is always inserted with textContent, never as HTML.
 import { api, ApiError, ensureSignedIn, getConfig, getLang, mountNav, el } from './common.js';
+import { hasLevels, openLevels } from './lesson-levels.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 let lessonId = params.get('id') ?? 'margin-basics';
 let lesson = null;
+let levels = null; // the seven-level version, on the lesson that has one
 let current = null; // { blockId, text }
 let currentAction = 'understand';
 let lastRequest = null;
@@ -145,7 +147,8 @@ function renderLesson() {
     el('h1', { text: lesson.title }),
     el('p', { class: 'lede', text: lesson.summary }),
   );
-  if (!lesson.personalised) art.append(el('span', { class: 'tailored-tag', text: L.original }));
+  if (levels) art.append(levels.hint());
+  else if (!lesson.personalised) art.append(el('span', { class: 'tailored-tag', text: L.original }));
   else if (lesson.level !== 2) art.append(el('span', { class: 'tailored-tag', text: L.tailored }));
   for (const b of lesson.blocks) {
     let node;
@@ -154,8 +157,9 @@ function renderLesson() {
     else if (b.type === 'interactive') node = widget(b);
     else {
       const wrap = el('div', { class: `block ${b.type === 'text' ? 'text-block' : 'example'}`, 'data-block': b.id });
-      wrap.append(el('p', {}, ...withTerms(b.text, b.terms)));
-      wrap.append(el('button', { type: 'button', class: 'ask', 'aria-label': L.ask, title: L.ask, text: '?', onclick: () => openHelp(b.id, b.text, 'understand') }));
+      const own = levels?.has(b.id);
+      wrap.append(own ? levels.part(b.id) : el('p', {}, ...withTerms(b.text, b.terms)));
+      wrap.append(el('button', { type: 'button', class: 'ask', 'aria-label': L.ask, title: L.ask, text: '?', onclick: () => openHelp(b.id, own ? levels.text(b.id) : b.text, 'understand') }));
       if (b.extraExample) wrap.append(el('div', { class: 'extra' }, el('b', { text: L.extra }), b.extraExample));
       node = wrap;
     }
@@ -179,8 +183,14 @@ function renderLesson() {
   if (after.children.length) art.append(after);
   $('lv1').setAttribute('aria-pressed', lesson.level === 1); $('lv2').setAttribute('aria-pressed', lesson.level === 2); $('lv3').setAttribute('aria-pressed', lesson.level === 3);
   $('original').checked = !lesson.personalised && lesson.profile.enabled;
+  $('level-seg').hidden = Boolean(levels); // each part has its own level instead
+  document.querySelector('.lv-side')?.remove();
+  if (levels) $('layout').append(levels.side);
+  $('layout').classList.toggle('levels', Boolean(levels));
   applyProfile(lesson.profile);
 }
+
+function showWhy(reasons) { $('why-list').replaceChildren(...reasons.map((x) => el('li', { text: x }))); }
 
 function applyProfile(p) {
   if (!p) return;
@@ -192,7 +202,7 @@ function applyProfile(p) {
   for (const btn of document.querySelectorAll('[data-preset]')) btn.setAttribute('aria-pressed', btn.dataset.preset === p.display.preset);
   $('large').checked = p.display.large;
   $('enabled').checked = p.enabled;
-  $('why-list').replaceChildren(...(p.whyTailored.length ? p.whyTailored : [L.noWhy]).map((x) => el('li', { text: x })));
+  showWhy(levels ? levels.reasons() : p.whyTailored.length ? p.whyTailored : [L.noWhy]);
   $('why-foot').textContent = L.whyFoot(p.rulesVersion);
   const s = p.suggestions[0];
   const box = $('suggestion');
@@ -425,6 +435,7 @@ $('lesson-pick').onchange = (e) => { flush(); lessonId = e.target.value; history
 async function load() {
   const original = $('original').checked ? '&original=1' : '';
   lesson = await api('GET', `/api/lessons/${encodeURIComponent(lessonId)}?lang=${getLang()}${original}`);
+  levels = lesson.personalised && hasLevels(lessonId) ? await openLevels(lessonId, () => showWhy(levels.reasons())).catch(() => null) : null; // without it, the standard page
   document.title = `${lesson.title} · Loop & Logic`;
   renderLesson();
 }

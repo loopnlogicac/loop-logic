@@ -31,6 +31,7 @@ import type { KnowledgeService } from '../learner/knowledge-service.ts';
 import type { ConsentService } from '../app/consent.ts';
 import type { PilotService } from '../app/pilot.ts';
 import { PersonalizationDemo } from '../app/personalization-demo.ts';
+import { LessonLevels } from '../app/lesson-levels.ts';
 import type { AdminService } from '../app/admin.ts';
 import type { YoutubeSync } from '../app/youtube-sync.ts';
 import type { QuestionBankService } from '../app/question-bank.ts';
@@ -315,6 +316,7 @@ export function buildRoutes(d: AppDeps): Route[] {
   const startedAt = Date.now();
   const search = d.search ?? (d.search = new SearchService(tutorials, d.admin));
   const demo = new PersonalizationDemo(d.knowledge ?? null);
+  const lessonLevels = new LessonLevels(demo, reading);
   const pilot = () => {
     if (!d.pilot) throw new AppError('unavailable', 503, 'The study is not running on this server.');
     return d.pilot;
@@ -591,6 +593,10 @@ export function buildRoutes(d: AppDeps): Route[] {
 
     // personalised reading
     route('GET', '/api/lessons/:id', ({ params, query, learnerId }) => reading.getLesson(params.id!, learnerId, { lang: lang(query.get('lang')), original: query.get('original') === '1' })),
+    // the lesson with seven levels: this learner's version, and one more action in it
+    route('GET', '/api/lesson-levels/:id', ({ params, query, learnerId }) => lessonLevels.view(learnerId, params.id!, lang(query.get('lang')))),
+    route('POST', '/api/lesson-levels/:id', ({ params, body, learnerId }) => lessonLevels.act(learnerId, params.id!, body?.event, lang(body?.lang))),
+    route('DELETE', '/api/lesson-levels/:id', ({ params, query, learnerId }) => lessonLevels.restart(learnerId, params.id!, lang(query.get('lang')))),
     route('POST', '/api/reading-events', ({ body, learnerId }) => reading.recordEvents(learnerId, body.events)),
     route('POST', '/api/selection-help', (ctx) => {
       const { body, learnerId } = ctx;

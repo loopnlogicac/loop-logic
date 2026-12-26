@@ -1,4 +1,4 @@
-// Content for the seven-level personalization demo (/congress.html).
+// Content for the seven-level "stack-queue" lesson and its demo (/congress.html).
 // Levels 1, 4 and 7 are the lesson's own three versions (src/content/lessons-more.ts,
 // "stack-queue"); levels 2, 3, 5 and 6 sit between them and are written here.
 // `bangla` lists, for each English version, the phrases that readers whose English is
