@@ -144,14 +144,33 @@ export class ReadingService {
     return normalizeProfile((await this.store.getProfile(learnerId)) as ReadingProfile | undefined);
   }
 
+  private readonly profileLocks = new Map<string, Promise<unknown>>();
+  /** Changes the saved profile. One change at a time per learner, so two requests at once cannot undo each other. */
+  private async updateProfile(learnerId: string, change: (p: ReadingProfile) => ReadingProfile): Promise<ReadingProfile> {
+    const run = (this.profileLocks.get(learnerId) ?? Promise.resolve()).catch(() => {}).then(async () => {
+      const p = change(await this.storedProfile(learnerId));
+      await this.store.saveProfile(learnerId, p as unknown as Record<string, unknown>);
+      return p;
+    });
+    this.profileLocks.set(learnerId, run);
+    try { return await run; } finally { if (this.profileLocks.get(learnerId) === run) this.profileLocks.delete(learnerId); }
+  }
+
   private async signal(learnerId: string, signals: ReadingSignal[]): Promise<ReadingProfile> {
-    let p = await this.storedProfile(learnerId);
     const allowed = (await this.profilingAllowed(learnerId)).allowed;
     // Without consent nothing is inferred: only the learner's own display settings are kept.
     if (!allowed) signals = signals.filter((s) => s.kind === 'setting').map((s) => ({ ...s, level: undefined, enabled: undefined }) as ReadingSignal);
-    for (const s of signals) p = applySignal(p, s);
-    if (signals.length) await this.store.saveProfile(learnerId, p as unknown as Record<string, unknown>);
+    const p = signals.length ? await this.updateProfile(learnerId, (stored) => signals.reduce((p, s) => applySignal(p, s), stored)) : await this.storedProfile(learnerId);
     return allowed ? p : { ...p, enabled: false };
+  }
+
+  /** Saves what the learner did in a seven-level lesson (null forgets it). Kept in the reading profile, so export, reset and consent cover it. */
+  async saveLessonActions(learnerId: string, lessonId: string, next: (p: ReadingProfile) => ReadingProfile['lessonActions'][string] | null) {
+    await this.updateProfile(learnerId, (p) => {
+      const actions = next(p);
+      if (actions) p.lessonActions[lessonId] = actions; else delete p.lessonActions[lessonId];
+      return p;
+    });
   }
 
   private summary(p: ReadingProfile, lang: Lang) {
@@ -401,8 +420,9 @@ export class ReadingService {
     }
     if (signals.length) p = await this.signal(learnerId, signals);
     if (input.depth) {
-      p.depthAsked[subject] = input.depth;
-      await this.store.saveProfile(learnerId, p as unknown as Record<string, unknown>);
+      const depth = input.depth;
+      p.depthAsked[subject] = depth;
+      await this.updateProfile(learnerId, (stored) => { stored.depthAsked[subject] = depth; return stored; });
     }
 
     const depth = input.variant === 'more' ? 'full' : input.depth ?? p.depthAsked[subject] ?? 'enough';

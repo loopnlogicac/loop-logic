@@ -1,15 +1,17 @@
-// Personalization demo (/congress.html): a working preview of the next version of lesson
-// personalization, on one real lesson and with no account. Made for the AI Builders
-// Congress, 26 December 2026.
+// Seven-level personalization of the "stack-queue" lesson: the rules, used in two places.
+//  - The real lesson (/lesson.html?id=stack-queue): each student's own actions are saved
+//    and replayed here (src/app/lesson-levels.ts).
+//  - The demo (/congress.html), made for the AI Builders Congress, 26 December 2026: no
+//    account, and nothing is saved.
 //
-// What a student account has today (src/reading/profile.ts): three levels per subject.
-// What this previews: seven levels, a separate level for each idea, a memory of which
+// Every other lesson has three levels per subject (src/reading/profile.ts).
+// This one has seven levels, a separate level for each idea, a memory of which
 // words the reader knows, Bangla in brackets for readers who ask for it, worked steps
 // after a mistake, and explanations that start from something the reader already knows.
 //
 // Everything here is explicit rules over text written in advance (src/content/congress-lesson.ts);
 // no AI is called. Mastery estimates come from the site's real learner model (BKT).
-// The browser sends the full list of actions each time and nothing is stored.
+// The page is always worked out from the full list of actions.
 //
 // Ayesha, Rafi and Nila are made-up example students: only their actions are made up,
 // their pages are computed here like anyone else's.
@@ -25,7 +27,8 @@ import { AppError } from './service.ts';
 type Lang = 'en' | 'bn';
 export const LEVELS = 7;
 const START: Level = 4; // the lesson's standard version
-const MAX_EVENTS = 60;
+const MAX_EVENTS = 60; // one demo visit
+export const MAX_SAVED = 300; // one student's saved actions
 const AUTO_EXPLAIN = 2; // words explained unasked in one paragraph, so the text stays readable
 
 const lesson = getLesson('stack-queue')!;
@@ -40,10 +43,10 @@ export type DemoEvent =
   | { type: 'feedback'; idea: IdeaId; value: 'too_easy' | 'too_hard' }
   | { type: 'know'; term: string; value: boolean };
 
-const bad = () => new AppError('bad_input', 400, 'That action is not part of this demo.', undefined, 'এই কাজটি এই ডেমোর অংশ নয়।');
+const bad = () => new AppError('bad_input', 400, 'That action is not part of this lesson.', undefined, 'এই কাজটি এই পাঠের অংশ নয়।');
 
-function parse(raw: unknown): DemoEvent[] {
-  if (!Array.isArray(raw) || raw.length > MAX_EVENTS) throw bad();
+function parse(raw: unknown, max = MAX_EVENTS): DemoEvent[] {
+  if (!Array.isArray(raw) || raw.length > max) throw bad();
   const answered = new Set<IdeaId>();
   return raw.map((e): DemoEvent => {
     const term = TERMS.find((t) => t.id === e?.term)?.id;
@@ -64,6 +67,8 @@ function parse(raw: unknown): DemoEvent[] {
 // ── what the page knows about one reader ─────────────────────────────────
 
 interface Reader {
+  /** Where the lesson starts for this reader. */
+  start: Level;
   /** Ideas the reader has acted on. The others start near these (see levelOf). */
   level: Map<IdeaId, Level>;
   helps: Map<IdeaId, number>;
@@ -81,13 +86,13 @@ const clamp = (n: number) => Math.min(LEVELS, Math.max(1, n)) as Level;
 const title = (id: IdeaId) => IDEAS.find((i) => i.id === id)!.title;
 const word = (id: string) => TERMS.find((t) => t.id === id)!.match;
 
-/** An idea the reader has not touched starts between the standard level and the levels they have shown elsewhere. */
+/** An idea the reader has not touched starts between the reader's first level and the levels they have shown elsewhere. */
 function levelOf(r: Reader, id: IdeaId): Level {
   const shown = r.level.get(id);
   if (shown) return shown;
-  const all = [START, ...r.level.values()];
-  const away = all.reduce((a, b) => a + b, 0) / all.length - START;
-  return clamp(START + Math.sign(away) * Math.ceil(Math.abs(away) - 0.5)); // a half step is not enough to move
+  const all = [r.start, ...r.level.values()];
+  const away = all.reduce((a, b) => a + b, 0) / all.length - r.start;
+  return clamp(r.start + Math.sign(away) * Math.ceil(Math.abs(away) - 0.5)); // a half step is not enough to move
 }
 
 function apply(r: Reader, e: DemoEvent) {
@@ -240,8 +245,11 @@ export class PersonalizationDemo {
   /** The page a visitor gets after these actions. */
   try(events: unknown, lang: Lang) { return this.page(parse(events), lang); }
 
-  private page(events: DemoEvent[], lang: Lang) {
-    const r: Reader = { level: new Map(), helps: new Map(), right: new Set(), wrong: new Set(), streak: 0, words: new Map(), asked: new Set(), bangla: 0, reasons: [] };
+  /** The lesson for a student whose actions are saved. `start` is the level it had before the first one. */
+  saved(events: unknown, start: Level, lang: Lang) { return this.page(parse(events, MAX_SAVED), lang, start); }
+
+  private page(events: DemoEvent[], lang: Lang, start: Level = START) {
+    const r: Reader = { start, level: new Map(), helps: new Map(), right: new Set(), wrong: new Set(), streak: 0, words: new Map(), asked: new Set(), bangla: 0, reasons: [] };
     const seen = events.map((e) => {
       const before = IDEAS.map((i) => levelOf(r, i.id));
       apply(r, e);
@@ -269,7 +277,7 @@ export class PersonalizationDemo {
         const given = events.find((e) => e.type === 'answer' && e.idea === i.id) as { choice: number } | undefined;
         const s = states.get(i.id);
         return {
-          id: i.id, title: i.title[lang], level, pKnown: s ? Math.round(s.pKnown * 100) / 100 : null,
+          id: i.id, block: i.block, title: i.title[lang], level, pKnown: s ? Math.round(s.pKnown * 100) / 100 : null,
           parts: parts(i, level, r, lang, shown),
           // The whole paragraph in Bangla, right after it was asked for. Later the brackets take over.
           inBangla: lang === 'en' && last?.type === 'bangla' && last.idea === i.id ? i.text[level].bn : null,

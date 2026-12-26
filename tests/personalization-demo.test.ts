@@ -111,5 +111,5 @@ test('nothing is kept between visitors, and unknown actions are refused', () => 
   assert.deepEqual(levels(demo.try([], 'en')), [4, 4, 4]);
   const a = answer('stack', true);
   for (const events of [null, 'x', [null], [{ ...a, idea: 'nope' }], [{ ...a, choice: 9 }], [a, a], [look('stack', 'nope')], [{ ...hard('stack'), value: 'x' }], [{ type: 'know', term: 'lifo', value: 1 }], Array(61).fill(bangla('stack'))])
-    assert.throws(() => demo.try(events, 'en'), /not part of this demo/);
+    assert.throws(() => demo.try(events, 'en'), /not part of this lesson/);
 });

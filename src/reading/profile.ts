@@ -22,6 +22,8 @@ export interface ReadingProfile {
   prereqAsked: string[];
   depthAsked: Record<Subject, 'enough' | 'full' | null>;
   display: { preset: Preset; large: boolean };
+  /** What the learner did in lessons with seven levels (src/app/lesson-levels.ts): the start level and every action. */
+  lessonActions: Record<string, { start: number; events: unknown[] }>;
   suggestions: { id: string; text: Bi; apply: Partial<ReadingProfile['display']> }[];
   reasons: { rule: string; text: Bi; at: string }[];
   counters: {
@@ -45,6 +47,7 @@ export function defaultProfile(): ReadingProfile {
     prereqAsked: [],
     depthAsked: perSubject<'enough' | 'full' | null>(null),
     display: { preset: 'light', large: false },
+    lessonActions: {},
     suggestions: [],
     reasons: [],
     counters: { termSelections: perSubject(0), tooLong: 0, quizStreak: perSubject(0), lateReads: 0, zooms: 0 },
@@ -62,6 +65,7 @@ export function normalizeProfile(raw: Partial<ReadingProfile> | undefined): Read
     termHelp: { ...d.termHelp, ...raw.termHelp },
     depthAsked: { ...d.depthAsked, ...raw.depthAsked },
     display: { ...d.display, ...raw.display },
+    lessonActions: { ...raw.lessonActions },
     counters: {
       ...d.counters,
       ...raw.counters,
