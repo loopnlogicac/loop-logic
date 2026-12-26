@@ -83,6 +83,7 @@ export const dataScience: Scenario = {
     {
       id: 'arif', name: 'Arif Hossain', role: 'Analytics team lead', initials: 'AH', color: '#116b58', email: 'arif@nodilabs.example',
       about: 'Your lead. Sets priorities and makes the call when two teams want different things. Quick on Relay between meetings.',
+      helpsWith: 'priorities, deadlines and decisions between teams on DS-27',
       voice: 'Calm, decisive team lead. Short sentences. Credits a well-framed question.',
       chat: true, replyMinutes: [2, 5], mailMinutes: [10, 25],
       schedule: [
@@ -91,12 +92,12 @@ export const dataScience: Scenario = {
         { from: '15:00', to: '16:00', status: 'meeting', label: 'Quarterly planning' },
       ],
       knows: [
-        { id: 'capacity', match: [/capacity/i, /\b5[,.]?000\b/, /\b3[,.]?000\b/, /how many (calls|customers|people)/i, /call[\s-]?cent(re|er)/i, /\bagents?\b/i, /(list|call)\s*(size|budget|limit)/i, /\bshila\b/i, /কত(জন|গুলো)?\s*(কল|কাস্টমার)/] , reply: 'Thanks for putting both numbers in front of me. Decision: plan for 3,000 calls this month, which is what the call centre can really make. Rank everyone, so marketing can add the next customers if capacity frees up. I will tell Rumana myself. Noted on DS-27.' },
-        { id: 'deadline', match: [/deadline/i, /by when/i, /when.*(due|need|ready)/i, /কবে/], reply: 'Open the PR by about 16:00 so Tahmid can review it today.' },
-        { id: 'rumana', match: [/rumana/i, /marketing/i, /convince/i, /sceptic|skeptic/i], reply: 'Rumana is tough but fair. Answer her with numbers measured on customers the model has never seen, and be honest about what the model can’t know.' },
+        { id: 'capacity', topic: 'how many calls to plan for, where marketing and the call centre say different numbers', match: [/capacity/i, /\b5[,.]?000\b/, /\b3[,.]?000\b/, /how many (calls|customers|people)/i, /call[\s-]?cent(re|er)/i, /\bagents?\b/i, /(list|call)\s*(size|budget|limit)/i, /\bshila\b/i, /কত(জন|গুলো)?\s*(কল|কাস্টমার)/] , reply: 'Thanks for putting both numbers in front of me. Decision: plan for 3,000 calls this month, which is what the call centre can really make. Rank everyone, so marketing can add the next customers if capacity frees up. I will tell Rumana myself. Noted on DS-27.', more: 'So capacity is 3,000. Score and rank everyone, then cut the list there. The ranking stays useful if we get more agents later.' },
+        { id: 'deadline', topic: 'when the pull request is due', match: [/deadline/i, /by when/i, /when.*(due|need|ready)/i, /কবে/], reply: 'Open the PR by about 16:00 so Tahmid can review it today.', more: 'Aim for the PR by about 16:00. If that looks tight, tell me early and we cut the scope.' },
+        { id: 'rumana', topic: 'how to deal with Rumana and marketing', match: [/rumana/i, /marketing/i, /convince/i, /sceptic|skeptic/i], reply: 'Rumana is tough but fair. Answer her with numbers measured on customers the model has never seen, and be honest about what the model can’t know.', more: 'Keep it to one number she can repeat to her boss, say how it was measured, and say what the model can’t promise.' },
       ],
       redirects: [
-        { match: [/duration/i, /leak/i, /auc/i, /test set/i, /holdout|hold-out/i, /model/i], reply: 'Tahmid reviews all modelling work. Ask him, but he is in interviews until 12:00.' },
+        { match: [/duration/i, /leak/i, /auc/i, /test set/i, /holdout|hold-out/i, /model/i], reply: 'Tahmid reviews all modelling work. Ask him. {tahmid}' },
         { match: [/default/i, /complian/i, /policy/i, /legal/i, /allowed/i], reply: 'Nabila in compliance owns the calling rules. The sales-call policy is on the wiki.' },
       ],
       fallback: ['Can you be more specific? Which part of DS-27 is blocking you?', 'Not sure what you need. What exactly is the question?'],
@@ -106,6 +107,7 @@ export const dataScience: Scenario = {
     {
       id: 'tahmid', name: 'Tahmid Rahman', role: 'Senior data scientist', initials: 'TR', color: '#7a4ea8', email: 'tahmid@nodilabs.example',
       about: 'Reviews every model and pull request. In interviews most of the morning; slow on chat until then.',
+      helpsWith: 'modelling, evaluation and pull request reviews',
       voice: 'Precise senior data scientist. Dry, asks for evidence, points to the data dictionary.',
       chat: true, replyMinutes: [4, 9], mailMinutes: [20, 40], ignoresSmallTalk: true,
       schedule: [
@@ -113,28 +115,30 @@ export const dataScience: Scenario = {
         { from: '13:00', to: '14:00', status: 'lunch', label: 'Lunch' },
       ],
       knows: [
-        { id: 'leak', match: [/duration/i, /leak/i, /too good/i, /suspicious/i, /0?\.9\d|\b9\d\s*%/, /\bauc\b/i, /after the call/i, /call length/i, /rafi.?s (model|result)/i], reply: 'duration is the length of the call, so we only know it after the call has ended. A model that decides whom to call can’t use it. When I took it out last month, the top 10% of held-out customers still said yes about 49% of the time, roughly 4 times the 11% average. That is the honest number.' },
-        { id: 'holdout', match: [/test set/i, /hold[\s-]?out/i, /\bsplit/i, /unseen/i, /validat/i, /overfit/i, /evaluat/i], reply: 'Evaluate only on customers the model never saw: hold out 25%, stratified on y, seed 42. CONTRIBUTING has the rules.' },
-        { id: 'metric', match: [/accuracy/i, /metric/i, /\blift\b/i, /how good/i, /measure/i], reply: 'Not accuracy: 89% of people say no, so a list that calls nobody is 89% accurate. Compare the yes-rate of your list with the overall yes-rate.' },
+        { id: 'leak', topic: 'whether the call duration feature and Rafi’s very high result can be trusted', match: [/duration/i, /leak/i, /too good/i, /suspicious/i, /0?\.9\d|\b9\d\s*%/, /\bauc\b/i, /after the call/i, /call length/i, /rafi.?s (model|result)/i], reply: 'duration is the length of the call, so we only know it after the call has ended. A model that decides whom to call can’t use it. When I took it out last month, the top 10% of held-out customers still said yes about 49% of the time, roughly 4 times the 11% average. That is the honest number.', more: 'Picture the moment you choose whom to call. The call has not happened, so its length does not exist yet. Remove that column and train again.' },
+        { id: 'holdout', topic: 'how to evaluate the model fairly', match: [/test set/i, /hold[\s-]?out/i, /\bsplit/i, /unseen/i, /validat/i, /overfit/i, /evaluat/i], reply: 'Evaluate only on customers the model never saw: hold out 25%, stratified on y, seed 42. CONTRIBUTING has the rules.', more: 'Use train_test_split with test_size=0.25, stratify on y and random_state=42. Fit on the first part, measure on the second, once.' },
+        { id: 'metric', topic: 'which metric to report', match: [/accuracy/i, /metric/i, /\blift\b/i, /how good/i, /measure/i], reply: 'Not accuracy: 89% of people say no, so a list that calls nobody is 89% accurate. Compare the yes-rate of your list with the overall yes-rate.', more: 'Take the top of your list, count the yes-rate there, divide it by the yes-rate of everyone. That ratio is the lift.' },
       ],
       redirects: [
         { match: [/capacity/i, /how many calls/i, /5[,.]?000/, /3[,.]?000/, /deadline/i], reply: 'How many calls we make is Arif’s decision, not mine.' },
         { match: [/default/i, /complian/i, /policy/i], reply: 'Calling rules are compliance. Nabila, or the sales-call policy on the wiki.' },
       ],
       fallback: ['Busy. What exactly is the question?', 'Which file and which number?'],
+      ack: ['Noted.', 'OK. Bring evidence.'],
       greeting: 'Yes?',
     },
     {
       id: 'rafi', name: 'Rafi Ahmed', role: 'Data analyst', initials: 'RA', color: '#c2410c', email: 'rafi@nodilabs.example',
       about: 'Built last week’s first model on the bank data and the shared feature list. Friendly and fast on Relay.',
+      helpsWith: 'features.py, my notebook and my first model',
       voice: 'Enthusiastic junior analyst, proud of his model. Casual, a few exclamation marks.',
       chat: true, replyMinutes: [1, 3], mailMinutes: [8, 15],
       schedule: [{ from: '13:00', to: '13:45', status: 'lunch', label: 'Lunch' }],
       knows: [
         // The challenge comes first: it wins over the boast below when both match.
-        { id: 'leak', match: [/duration[^\n]*(before|after|know|leak|end|available)/i, /(before|after|know|leak)[^\n]*duration/i, /after the call/i, /\bleak/i], reply: 'Oh. You’re right, we only know how long a call lasted once it’s over. I never thought about that… so my 63% is not something we can get when choosing whom to call. Sorry! Please don’t copy ALL_FEATURES as it is then.' },
-        { id: 'rafi-model', match: [/model/i, /\bauc\b/i, /result/i, /feature/i, /63/, /notebook/i], reply: 'My model gets AUC 0.934 on the held-out 25%, and the top 10% says yes 63% of the time! Just use ALL_FEATURES from features.py. duration is the strongest signal: calls that say yes last 449 seconds on average… well, the median.' },
-        { id: 'segments', match: [/student/i, /retire/i, /segment/i, /\bjob/i, /\bage\b/i, /group/i], reply: 'From my notebook: students say yes 31.4% of the time, retired people 25.2%, everyone 11.3%. Together students and retirees are only 2,595 of the 41,188 records.' },
+        { id: 'leak', topic: 'whether call duration is known before a call', match: [/duration[^\n]*(before|after|know|leak|end|available)/i, /(before|after|know|leak)[^\n]*duration/i, /after the call/i, /\bleak/i], reply: 'Oh. You’re right, we only know how long a call lasted once it’s over. I never thought about that… so my 63% is not something we can get when choosing whom to call. Sorry! Please don’t copy ALL_FEATURES as it is then.' },
+        { id: 'rafi-model', topic: 'the first model, its features and results', match: [/model/i, /\bauc\b/i, /result/i, /feature/i, /63/, /notebook/i], reply: 'My model gets AUC 0.934 on the held-out 25%, and the top 10% says yes 63% of the time! Just use ALL_FEATURES from features.py. duration is the strongest signal: calls that say yes last 449 seconds on average… well, the median.' },
+        { id: 'segments', topic: 'yes-rates of groups such as students and retired people', match: [/student/i, /retire/i, /segment/i, /\bjob/i, /\bage\b/i, /group/i], reply: 'From my notebook: students say yes 31.4% of the time, retired people 25.2%, everyone 11.3%. Together students and retirees are only 2,595 of the 41,188 records.', more: 'So they do say yes more often, but there are too few of them to fill a whole call list!' },
       ],
       redirects: [{ match: [/capacity/i, /how many calls/i, /default/i, /complian/i], reply: 'No idea, sorry! Arif decides that kind of thing.' }],
       fallback: ['Hmm, not sure! Maybe check the README or ask Tahmid?'],
@@ -144,6 +148,7 @@ export const dataScience: Scenario = {
     {
       id: 'rumana', name: 'Rumana Karim', role: 'Marketing manager, Nodi Pay', initials: 'RK', color: '#a16207', email: 'rumana@nodilabs.example',
       about: 'Runs the savings-deposit campaign and asked for the call list. Sceptical of models; wants numbers she can defend to her boss.',
+      helpsWith: 'the campaign, its goal and who we want to reach',
       voice: 'Direct, sceptical marketing manager. Short, a little impatient, asks “why should I believe this?”.',
       chat: true, replyMinutes: [3, 8], mailMinutes: [15, 30],
       schedule: [
@@ -151,10 +156,10 @@ export const dataScience: Scenario = {
         { from: '13:00', to: '14:00', status: 'lunch', label: 'Lunch' },
       ],
       knows: [
-        { id: 'base', match: [/how many customers/i, /customer base/i, /\bbase\b/i, /\b30[,.]?000\b/, /in total/i], reply: 'This month’s base is about 30,000 customers.' },
-        { id: 'rumana-calls', match: [/capacity/i, /how many calls/i, /5[,.]?000/, /3[,.]?000/], reply: 'I asked for 5,000 calls because that is the target I promised. If the call centre says less, talk to Arif.' },
-        { id: 'goal', match: [/goal/i, /success/i, /sign[\s-]?ups?/i, /what counts/i, /target/i, /kpi/i], reply: 'Success is simple: term-deposit sign-ups from the calls we make.' },
-        { id: 'r-deadline', match: [/deadline/i, /by when/i, /when.*(due|need)/i], reply: 'Thursday, so the call centre can plan. Earlier is better.' },
+        { id: 'base', topic: 'how many customers there are in total', match: [/how many customers/i, /customer base/i, /\bbase\b/i, /\b30[,.]?000\b/, /in total/i], reply: 'This month’s base is about 30,000 customers.' },
+        { id: 'rumana-calls', topic: 'how many calls marketing asked for', match: [/capacity/i, /how many calls/i, /5[,.]?000/, /3[,.]?000/], reply: 'I asked for 5,000 calls because that is the target I promised. If the call centre says less, talk to Arif.' },
+        { id: 'goal', topic: 'what counts as success for the campaign', match: [/goal/i, /success/i, /sign[\s-]?ups?/i, /what counts/i, /target/i, /kpi/i], reply: 'Success is simple: term-deposit sign-ups from the calls we make.', more: 'More people opening a deposit from the same number of calls. That is all I am measured on.' },
+        { id: 'r-deadline', topic: 'when marketing needs the list', match: [/deadline/i, /by when/i, /when.*(due|need)/i], reply: 'Thursday, so the call centre can plan. Earlier is better.' },
       ],
       redirects: [{ match: [/model/i, /feature/i, /test/i, /code/i], reply: 'I don’t need the technical details. Tell me who to call and why I should believe it.' }],
       fallback: ['And? Give me a number, please.', 'What are you asking me exactly?'],
@@ -164,12 +169,13 @@ export const dataScience: Scenario = {
     {
       id: 'shila', name: 'Shila Das', role: 'Call-centre lead', initials: 'SD', color: '#0e7490', email: 'shila@nodilabs.example',
       about: 'Runs the 9-person call centre. On the call floor all day: replies slowly, mail works best.',
+      helpsWith: 'how many calls the team can make, and when',
       voice: 'Practical call-centre lead. Polite, short, thinks in agents and hours.',
       chat: true, replyMinutes: [45, 75], mailMinutes: [30, 50],
       schedule: [{ from: '09:00', to: '18:00', status: 'away', label: 'On the call floor' }],
       knows: [
-        { id: 'shila-capacity', match: [/capacity/i, /how many calls/i, /\bagents?\b/i, /5[,.]?000/, /3[,.]?000/, /overtime/i, /leave/i], reply: 'We can make about 3,000 calls this month: 9 agents, two of them on leave from 15 December. 5,000 needs overtime, and only Arif can approve that.' },
-        { id: 'hours', match: [/hours?/i, /when.*call/i, /time of day/i], reply: 'We call 10:00 to 18:00, Sunday to Thursday.' },
+        { id: 'shila-capacity', topic: 'how many calls the call centre can make', match: [/capacity/i, /how many calls/i, /\bagents?\b/i, /5[,.]?000/, /3[,.]?000/, /overtime/i, /leave/i], reply: 'We can make about 3,000 calls this month: 9 agents, two of them on leave from 15 December. 5,000 needs overtime, and only Arif can approve that.' },
+        { id: 'hours', topic: 'when the call centre calls', match: [/hours?/i, /when.*call/i, /time of day/i], reply: 'We call 10:00 to 18:00, Sunday to Thursday.' },
       ],
       redirects: [{ match: [/model/i, /data/i, /python/i, /default/i], reply: 'Not my area, sorry. Arif or Tahmid will know.' }],
       fallback: ['I’m on the floor. Could you send the exact question by mail?'],
@@ -179,10 +185,11 @@ export const dataScience: Scenario = {
     {
       id: 'nabila', name: 'Nabila Chowdhury', role: 'Compliance officer', initials: 'NC', color: '#be185d', email: 'nabila@nodilabs.example',
       about: 'Owns the rules for marketing calls and messages. Mail only.',
+      helpsWith: 'the rules for sales calls',
       voice: 'Formal compliance officer. Precise, quotes the policy.',
       chat: false, replyMinutes: [0, 0], mailMinutes: [20, 40], schedule: [],
       knows: [
-        { id: 'default', match: [/default/i, /complian/i, /policy/i, /allowed/i, /\brules?\b/i, /legal/i, /regulat/i, /who (can|may) we call/i, /do[\s-]?not[\s-]?call/i], reply: 'Customers whose credit is in default must not receive sales calls. That is bank policy, without exceptions, and it is in the sales-call policy on the wiki.' },
+        { id: 'default', topic: 'which customers may not receive sales calls', match: [/default/i, /complian/i, /policy/i, /allowed/i, /\brules?\b/i, /legal/i, /regulat/i, /who (can|may) we call/i, /do[\s-]?not[\s-]?call/i], reply: 'Customers whose credit is in default must not receive sales calls. That is bank policy, without exceptions, and it is in the sales-call policy on the wiki.', more: 'In the data that is the column default. A customer with the value yes there must be taken off the list before it leaves your team.' },
       ],
       redirects: [],
       fallback: ['Please state the exact question so I can point you to the right part of the policy.'],
@@ -192,6 +199,7 @@ export const dataScience: Scenario = {
     {
       id: 'sadia', name: 'Sadia Islam', role: 'HR and IT accounts', initials: 'SI', color: '#64748b', email: 'sadia@nodilabs.example',
       about: 'Accounts, laptops and leave. Mail only; replies within two working days.',
+      helpsWith: 'accounts, laptops and leave',
       voice: 'HR.', chat: false, replyMinutes: [0, 0], mailMinutes: [0, 0], schedule: [],
       autoAck: 'Thank you for your message. HR replies within two working days. For anything about your work, please ask your team lead.',
       knows: [], redirects: [], fallback: [], greeting: '',
@@ -481,6 +489,17 @@ train, test = train_test_split(df, test_size=0.25, stratify=df[TARGET], random_s
         text: 'features.py loads the CSV, turns y into 1/0 and lists 15 columns in ALL_FEATURES (all except the five economy indicators). Rafi owns it.' },
     ],
     fallback: 'I can write the model or the call list, explain features.py, split the data, compute lift or suggest tests. What do you need?',
+  },
+  guide: {
+    goal: 'marketing needs a ranked list of customers to call, and proof that it beats calling at random. You write that in analysis/call_list.py.',
+    start: [
+      { key: 'ticket:DS-27', text: 'Read DS-27 on the Tasks board, especially the acceptance criteria.' },
+      { key: 'file:CONTRIBUTING.md', text: 'Read CONTRIBUTING.md in CodeDesk. It is short, and reviews follow it.' },
+      { key: 'file:data/DATA_DICTIONARY.md', text: 'Read data/DATA_DICTIONARY.md before you use any column.' },
+    ],
+    first: 'Start with train_model in analysis/call_list.py, using a few columns you are sure about. Then build_call_list, then evaluate.',
+    smaller: 'a simple model, a ranked list, and one honest number for how good it is. Tuning can wait.',
+    due: '16:00',
   },
   standup: { by: '09:45', match: /\b(yesterday|today)\b|working on|plan for|blockers?\b|আজ|গতকাল/i, ackFrom: 'arif', ack: 'Thanks! Shout if you get stuck. Rafi’s notebook is a good start, but check it.' },
   skills: [
