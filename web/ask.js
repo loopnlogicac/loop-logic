@@ -2,6 +2,7 @@
 // "Ask AI" button that appears when the learner selects text. Answers come
 // from reviewed notes, the instructor's materials and approved websites.
 import { api, getLang, el } from './common.js';
+import { answerBlocks } from './answer-text.js';
 
 const T = {
   en: {
@@ -107,6 +108,16 @@ function renderLeft() {
   leftLine.textContent = state.left === null ? '' : t().left(state.left);
 }
 
+/** An answer as formatted elements (always textContent, never HTML from the model). */
+function answerBody(m) {
+  const spans = (parts) => parts.map((s) => (s.code !== undefined ? el('code', { text: s.code }) : s.bold !== undefined ? el('strong', { text: s.bold }) : s.text));
+  return el('div', { class: 'ask-text' }, ...answerBlocks(m.text, (m.sources ?? []).map((s) => s.id)).map((b) => {
+    if (b.type === 'code') return el('pre', { class: 'ask-code' }, el('code', { text: b.text }));
+    if (b.type === 'ul') return el('ul', {}, ...b.items.map((parts) => el('li', {}, ...spans(parts))));
+    return el('p', {}, ...spans(b.parts));
+  }));
+}
+
 function bubble(m) {
   const L = t();
   if (m.role === 'user') {
@@ -126,7 +137,7 @@ function bubble(m) {
   const badge = { ai_checked: L.checked, ai_general: L.general, reviewed: L.reviewed, none: L.none }[m.origin] ?? '';
   return el('div', { class: `ask-msg bot ${m.origin ?? ''}` },
     badge ? el('span', { class: `ask-badge ${m.origin}`, text: badge }) : null,
-    el('p', { class: 'ask-text', text: m.text }),
+    answerBody(m),
     m.style && m.style !== 'standard' && (m.origin === 'ai_checked' || m.origin === 'ai_general') ? el('p', { class: 'ask-styled', text: L.styled[m.style] }) : null,
     m.sources?.length ? el('details', { class: 'ask-sources' }, el('summary', { text: `${L.sources} (${m.sources.length})` }),
       el('ul', {}, ...m.sources.map((s) => el('li', {}, s.url ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', text: s.title }) : el('span', { text: s.title }),
