@@ -144,6 +144,23 @@ test('a marker in the AI reply becomes the written fact and counts as asked', as
   assert.match(d.requirements.find((x) => x.text.startsWith('Round'))!.found!, /from Farhana/);
 });
 
+test('the AI may not summarise a fact, stop mid-sentence before it, or plan the day for the lead', async () => {
+  const cases: [string, RegExp][] = [
+    ['Good catch! We can’t use it as a feature because we don’t know it until after the call, and that would be a data leak [[buffer]] Start by reading the ticket, then the data dictionary, then list the open questions for the owner.', /^Good catch! Pickup buffer is 30 minutes[^]*wiki too\.$/],
+    ['For an order like that, [[buffer]]', /^Pickup buffer is 30 minutes/],
+    ['Glad you asked. [[buffer]] Shout if that is unclear.', /^Glad you asked\. Pickup[^]*Shout if that is unclear\.$/],
+  ];
+  for (const [reply, want] of cases) {
+    const { svc, ask } = office(nodi, () => ({ reply, not_asked: [] }));
+    await svc.start('u', nodi.id);
+    assert.match(await ask('farhana', 'What is the pickup buffer?'), want);
+  }
+  const { svc, ask, requests } = office(nodi, () => ({ reply: 'Fine.', not_asked: [] }));
+  await svc.start('u', nodi.id);
+  await ask('mitu', 'is the app any good?');
+  assert.match(requests.at(-1)!.user, /Farhana plans the intern’s work, not you/);
+});
+
 test('an AI reply that invents, leaks its role or drops the asked fact is not used', async () => {
   const cases: [string, unknown, RegExp][] = [
     ['i need more time', { reply: 'Sure, take until 19:45 tomorrow.', not_asked: [] }, /Aim for less/],
